@@ -284,25 +284,32 @@ export const branchRepository = {
    */
   async applySapSyncPage(
     tenantId: string,
-    /** `bpCode` undefined = this source doesn't carry it (OBRA), so it is left untouched. */
-    records: { sapCode: string; name: string; bpCode?: string | null; isInactive?: boolean }[],
+    /** `bpCode` / `address` undefined = this source doesn't carry it (OBRA), so it is left untouched. */
+    records: {
+      sapCode: string;
+      name: string;
+      bpCode?: string | null;
+      address?: string | null;
+      isInactive?: boolean;
+    }[],
   ): Promise<SapSyncApplyResult> {
     // Paged by Code, so a repeat within a page would be a SAP anomaly; first wins.
     const rows = [...new Map(records.map((row) => [row.sapCode, row])).values()];
 
     const existing = await prisma.branch.findMany({
       where: { tenantId, sapCode: { in: rows.map((row) => row.sapCode) } },
-      select: { id: true, sapCode: true, name: true, bpCode: true, deletedAt: true },
+      select: { id: true, sapCode: true, name: true, bpCode: true, address: true, deletedAt: true },
     });
     const bySapCode = new Map(existing.map((branch) => [branch.sapCode, branch]));
 
     const failures: SapWriteFailure[] = [];
-    const toCreate: { sapCode: string; name: string; bpCode?: string | null }[] = [];
+    const toCreate: { sapCode: string; name: string; bpCode?: string | null; address?: string | null }[] = [];
     const toUpdate: {
       id: string;
       sapCode: string;
       name: string;
       bpCode?: string | null;
+      address?: string | null;
       /** Only set when the row moves between live and soft-deleted. */
       lifecycle?: { deletedAt: Date | null; status: BranchStatus };
     }[] = [];
@@ -314,6 +321,7 @@ export const branchRepository = {
         sapCode: row.sapCode,
         name: row.name,
         ...(row.bpCode !== undefined ? { bpCode: row.bpCode } : {}),
+        ...(row.address !== undefined ? { address: row.address } : {}),
       };
       if (!match) {
         // Don't create dead master data.
@@ -333,7 +341,8 @@ export const branchRepository = {
       }
 
       const bpCodeChanged = row.bpCode !== undefined && match.bpCode !== row.bpCode;
-      if (match.name === row.name && !bpCodeChanged && !lifecycle) {
+      const addressChanged = row.address !== undefined && match.address !== row.address;
+      if (match.name === row.name && !bpCodeChanged && !addressChanged && !lifecycle) {
         unchanged += 1;
         continue;
       }
@@ -360,6 +369,7 @@ export const branchRepository = {
           data: {
             name: row.name,
             ...(row.bpCode !== undefined ? { bpCode: row.bpCode } : {}),
+            ...(row.address !== undefined ? { address: row.address } : {}),
             ...row.lifecycle,
           },
         });

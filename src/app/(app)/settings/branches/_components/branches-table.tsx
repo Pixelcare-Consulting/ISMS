@@ -32,6 +32,8 @@ interface BranchRow {
   sapCode: string;
   name: string;
   status: string;
+  /** From the SAP warehouse; shown in the edit dialog, not the table. */
+  address?: string | null;
   areaId?: string | null;
   branchAreaId?: string | null;
   dealerId?: string | null;

@@ -22,10 +22,14 @@ export interface SlipDocument {
   number: string;
   customer: string;
   date: string;
-  /** Printed as a blank line until branches carry an address. */
+  /** Blank prints an empty line for a handwritten address. */
   address: string;
   /** Extra header row such as "Ref RTV#". */
   reference?: { label: string; value: string };
+  /** Extra header fields printed after the address, e.g. courier and total CBM. */
+  extraFields?: readonly { label: string; value: string }[];
+  /** Printed on the "Approved by" line. Blank leaves the line for a handwritten name. */
+  approvedByName?: string;
   items: SlipItem[];
   /**
    * Headers for per-unit detail columns. When set, units print as table rows with these
@@ -72,9 +76,9 @@ function itemsHtml(slip: SlipDocument): string {
   return `<ol class="items">${slip.items.map(itemHtml).join("")}</ol>`;
 }
 
-function signatureHtml(label: string): string {
+function signatureHtml(label: string, name = ""): string {
   return `<div class="sign">
-        <div class="sign-row"><span>${escapeHtml(label)}</span><span class="sign-line"></span></div>
+        <div class="sign-row"><span>${escapeHtml(label)}</span><span class="sign-line sign-name">${escapeHtml(name)}</span></div>
         <div class="sign-caption">Signature Over Printed Name</div>
         <div class="sign-row"><span>Date:</span><span class="sign-line"></span><span>Time:</span><span class="sign-line"></span></div>
       </div>`;
@@ -83,6 +87,7 @@ function signatureHtml(label: string): string {
 function copyHtml(slip: SlipDocument, letterhead: PrintLetterhead | null): string {
   const items = itemsHtml(slip);
   const reference = slip.reference ? field(slip.reference.label, slip.reference.value) : "";
+  const extraFields = (slip.extraFields ?? []).map((entry) => field(entry.label, entry.value)).join("");
   return `<section class="copy">
     ${letterheadHtml(letterhead)}
     <div class="slip-no">No. <strong>${escapeHtml(slip.number)}</strong></div>
@@ -92,13 +97,14 @@ function copyHtml(slip: SlipDocument, letterhead: PrintLetterhead | null): strin
       ${field("Date:", slip.date)}
       ${field("Address:", slip.address, "full")}
       ${reference}
+      ${extraFields}
     </div>
     <div class="items-box">
       <div class="items-title">DESCRIPTION OF ITEM</div>
       ${items}
     </div>
     <div class="signatures">
-      ${signatureHtml("Approved by:")}
+      ${signatureHtml("Approved by:", slip.approvedByName)}
       ${signatureHtml("Received by:")}
     </div>
     <p class="legend">${slip.copyLegend.map((entry) => `<span>${escapeHtml(entry)}</span>`).join("")}</p>
@@ -140,6 +146,7 @@ const SLIP_STYLES = `
     .sign-row { display: flex; align-items: flex-end; gap: 8px; margin-top: 16px; }
     .sign-row span:not(.sign-line) { white-space: nowrap; }
     .sign-line { flex: 1; min-height: 1.3em; border-bottom: 1px solid #111; }
+    .sign-name { text-align: center; }
     .sign-caption { text-align: center; font-size: 11px; padding-left: 80px; }
     .legend { display: flex; flex-wrap: wrap; gap: 4px 32px; margin: 16px 0 0; font-size: 11px; font-weight: 700; }
     .cut-line { border-top: 2px dotted #555; margin: 20px 0; }`;

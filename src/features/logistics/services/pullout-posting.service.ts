@@ -123,6 +123,16 @@ export function pulloutLineSapDocumentView(line: {
   };
 }
 
+/** The Team Lead who approved the pull-out (level 1), for the slip's "Approved by" line. */
+export async function pulloutApproverName(
+  levels: readonly { approvedById: string | null }[],
+): Promise<string | null> {
+  const approvedById = levels[0]?.approvedById;
+  if (!approvedById) return null;
+  const user = await prisma.user.findUnique({ where: { id: approvedById }, select: { name: true } });
+  return displayName(user?.name);
+}
+
 export interface PulloutCreateInput {
   branchId: string;
   lines: PulloutCreateLine[];
@@ -145,10 +155,15 @@ export interface PulloutDetail {
   createdByName: string | null;
   scheduledAt: string | null;
   scheduledByName: string | null;
+  /** Null until the Team Lead approves. */
+  approvedByName: string | null;
   actualScheduledDate: string | null;
   status: { code: string; name: string; color: string | null };
-  /** Where the units leave from: the branch, or the service center on an SC pull-out. */
-  place: { id: string; name: string };
+  /**
+   * Where the units leave from: the branch, or the service center on an SC pull-out.
+   * `address` is the branch's SAP warehouse address; service centers carry none yet.
+   */
+  place: { id: string; name: string; address: string | null };
   /** Only on pull-outs made before receiving was dropped. */
   warehouse: { id: string; name: string; code: string } | null;
   warehouseLocation: { name: string; code: string } | null;
@@ -164,6 +179,7 @@ export interface PulloutDetail {
     serialNo: string;
     skuCode: string;
     modelName: string;
+    cbm: number | null;
     priorCode: string | null;
     inventoryCode: string | null;
     classificationNames: string[];
@@ -540,7 +556,8 @@ export const pulloutPostingService = {
         actualScheduledDate: true,
         createdBy: { select: { name: true } },
         scheduledBy: { select: { name: true } },
-        branch: { select: { id: true, name: true } },
+        branch: { select: { id: true, name: true, address: true } },
+        approvalLevels: { where: { level: 1 }, select: { approvedById: true } },
         warehouse: { select: { id: true, name: true, code: true } },
         warehouseLocation: { select: { name: true, code: true } },
         statusCode: { select: { code: true, name: true, color: true } },
@@ -586,12 +603,15 @@ export const pulloutPostingService = {
         })
       : [];
     const inventoryBySerial = new Map(inventory.map((row) => [row.serialNumberId, row]));
-    const history = await prisma.auditLog.findMany({
-      where: { tenantId: actor.tenantId, entityType: "BranchPullout", entityId: pullout.id },
-      orderBy: { createdAt: "desc" },
-      take: 40,
-      select: { id: true, action: true, createdAt: true, user: { select: { name: true } } },
-    });
+    const [history, approvedByName] = await Promise.all([
+      prisma.auditLog.findMany({
+        where: { tenantId: actor.tenantId, entityType: "BranchPullout", entityId: pullout.id },
+        orderBy: { createdAt: "desc" },
+        take: 40,
+        select: { id: true, action: true, createdAt: true, user: { select: { name: true } } },
+      }),
+      pulloutApproverName(pullout.approvalLevels),
+    ]);
     return {
       id: pullout.id,
       pulloutNo: pullout.pulloutNo,
@@ -606,6 +626,7 @@ export const pulloutPostingService = {
       createdByName: displayName(pullout.createdBy?.name),
       scheduledAt: pullout.scheduledAt?.toISOString() ?? null,
       scheduledByName: displayName(pullout.scheduledBy?.name),
+      approvedByName,
       actualScheduledDate: pullout.actualScheduledDate?.toISOString() ?? null,
       status: pullout.statusCode,
       place: pullout.branch,

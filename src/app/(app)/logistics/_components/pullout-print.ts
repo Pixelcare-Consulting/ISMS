@@ -5,12 +5,25 @@ import type { PulloutDetail } from "@/features/logistics/services/pullout-postin
 
 type PrintedLine = PulloutDetail["lines"][number];
 
-
 function joined(values: readonly (string | null | undefined)[]): string {
   return values
     .map((value) => value?.trim())
     .filter(Boolean)
     .join(", ");
+}
+
+const CBM_FORMAT = new Intl.NumberFormat("en-US", { maximumFractionDigits: 4 });
+
+/**
+ * Sum of the units' model CBM. Units whose model has no CBM in master data are left out and
+ * counted in the text, so the total is never read as complete when it is not.
+ */
+function totalCbmText(lines: readonly PrintedLine[]): string {
+  const known = lines.flatMap((line) => (line.cbm == null ? [] : [line.cbm]));
+  if (known.length === 0) return "";
+  const total = CBM_FORMAT.format(known.reduce((sum, cbm) => sum + cbm, 0));
+  const missing = lines.length - known.length;
+  return missing === 0 ? total : `${total} (${missing} unit${missing === 1 ? "" : "s"} without CBM)`;
 }
 
 /**
@@ -49,7 +62,12 @@ export function pulloutPrintDocument(detail: PulloutDetail, placeCopy: string): 
     customer: detail.place.name,
     // The slip shows a calendar date, so take the Manila date rather than the UTC one.
     date: formatManilaDate(detail.scheduledAt),
-    address: "",
+    address: detail.place.address ?? "",
+    extraFields: [
+      { label: "Courier Name:", value: detail.courierName?.trim() ?? "" },
+      { label: "Total CBM:", value: totalCbmText(lines) },
+    ],
+    approvedByName: detail.approvedByName ?? "",
     detailColumns: shown.map((index) => DETAIL_COLUMNS[index].label),
     items: lines.map((line, row) => ({
       modelCode: line.skuCode,

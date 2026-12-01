@@ -34,6 +34,7 @@ interface TransfersPageProps {
     limit?: string;
     sort?: string;
     dir?: string;
+    q?: string;
   }>;
 }
 
@@ -70,7 +71,7 @@ export default async function TransfersPage({ searchParams }: TransfersPageProps
   const unrestricted = isBranchScopeUnrestricted(session.user.permissions);
   const [transfers, kpis, branchScope, unitTransfers, workflowStatuses] = await Promise.all([
     activeTab === "transfers"
-      ? listTransfersAction({ page, limit, sort: params.sort, sortDir: params.dir })
+      ? listTransfersAction({ page, limit, sort: params.sort, sortDir: params.dir, q: params.q })
       : Promise.resolve(null),
     activeTab === "transfers" ? getTransferKpisAction() : Promise.resolve(null),
     activeTab === "transfers" && !unrestricted
@@ -104,6 +105,7 @@ export default async function TransfersPage({ searchParams }: TransfersPageProps
                 workflowStatuses={workflowStatuses}
                 initialSort={params.sort ?? ""}
                 initialSortDir={params.dir ?? "desc"}
+                initialQuery={params.q ?? ""}
               />
             </div>
           ) : null

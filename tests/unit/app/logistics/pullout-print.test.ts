@@ -28,7 +28,7 @@ const detail = (overrides: Partial<PulloutDetail> = {}) =>
     scheduledAt: "2026-11-05T02:00:00.000Z",
     scheduledByName: "Logistics",
     status: { code: "pending_logistics", name: "Pending logistics", color: null },
-    place: { id: "b1", name: "Branch A" },
+    place: { id: "b1", name: "Branch A", address: null },
     warehouse: { id: "w1", name: "Main", code: "W1" },
     reason: null,
     lines: [line()],
@@ -52,6 +52,11 @@ describe("pulloutPrintDocument", () => {
       customer: "Branch A",
       date: "Nov 5, 2026",
       address: "",
+      extraFields: [
+        { label: "Courier Name:", value: "LBC" },
+        { label: "Total CBM:", value: "" },
+      ],
+      approvedByName: "",
       detailColumns: ["Reason", "Remarks"],
       items: [{ modelCode: "SKU1", serialNo: "SN1", notes: [], details: ["Overstock", "Box dented"] }],
       copyLegend: ["PAGE 1: BRANCH COPY", "PAGE 2: ACCOUNTING COPY"],
@@ -65,6 +70,11 @@ describe("pulloutPrintDocument", () => {
     ["schedule", { scheduledAt: null }],
   ])("is not ready without the %s", (_field, missing) => {
     expect(branchSlip(detail(missing))).toBeNull();
+  });
+
+  it("prints the branch's SAP address", () => {
+    const place = { id: "b1", name: "Branch A", address: "3F Alturas Mall C.P.G. Avenue, TAGBILARAN, BOHOL" };
+    expect(branchSlip(detail({ place }))?.address).toBe("3F Alturas Mall C.P.G. Avenue, TAGBILARAN, BOHOL");
   });
 
   it("prints the Manila date for an early morning schedule", () => {

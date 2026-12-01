@@ -418,6 +418,7 @@ export async function listTransfersAction(input?: {
   limit?: number;
   sort?: string;
   sortDir?: string;
+  q?: string;
 }) {
   const session = await requireAnyPermission([...TRANSFERS_PAGE_PERMISSIONS]);
   const where = transferListWhere(
@@ -435,6 +436,7 @@ export async function listTransfersAction(input?: {
     },
     { field: parseTransferSort(input?.sort), dir: parseSortDir(input?.sortDir) },
     where,
+    parseListSearch(input?.q),
   );
 }
 

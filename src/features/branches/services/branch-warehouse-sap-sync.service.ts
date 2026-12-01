@@ -2,9 +2,11 @@ import { branchRepository } from "@/features/branches/repositories/branch.reposi
 import { parseSapFlag, sapText } from "@/features/sap/services/sap-master-data";
 import { runSapSync } from "@/features/sap/services/sap-sync-engine";
 import {
+  SAP_WAREHOUSE_ADDRESS_FIELDS,
   SAP_WAREHOUSE_BP_CODE_FIELD,
   SAP_WAREHOUSE_TYPES,
   sapWarehouseTypeFilter,
+  warehouseAddress,
 } from "@/features/sap/services/sap-warehouse-type";
 import type { SapSyncEntity } from "@/features/sap/types/sap-sync-entity";
 import type { SapSyncResult } from "@/features/sap/schemas/sap-master-sync.schema";
@@ -23,8 +25,8 @@ import type { SapSyncResult } from "@/features/sap/schemas/sap-master-sync.schem
  * theirs: a row reaches exactly one of the three, so this sync's skip list stays about
  * genuine problems rather than about the ~1,300 rows that were never branches.
  *
- * Syncs `name` and the BP Code UDF (`U_CardCode`, the customer an outright Sales Order
- * bills; null when blank), plus SAP's Inactive flag: an inactive warehouse soft-deletes its branch
+ * Syncs `name`, the BP Code UDF (`U_CardCode`, the customer an outright Sales Order
+ * bills; null when blank) and the Address tab as one line (`warehouseAddress`), plus SAP's Inactive flag: an inactive warehouse soft-deletes its branch
  * and sets it `inactive`, and a branch SAP stops returning (deleted, or retyped away from
  * `Branch`) is retired the same way when the pass completes. Either comes back restored
  * and `active` once SAP returns it active. Area, dealer, primary warehouse and the rest
@@ -36,6 +38,7 @@ interface BranchRecord {
   sapCode: string;
   name: string;
   bpCode: string | null;
+  address: string | null;
   isInactive: boolean;
 }
 
@@ -44,7 +47,13 @@ export const branchWarehouseSyncEntity: SapSyncEntity<BranchRecord> = {
   noun: { one: "branch", many: "branches" },
 
   entity: "Warehouses",
-  select: `WarehouseCode,WarehouseName,Inactive,${SAP_WAREHOUSE_BP_CODE_FIELD}`,
+  select: [
+    "WarehouseCode",
+    "WarehouseName",
+    "Inactive",
+    SAP_WAREHOUSE_BP_CODE_FIELD,
+    ...SAP_WAREHOUSE_ADDRESS_FIELDS,
+  ].join(","),
   filter: sapWarehouseTypeFilter(SAP_WAREHOUSE_TYPES.branch),
   keyField: "WarehouseCode",
   keyKind: "string",
@@ -63,6 +72,7 @@ export const branchWarehouseSyncEntity: SapSyncEntity<BranchRecord> = {
         sapCode,
         name,
         bpCode: sapText(row[SAP_WAREHOUSE_BP_CODE_FIELD]) || null,
+        address: warehouseAddress(row, name),
         isInactive: parseSapFlag(row.Inactive),
       },
     };

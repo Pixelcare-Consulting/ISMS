@@ -1481,6 +1481,9 @@ model Branch {
   /// SAP customer for outright Sales Orders: the warehouse's BP Code UDF (`OWHS.U_CardCode`),
   /// synced by `branch-from-warehouse`. Null until set in SAP and synced.
   bpCode             String?      @map("bp_code")
+  /// One-line address from the warehouse's Address tab (OWHS Street/Block/City/…), synced by
+  /// `branch-from-warehouse`. Printed on pull-out slips. Null until filled in SAP and synced.
+  address            String?
 
   tenant                    Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   area                      Area?                     @relation(fields: [areaId], references: [id], onDelete: SetNull)

@@ -109,6 +109,19 @@ function pulloutSearchWhere(q: string): Prisma.BranchPulloutWhereInput {
   };
 }
 
+function transferSearchWhere(q: string): Prisma.BranchTransferWhereInput {
+  const contains = { contains: q, mode: "insensitive" as const };
+  return {
+    OR: [
+      { transferNo: contains },
+      { fromBranch: { name: contains } },
+      { toBranch: { name: contains } },
+      { statusCode: { OR: [{ name: contains }, { code: contains }] } },
+      { lines: { some: { serialNumber: { serialNo: contains } } } },
+    ],
+  };
+}
+
 export const logisticsRepository = {
   countDeliveriesByStatus(tenantId: string) {
     return prisma.branchDelivery.groupBy({
@@ -201,9 +214,14 @@ export const logisticsRepository = {
     pagination?: { page?: number; limit?: number },
     sort?: { field?: TransferListSort; dir?: LogisticsListSortDir },
     extra?: Prisma.BranchTransferWhereInput,
+    q?: string,
   ) {
     const { limit, page, skip } = resolvePagination(pagination);
-    const where: Prisma.BranchTransferWhereInput = { tenantId, ...extra };
+    // AND keeps the branch-scope OR and the search OR from overwriting each other.
+    const where: Prisma.BranchTransferWhereInput = {
+      tenantId,
+      AND: [extra ?? {}, q ? transferSearchWhere(q) : {}],
+    };
     const orderBy = sort?.field
       ? transferPrismaOrderBy(sort.field, sort.dir ?? "desc")
       : { createdAt: "desc" as const };

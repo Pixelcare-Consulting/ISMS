@@ -55,6 +55,7 @@ import {
   type PulloutStatus,
 } from "@/features/logistics/services/pullout-posting.planner";
 import {
+  pulloutApproverName,
   pulloutLineSapDocumentView,
   writePulloutHistory,
   type PulloutDetail,
@@ -521,6 +522,7 @@ export const scPulloutPostingService = {
         createdBy: { select: { name: true } },
         scheduledBy: { select: { name: true } },
         serviceCenter: { select: { id: true, name: true } },
+        approvalLevels: { where: { level: 1 }, select: { approvedById: true } },
         statusCode: { select: { code: true, name: true, color: true } },
         reasonStatusCode: { select: { id: true, code: true, name: true, color: true } },
         attachments: { select: { id: true, fileName: true }, orderBy: { createdAt: "asc" } },
@@ -542,7 +544,7 @@ export const scPulloutPostingService = {
     });
     if (!pullout?.statusCode) throw new Error(NOT_FOUND);
     const serialIds = pullout.details.map((line) => line.serialNumberId);
-    const [inventory, history] = await Promise.all([
+    const [inventory, history, approvedByName] = await Promise.all([
       serialIds.length
         ? prisma.serviceCenterInventory.findMany({
             where: {
@@ -559,6 +561,7 @@ export const scPulloutPostingService = {
         take: 40,
         select: { id: true, action: true, createdAt: true, user: { select: { name: true } } },
       }),
+      pulloutApproverName(pullout.approvalLevels),
     ]);
     const inventoryBySerial = new Map(inventory.map((row) => [row.serialNumberId, row]));
     return {
@@ -575,9 +578,10 @@ export const scPulloutPostingService = {
       createdByName: displayName(pullout.createdBy?.name),
       scheduledAt: pullout.scheduledAt?.toISOString() ?? null,
       scheduledByName: displayName(pullout.scheduledBy?.name),
+      approvedByName,
       actualScheduledDate: pullout.actualScheduledDate?.toISOString() ?? null,
       status: pullout.statusCode,
-      place: pullout.serviceCenter,
+      place: { ...pullout.serviceCenter, address: null },
       warehouse: null,
       warehouseLocation: null,
       reason: pullout.reasonStatusCode,

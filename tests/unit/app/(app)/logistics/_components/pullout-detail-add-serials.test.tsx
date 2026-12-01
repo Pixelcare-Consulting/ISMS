@@ -45,7 +45,7 @@ const detail = {
   scheduledByName: null,
   actualScheduledDate: null,
   status: { code: "for_pullout", name: "For pull-out", color: null },
-  place: { id: "b1", name: "Branch A" },
+  place: { id: "b1", name: "Branch A", address: null },
   warehouse: { id: "w1", name: "Main", code: "W1" },
   warehouseLocation: null,
   receiveLocations: [],

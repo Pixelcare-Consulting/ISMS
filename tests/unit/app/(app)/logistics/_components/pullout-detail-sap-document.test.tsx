@@ -92,7 +92,7 @@ function sentDetail(
     scheduledByName: null,
     actualScheduledDate: null,
     status: { code: "in_transit", name: "Pull-out in transit", color: null },
-    place: { id: "b1", name: "Branch A" },
+    place: { id: "b1", name: "Branch A", address: null },
     warehouse: null,
     warehouseLocation: null,
     reason: null,

@@ -1,3 +1,5 @@
+import { sapText } from "@/features/sap/services/sap-master-data";
+
 /**
  * The SAP warehouse-type UDF (`OWHS.U_Warehouse_Type`), which decides what an ISMS
  * warehouse row actually *is*.
@@ -27,6 +29,36 @@ export const SAP_WAREHOUSE_TYPE_FIELD = "U_Warehouse_Type";
  * Sales Order for that branch bills. Confirmed live 2026-10-30 (SNR031 → CSNR1000).
  */
 export const SAP_WAREHOUSE_BP_CODE_FIELD = "U_CardCode";
+
+/** OWHS Address-tab fields, in the order they print. `Country` is a code (`PH`), so it is left out. */
+export const SAP_WAREHOUSE_ADDRESS_FIELDS = [
+  "StreetNo",
+  "Street",
+  "Block",
+  "BuildingFloorRoom",
+  "City",
+  "County",
+  "State",
+  "ZipCode",
+] as const;
+
+/**
+ * The warehouse's Address tab as one comma-separated line; null when every field is blank.
+ * The client types the store name into `Street` (ABB001: Street "ABENSON ALTURAS BOHOL",
+ * Block "3F Alturas Mall C.P.G. Avenue"), so a part that repeats the warehouse name is
+ * dropped, as is any part repeating an earlier one.
+ */
+export function warehouseAddress(row: Record<string, unknown>, warehouseName: string): string | null {
+  const seen = new Set([warehouseName.toUpperCase()]);
+  const parts: string[] = [];
+  for (const field of SAP_WAREHOUSE_ADDRESS_FIELDS) {
+    const part = sapText(row[field]);
+    if (!part || seen.has(part.toUpperCase())) continue;
+    seen.add(part.toUpperCase());
+    parts.push(part);
+  }
+  return parts.length ? parts.join(", ") : null;
+}
 
 /** The three values SAP's list field accepts, spelled exactly as SAP stores them. */
 export const SAP_WAREHOUSE_TYPES = {

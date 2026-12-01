@@ -53,6 +53,7 @@ interface EditBranchDialogProps {
     sapCode: string;
     name: string;
     status: string;
+    address?: string | null;
     areaId?: string | null;
     branchAreaId?: string | null;
     dealerId?: string | null;
@@ -269,6 +270,19 @@ function EditBranchForm({
           <Label htmlFor="edit-name">Branch Name</Label>
           <Input id="edit-name" defaultValue={branch.name} disabled />
         </div>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="edit-address">Address</Label>
+        <Input
+          id="edit-address"
+          defaultValue={branch.address ?? ""}
+          placeholder="Not set in SAP"
+          aria-describedby="edit-address-hint"
+          disabled
+        />
+        <p id="edit-address-hint" className="text-xs text-muted-foreground">
+          From the SAP warehouse Address tab. Updated by Sync from SAP.
+        </p>
       </div>
       <div className="flex items-center justify-between gap-3 rounded-md border px-3 py-2">
         <div className="space-y-0.5">

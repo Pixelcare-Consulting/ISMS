@@ -12,7 +12,7 @@ describe("branchWarehouseSyncEntity.parse", () => {
         undefined,
       ),
     ).toEqual({
-      record: { sapCode: "SNR031", name: "S&R DC PARANAQUE", bpCode: "CSNR1000", isInactive: false },
+      record: { sapCode: "SNR031", name: "S&R DC PARANAQUE", bpCode: "CSNR1000", isInactive: false, address: null },
     });
   });
 

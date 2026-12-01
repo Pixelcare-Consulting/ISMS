@@ -3,7 +3,7 @@
 import { createColumnHelper } from "@tanstack/react-table";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { TransferRequestDialog } from "@/app/(app)/logistics/_components/transfer-request-dialog";
 import { createTransferAction } from "@/features/logistics/actions/logistics.actions";
@@ -32,7 +32,6 @@ import {
   LogisticsListViewSwitch,
   useLogisticsListProgressView,
 } from "@/app/(app)/logistics/_components/logistics-list-view-switch";
-import { matchesTableSearch } from "@/utils/match-table-search";
 
 interface StatusCodeRef {
   id: string;
@@ -66,7 +65,11 @@ interface TransfersPanelProps {
   workflowStatuses: readonly WorkflowStatusOption[];
   initialSort?: string;
   initialSortDir?: string;
+  /** Search term from the URL. The server filters on it, serial numbers included. */
+  initialQuery?: string;
 }
+
+const SEARCH_DEBOUNCE_MS = 350;
 
 const transferColumn = createColumnHelper<DataTableFeatures, TransferRow>();
 
@@ -81,11 +84,13 @@ export function TransfersPanel({
   workflowStatuses,
   initialSort = "",
   initialSortDir = "desc",
+  initialQuery = "",
 }: TransfersPanelProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [progressView] = useLogisticsListProgressView();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const pageSize = parseTablePageSize(transfers.limit);
   const sort = (searchParams.get("sort") ?? initialSort) || "";
@@ -93,32 +98,50 @@ export function TransfersPanel({
     (searchParams.get("dir") ?? initialSortDir) === "asc" ? "asc" : "desc"
   ) as TransferSortDir;
 
+  useEffect(
+    () => () => {
+      if (searchTimer.current) clearTimeout(searchTimer.current);
+    },
+    [],
+  );
+
   function handlePageSizeChange(limit: TablePageSize) {
     router.push(
-      buildLogisticsPageHref(LOGISTICS_TRANSFERS_PATH, 1, limit, sort, sort ? sortDir : undefined),
+      buildLogisticsPageHref(
+        LOGISTICS_TRANSFERS_PATH,
+        1,
+        limit,
+        sort,
+        sort ? sortDir : undefined,
+        query,
+      ),
     );
   }
 
   function toggleSort(field: TransferSortField) {
     const next = nextTableSort(field, sort, sortDir);
     router.push(
-      buildLogisticsPageHref(LOGISTICS_TRANSFERS_PATH, 1, pageSize, next.sort, next.dir),
+      buildLogisticsPageHref(LOGISTICS_TRANSFERS_PATH, 1, pageSize, next.sort, next.dir, query),
     );
   }
 
-  const filtered = useMemo(
-    () =>
-      transfers.items.filter((t) =>
-        matchesTableSearch(query, [
-          t.transferNo,
-          t.fromBranch.name,
-          t.toBranch.name,
-          t.statusCode.name,
-          t.statusCode.code,
-        ]),
-      ),
-    [transfers.items, query],
-  );
+  /** Searches every page on the server, so a serial number finds the transfer it is on. */
+  function handleSearch(value: string) {
+    setQuery(value);
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    searchTimer.current = setTimeout(() => {
+      router.replace(
+        buildLogisticsPageHref(
+          LOGISTICS_TRANSFERS_PATH,
+          1,
+          pageSize,
+          sort,
+          sort ? sortDir : undefined,
+          value,
+        ),
+      );
+    }, SEARCH_DEBOUNCE_MS);
+  }
 
   const suggestions = useMemo(
     () =>
@@ -214,7 +237,7 @@ export function TransfersPanel({
   return (
     <>
       <DataTable
-        data={filtered}
+        data={transfers.items}
         columns={columns}
         getRowId={(row) => row.id}
         manualSorting
@@ -226,7 +249,12 @@ export function TransfersPanel({
           onSort: (columnId) => toggleSort(columnId as TransferSortField),
         }}
         stickyHeader
-        search={{ value: query, onChange: setQuery, placeholder: "Search transfers…", suggestions }}
+        search={{
+          value: query,
+          onChange: handleSearch,
+          placeholder: "Search transfer, serial no., status…",
+          suggestions,
+        }}
         toolbarActions={
           <>
           <LogisticsListViewSwitch />
@@ -253,10 +281,11 @@ export function TransfersPanel({
               pageSize,
               sort,
               sort ? sortDir : undefined,
+              query,
             ),
         }}
         pageSize={{ value: pageSize, onChange: handlePageSizeChange }}
-        empty={filtered.length === 0}
+        empty={transfers.items.length === 0}
         emptyMessage={query.trim() ? "No results match your search." : "No transfers."}
       />
 

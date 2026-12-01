@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { SaleProofViewerDialog } from "@/app/(app)/sales/_components/sale-proof-viewer-dialog";
 import { useSalesSource } from "@/app/(app)/sales/_components/sales-source";
@@ -245,6 +245,29 @@ function SerialNumberCell({
   );
 }
 
+function HeaderField({
+  label,
+  mono = false,
+  children,
+}: {
+  label: string;
+  mono?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className="min-w-0">
+      <dt className="truncate text-[11px] text-muted-foreground">{label}</dt>
+      <dd
+        className={
+          mono ? "truncate font-mono text-xs" : "truncate text-xs font-medium"
+        }
+      >
+        {children}
+      </dd>
+    </div>
+  );
+}
+
 function SaleProofReview({
   proofPaths,
   onOpen,
@@ -253,7 +276,7 @@ function SaleProofReview({
   onOpen: () => void;
 }) {
   if (proofPaths.length === 0) {
-    return <span>None</span>;
+    return <span className="text-muted-foreground">None</span>;
   }
 
   return (
@@ -261,7 +284,7 @@ function SaleProofReview({
       type="button"
       variant="link"
       size="sm"
-      className="h-auto px-0 text-sm"
+      className="h-auto px-0 text-xs"
       onClick={onOpen}
     >
       {proofPaths.length === 1
@@ -323,7 +346,7 @@ export function SaleDetailsDialog({
     <>
     <TooltipProvider delayDuration={200}>
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90svh] w-[min(calc(100vw-2rem),48rem)] max-w-3xl flex-col overflow-hidden">
+      <DialogContent className="flex max-h-[92svh] w-[min(calc(100vw-2rem),72rem)] max-w-6xl flex-col overflow-hidden">
         <DialogHeader className="shrink-0 pr-8 text-left">
           <DialogTitle className="flex flex-wrap items-center justify-between gap-2">
             <span>Sale details {sale.transactionNo}</span>
@@ -345,95 +368,70 @@ export function SaleDetailsDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
-          <dl className="grid shrink-0 grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">Date</dt>
-              <dd className="text-right">{dateLabel ?? "—"}</dd>
-            </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">{source.copy.soldDetail}</dt>
-              <dd className="text-right">{sale.branch.name}</dd>
-            </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">{source.copy.stockSourceDetail}</dt>
-              <dd className="text-right">
-                {sale.stockSourceBranch?.name ?? sale.branch.name}
-              </dd>
-            </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">Customer</dt>
-              <dd className="text-right">{sale.customerName?.trim() || "—"}</dd>
-            </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
+          <dl className="grid shrink-0 grid-cols-2 gap-x-4 gap-y-2 rounded-md border bg-muted/20 px-3 py-2 sm:grid-cols-3 lg:grid-cols-4">
+            <HeaderField label="Date">{dateLabel ?? "—"}</HeaderField>
+            <HeaderField label={source.copy.soldDetail}>
+              {sale.branch.name}
+            </HeaderField>
+            <HeaderField label={source.copy.stockSourceDetail}>
+              {sale.stockSourceBranch?.name ?? sale.branch.name}
+            </HeaderField>
+            <HeaderField label="Customer">
+              {sale.customerName?.trim() || "—"}
+            </HeaderField>
             {sale.siTrans ? (
-              <div className="flex justify-between gap-3">
-                <dt className="text-muted-foreground">SI / Trans</dt>
-                <dd className="text-right font-mono text-xs">{sale.siTrans}</dd>
-              </div>
+              <HeaderField label="SI / Trans" mono>
+                {sale.siTrans}
+              </HeaderField>
             ) : null}
             {sale.paymentType ? (
-              <div className="flex justify-between gap-3">
-                <dt className="text-muted-foreground">Payment</dt>
-                <dd className="text-right">{sale.paymentType.name}</dd>
-              </div>
+              <HeaderField label="Payment">{sale.paymentType.name}</HeaderField>
             ) : null}
             {sale.saleType ? (
-              <div className="flex justify-between gap-3">
-                <dt className="text-muted-foreground">Sale type</dt>
-                <dd className="text-right">{sale.saleType.name}</dd>
-              </div>
+              <HeaderField label="Sale type">{sale.saleType.name}</HeaderField>
             ) : null}
             {sale.customerDeliveryMethod ? (
-              <div className="flex justify-between gap-3">
-                <dt className="text-muted-foreground">Delivery</dt>
-                <dd className="text-right">{sale.customerDeliveryMethod.name}</dd>
-              </div>
+              <HeaderField label="Delivery">
+                {sale.customerDeliveryMethod.name}
+              </HeaderField>
             ) : null}
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">ATR</dt>
-              <dd className="text-right">
-                <StatusCodeBadge
-                  code={sale.atrStatusCode.code}
-                  name={sale.atrStatusCode.name}
-                  color={sale.atrStatusCode.color}
-                />
-              </dd>
-            </div>
+            <HeaderField label="ATR">
+              <StatusCodeBadge
+                code={sale.atrStatusCode.code}
+                name={sale.atrStatusCode.name}
+                color={sale.atrStatusCode.color}
+              />
+            </HeaderField>
             {sale.returnRequest && sale.returnStatusCode ? (
-              <div className="flex justify-between gap-3">
-                <dt className="text-muted-foreground">Return</dt>
-                <dd className="text-right">
-                  <StatusCodeBadge
-                    code={sale.returnStatusCode.code}
-                    name={sale.returnStatusCode.name}
-                    color={sale.returnStatusCode.color}
-                  />
-                </dd>
-              </div>
+              <HeaderField label="Return">
+                <StatusCodeBadge
+                  code={sale.returnStatusCode.code}
+                  name={sale.returnStatusCode.name}
+                  color={sale.returnStatusCode.color}
+                />
+              </HeaderField>
             ) : null}
             {sale.createdByName ? (
-              <div className="flex justify-between gap-3">
-                <dt className="text-muted-foreground">Created by</dt>
-                <dd className="text-right">{sale.createdByName}</dd>
-              </div>
+              <HeaderField label="Created by">{sale.createdByName}</HeaderField>
             ) : null}
-            <div className="flex items-start justify-between gap-3">
-              <dt className="text-muted-foreground">Proof</dt>
-              <dd className="text-right">
-                <SaleProofReview
-                  proofPaths={sale.proofPaths}
-                  onOpen={() => setProofViewerOpen(true)}
-                />
+            <HeaderField label="Proof">
+              <SaleProofReview
+                proofPaths={sale.proofPaths}
+                onOpen={() => setProofViewerOpen(true)}
+              />
+            </HeaderField>
+            <div className="col-span-full min-w-0">
+              <dt className="text-[11px] text-muted-foreground">Notes</dt>
+              <dd className="max-h-16 overflow-y-auto text-xs whitespace-pre-wrap">
+                {sale.notes?.trim() ? (
+                  sale.notes
+                ) : (
+                  <span className="text-muted-foreground">No notes.</span>
+                )}
               </dd>
             </div>
           </dl>
-
-          <div className="shrink-0 space-y-2">
-            <Label>Notes</Label>
-            <p className="rounded-md border bg-muted/30 px-3 py-2 text-sm whitespace-pre-wrap">
-              {sale.notes?.trim() ? sale.notes : "No notes."}
-            </p>
-          </div>
 
           {sale.replacements.length > 0 ? (
             <div className="shrink-0 space-y-2">
@@ -483,7 +481,7 @@ export function SaleDetailsDialog({
               </div>
 
               {/* Mobile: stacked cards */}
-              <div className="min-h-0 max-h-80 space-y-2 overflow-y-auto sm:hidden">
+              <div className="space-y-2 sm:hidden">
                 {sale.lines.map((line, index) => (
                   <div
                     key={line.detailId}
@@ -584,18 +582,18 @@ export function SaleDetailsDialog({
               </div>
 
               {/* Desktop / tablet: table — SN left of Status */}
-              <div className="hidden min-h-0 max-h-105 w-full flex-1 overflow-auto rounded-md border sm:block">
+              <div className="hidden min-h-64 w-full flex-1 overflow-auto rounded-md border sm:block">
                 <table className="w-full table-fixed text-sm">
                   <colgroup>
-                    <col className="w-8" />
-                    <col className="w-32" />
-                    <col />
+                    <col className="w-10" />
                     <col className="w-40" />
+                    <col />
+                    <col className="w-48" />
+                    <col className="w-32" />
                     <col className="w-28" />
-                    <col className="w-16" />
-                    <col className="w-24" />
-                    {showDelivery ? <col className="w-28" /> : null}
                     <col className="w-28" />
+                    {showDelivery ? <col className="w-32" /> : null}
+                    <col className="w-32" />
                   </colgroup>
                   <thead className="sticky top-0 z-10 bg-muted/95 text-xs text-muted-foreground backdrop-blur-sm">
                     <tr>
@@ -662,10 +660,10 @@ export function SaleDetailsDialog({
                             <span className="text-muted-foreground">—</span>
                           )}
                         </td>
-                        <td className="whitespace-nowrap px-2 py-2 text-right font-mono text-xs tabular-nums">
+                        <td className="whitespace-nowrap px-2 py-2 text-right font-mono tabular-nums">
                           {formatPeso(Number(line.saleAmount))}
                         </td>
-                        <td className="whitespace-nowrap px-2 py-2 text-right font-mono text-xs tabular-nums">
+                        <td className="whitespace-nowrap px-2 py-2 text-right font-mono tabular-nums">
                           {line.modelPrice != null ? (
                             formatPeso(Number(line.modelPrice))
                           ) : (
@@ -673,7 +671,7 @@ export function SaleDetailsDialog({
                           )}
                         </td>
                         {showDelivery ? (
-                          <td className="min-w-0 px-2 py-2 text-xs">
+                          <td className="min-w-0 px-2 py-2">
                             <DeliveryStack
                               deliveryNo={line.deliveryNo}
                               deliveryDate={line.deliveryDate}

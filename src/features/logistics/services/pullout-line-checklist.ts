@@ -1,3 +1,4 @@
+import type { Prisma } from "@/lib/database/generated/prisma/client";
 import { reasonStatusService } from "@/features/reason-status/services/reason-status.service";
 import type { PulloutWorkflowCodeKey } from "@/features/logistics/constants/workflow-codes";
 import type { HoldCode } from "@/features/logistics/services/posting-planner-types";
@@ -253,7 +254,7 @@ export const PULLOUT_LINE_CHECKLIST_SELECT = {
     orderBy: { accessoryCompleteness: { name: "asc" } },
   },
   serialNumber: {
-    select: { serialNo: true, model: { select: { skuCode: true, name: true } } },
+    select: { serialNo: true, model: { select: { skuCode: true, name: true, cbm: true } } },
   },
 } as const;
 
@@ -267,7 +268,7 @@ interface SavedChecklistLine {
   classifications: { pulloutClassification: { name: string } }[];
   packingConditions: { unitPackingCondition: { name: string } }[];
   accessoryCompletenesses: { accessoryCompleteness: { name: string } }[];
-  serialNumber: { serialNo: string; model: { skuCode: string; name: string } };
+  serialNumber: { serialNo: string; model: { skuCode: string; name: string; cbm: Prisma.Decimal | null } };
 }
 
 /** The detail view fields every pull-out line has, from `PULLOUT_LINE_CHECKLIST_SELECT`. */
@@ -283,6 +284,8 @@ export function pulloutLineChecklistView(line: SavedChecklistLine, inventoryCode
     serialNo: line.serialNumber.serialNo,
     skuCode: line.serialNumber.model.skuCode,
     modelName: line.serialNumber.model.name,
+    /** The model's master-data CBM. Null when not set. */
+    cbm: line.serialNumber.model.cbm == null ? null : Number(line.serialNumber.model.cbm),
     priorCode: line.priorStatusCode?.code ?? null,
     inventoryCode,
     classificationNames: savedNames(
