@@ -61,6 +61,7 @@ export const SALES_ACTION_CAPABILITIES = {
   canEvaluateReturn: RETURNS_ACTION_CAPABILITIES.canEvaluateReturn,
   canApproveReturn: RETURNS_ACTION_CAPABILITIES.canApproveReturn,
   canCompleteReturn: RETURNS_ACTION_CAPABILITIES.canCompleteReturn,
+  canCancelReturn: RETURNS_ACTION_CAPABILITIES.canCancelReturn,
 } as const;
 
 export type SalesActionCapabilities = ResolvedCapabilities<

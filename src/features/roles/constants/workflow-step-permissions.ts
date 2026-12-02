@@ -14,11 +14,13 @@ export const WORKFLOW_STEP_PERMISSION_CATALOG = [
   { slug: "orders.manual.view_queue", name: "See every pending step (manual orders)" },
   { slug: "orders.manual.force_cancel", name: "Cancel any pending manual order" },
   { slug: "orders.special.approve_sp", name: "Supply Planning approval (special orders)" },
+  { slug: "orders.special.edit_pending", name: "Edit special orders while Pending SP" },
   { slug: "orders.special.view_all", name: "See everyone's special orders" },
   { slug: "orders.special.view_queue", name: "See every pending step (special orders)" },
   { slug: "orders.special.force_cancel", name: "Cancel any pending special order" },
   { slug: "orders.auto_replenish.approve_tl", name: "Team Leader review (auto replenish)" },
   { slug: "orders.auto_replenish.approve_sp", name: "Supply Planning approval (auto replenish)" },
+  { slug: "orders.auto_replenish.edit_pending", name: "Edit auto-replenish orders while Pending SP" },
   { slug: "orders.auto_replenish.view_queue", name: "See every pending step (auto replenish)" },
   { slug: "orders.auto_replenish.force_cancel", name: "Cancel any pending auto-replenish order" },
   { slug: "service_centers.orders.approve_sp", name: "Supply Planning approval (service center orders)" },
@@ -41,6 +43,13 @@ const SEE_EVERYONES_ORDERS = [
   "orders.special.view_all",
 ] as const satisfies readonly WorkflowStepPermission[];
 
+/** "Edit while Pending SP" for every order type (2026-12-01 migration ticks these on ps and tl). */
+const EDIT_WHILE_PENDING_SP = [
+  "orders.manual.edit_pending",
+  "orders.special.edit_pending",
+  "orders.auto_replenish.edit_pending",
+] as const satisfies readonly WorkflowStepPermission[];
+
 /** Seeded roles' defaults (Super Admin gets the whole catalog through the seed). */
 export const WORKFLOW_STEP_SEED_GRANTS: Readonly<Record<string, readonly WorkflowStepPermission[]>> = {
   tenant_admin: [
@@ -49,11 +58,11 @@ export const WORKFLOW_STEP_SEED_GRANTS: Readonly<Record<string, readonly Workflo
     "orders.special.view_queue",
     "orders.auto_replenish.view_queue",
   ],
-  ps: ["orders.manual.edit_pending", "inventory.monthly_sir.upload_scheduled"],
+  ps: [...EDIT_WHILE_PENDING_SP, "inventory.monthly_sir.upload_scheduled"],
   tl: [
     ...SEE_EVERYONES_ORDERS,
     "orders.auto_replenish.approve_tl",
-    "orders.manual.edit_pending",
+    ...EDIT_WHILE_PENDING_SP,
     "inventory.defect.approve",
     "inventory.monthly_sir.upload_slots",
   ],

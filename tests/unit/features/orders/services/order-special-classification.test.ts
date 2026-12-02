@@ -1,0 +1,362 @@
+jest.mock("@/features/orders/services/order-creation-snapshot.service", () => ({
+  captureOrderCreationSnapshot: jest.fn(),
+}));
+jest.mock("@/lib/auth/permission-holders", () => ({
+  listUserIdsWithPermission: jest.fn().mockResolvedValue([]),
+}));
+jest.mock("@/features/orders/services/order-sap-close", () => ({
+  closeOrderSapDocument: jest.fn(),
+}));
+jest.mock("@/features/orders/services/suggestion-apply.service", () => ({
+  suggestionApplyService: {
+    assertSubmittable: jest.fn(),
+    allocationEditsForLineChange: jest.fn().mockResolvedValue({}),
+    list: jest.fn(),
+    apply: jest.fn(),
+  },
+}));
+jest.mock("@/features/orders/services/order-line-validation", () => ({
+  validateOrderLines: jest.fn().mockResolvedValue(undefined),
+}));
+jest.mock("@/features/orders/repositories/order.repository", () => ({
+  ORDER_CHANGED_MESSAGE: "This order changed. Refresh and review again.",
+  orderRepository: {
+    findOpenOrderForBranchBrand: jest.fn(),
+    findModeOfPaymentChoice: jest.fn(),
+    findById: jest.fn(),
+    create: jest.fn(),
+    updateLines: jest.fn(),
+  },
+}));
+jest.mock("@/features/audit/services/audit.service", () => ({
+  auditService: { log: jest.fn() },
+}));
+jest.mock("@/lib/notifications/workflow-email", () => ({
+  sendWorkflowEmail: jest.fn(),
+}));
+jest.mock("@/features/notifications/services/notification.service", () => ({
+  notificationService: { createNotification: jest.fn() },
+}));
+jest.mock("@/features/sap/services/sap.service", () => ({
+  sapService: { emitApprovedOrder: jest.fn(), processPendingJobs: jest.fn() },
+}));
+jest.mock("@/features/branch-quotas/services/branch-quota.service", () => ({
+  branchQuotaService: { assertWithinQuota: jest.fn() },
+}));
+jest.mock("@/features/ordering/services/ordering-policy.service", () => ({
+  orderingPolicyService: { getPolicy: jest.fn() },
+}));
+jest.mock("@/features/branches/repositories/branch.repository", () => ({
+  branchRepository: { findScheduleContext: jest.fn() },
+}));
+jest.mock("@/features/master-data/repositories/master-data.repository", () => ({
+  masterDataRepository: {
+    findModel: jest.fn(),
+    listModelsForOrderPricing: jest.fn(),
+  },
+}));
+jest.mock("@/features/planogram/repositories/planogram.repository", () => ({
+  planogramRepository: { findOnPlanogramPairs: jest.fn() },
+}));
+jest.mock("@/lib/aor/scope", () => ({
+  getUserBranchIds: jest.fn(),
+}));
+jest.mock("@/lib/auth/permissions", () => ({
+  hasPermission: (permissions: string[] | undefined, slug: string) =>
+    Boolean(permissions?.includes(slug)),
+}));
+jest.mock("@/features/aors/repositories/aor.repository", () => ({
+  aorRepository: { listExistingBranchIds: jest.fn() },
+}));
+
+import { masterDataRepository } from "@/features/master-data/repositories/master-data.repository";
+import { orderRepository } from "@/features/orders/repositories/order.repository";
+import { validateOrderLines } from "@/features/orders/services/order-line-validation";
+import { orderService } from "@/features/orders/services/order.service";
+import { orderingPolicyService } from "@/features/ordering/services/ordering-policy.service";
+import { planogramRepository } from "@/features/planogram/repositories/planogram.repository";
+import { branchRepository } from "@/features/branches/repositories/branch.repository";
+
+const findModel = masterDataRepository.findModel as jest.Mock;
+const listModelsForOrderPricing = masterDataRepository.listModelsForOrderPricing as jest.Mock;
+const findOnPlanogramPairs = planogramRepository.findOnPlanogramPairs as jest.Mock;
+const findOpenOrder = orderRepository.findOpenOrderForBranchBrand as jest.Mock;
+const findModeOfPaymentChoice = orderRepository.findModeOfPaymentChoice as jest.Mock;
+const findById = orderRepository.findById as jest.Mock;
+const createOrder = orderRepository.create as jest.Mock;
+const updateLines = orderRepository.updateLines as jest.Mock;
+const getPolicy = orderingPolicyService.getPolicy as jest.Mock;
+const findScheduleContext = branchRepository.findScheduleContext as jest.Mock;
+
+const skus: Record<string, string> = {
+  "model-on": "SKU-ON",
+  "model-off": "SKU-OFF",
+  "model-off-2": "SKU-OFF-2",
+};
+
+let onShelf = new Set<string>(["model-on"]);
+
+function savedLines(...modelIds: string[]) {
+  return modelIds.map((modelId) => ({ modelId, quantity: 1 }));
+}
+
+describe("order type follows the lines that are saved", () => {
+  beforeEach(() => {
+    onShelf = new Set(["model-on"]);
+    findModel.mockImplementation(async (_tenant: string, modelId: string) => ({
+      id: modelId,
+      brandId: "brand-1",
+      skuCode: skus[modelId] ?? "SKU",
+      status: "active",
+    }));
+    listModelsForOrderPricing.mockResolvedValue([]);
+    findOnPlanogramPairs.mockImplementation(
+      async (_tenant: string, pairs: { branchId: string; modelId: string }[]) => {
+        const found = new Set<string>();
+        for (const pair of pairs) {
+          if (onShelf.has(pair.modelId)) found.add(`${pair.branchId}:${pair.modelId}`);
+        }
+        return found;
+      },
+    );
+    findOpenOrder.mockResolvedValue(null);
+    findModeOfPaymentChoice.mockResolvedValue({
+      modeOfPayment: null,
+      dealerModeOfPaymentId: null,
+      dealerModeOfPaymentKind: null,
+      branch: { name: "Makati", sapCode: "MKT", bpCode: "BP" },
+    });
+    getPolicy.mockResolvedValue({
+      globalLockedWeekdays: [],
+      lockAppliesToOrderTypes: [],
+    });
+    findScheduleContext.mockResolvedValue(null);
+    createOrder.mockImplementation(async (_tenantId: string, data: { orderType: string; details: { quantity: number }[] }) => ({
+      id: "order-1",
+      orderNumber: "SO-1",
+      orderType: data.orderType,
+      status: "pending_sp",
+      branch: { name: "Makati" },
+      details: data.details.map((line) => ({
+        quantity: line.quantity,
+        model: { skuCode: "SKU" },
+      })),
+    }));
+    updateLines.mockImplementation(
+      async (
+        _tenantId: string,
+        _orderId: string,
+        data: { orderType: string; fromStatus: string; details: { quantity: number }[] },
+      ) => ({
+        id: "order-1",
+        orderNumber: "SO-9",
+        orderType: data.orderType,
+        status: data.fromStatus === "draft" ? "pending_sp" : data.fromStatus,
+        branch: { name: "Makati" },
+        details: data.details.map((line) => ({
+          quantity: line.quantity,
+          model: { skuCode: "SKU" },
+        })),
+      }),
+    );
+  });
+
+  it("saves Special and names only the off-planogram SKUs still on the order", async () => {
+    await orderService.create("tenant-1", "user-1", {
+      branchId: "branch-1",
+      orderType: "special",
+      brandId: "brand-1",
+      hasFullAccess: true,
+      canCreateManual: true,
+      notes: "Please rush",
+      details: savedLines("model-on", "model-off", "model-off-2"),
+    });
+
+    expect(createOrder).toHaveBeenCalledWith(
+      "tenant-1",
+      expect.objectContaining({
+        orderType: "special",
+        notes: "Please rush\n[Special order — off-planogram: SKU-OFF, SKU-OFF-2]",
+      }),
+    );
+    expect(validateOrderLines).toHaveBeenCalledWith(
+      "tenant-1",
+      "branch-1",
+      "special",
+      savedLines("model-on", "model-off", "model-off-2"),
+    );
+  });
+
+  it("saves Manual and drops the generated note when every saved line is on the shelf plan", async () => {
+    await orderService.create("tenant-1", "user-1", {
+      branchId: "branch-1",
+      orderType: "special",
+      brandId: "brand-1",
+      hasFullAccess: true,
+      canCreateManual: true,
+      notes: "Please rush\n[Special order — off-planogram: SKU-OLD]",
+      details: savedLines("model-on"),
+    });
+
+    expect(createOrder).toHaveBeenCalledWith(
+      "tenant-1",
+      expect.objectContaining({
+        orderType: "manual",
+        notes: "Please rush",
+      }),
+    );
+  });
+
+  it("stays Special without the generated note when a special-only creator saves shelf-plan lines", async () => {
+    await orderService.create("tenant-1", "user-1", {
+      branchId: "branch-1",
+      orderType: "special",
+      brandId: "brand-1",
+      hasFullAccess: true,
+      canCreateManual: false,
+      notes: "Please rush\n[Special order — off-planogram: SKU-OLD]",
+      details: savedLines("model-on"),
+    });
+
+    expect(createOrder).toHaveBeenCalledWith(
+      "tenant-1",
+      expect.objectContaining({
+        orderType: "special",
+        notes: "Please rush",
+      }),
+    );
+  });
+
+  it("does not reclassify an auto replenish order", async () => {
+    await orderService.create("tenant-1", "user-1", {
+      branchId: "branch-1",
+      orderType: "auto_replenish",
+      hasFullAccess: true,
+      canCreateManual: true,
+      notes: "Auto note",
+      details: savedLines("model-off"),
+    });
+
+    expect(findOnPlanogramPairs).not.toHaveBeenCalled();
+    expect(createOrder).toHaveBeenCalledWith(
+      "tenant-1",
+      expect.objectContaining({
+        orderType: "auto_replenish",
+        notes: "Auto note",
+      }),
+    );
+  });
+
+  it("refreshes the generated note to the off-planogram SKUs kept on edit", async () => {
+    findById.mockResolvedValue({
+      id: "order-1",
+      orderNumber: "SO-9",
+      orderType: "special",
+      status: "draft",
+      branchId: "branch-1",
+      notes: "Please rush\n[Special order — off-planogram: SKU-OLD, SKU-OFF-2]",
+      branch: { name: "Makati" },
+      details: [],
+    });
+
+    await orderService.updateLines("tenant-1", "user-1", "order-1", {
+      hasFullAccess: true,
+      canCreateManual: true,
+      details: savedLines("model-on", "model-off"),
+    });
+
+    expect(updateLines).toHaveBeenCalledWith(
+      "tenant-1",
+      "order-1",
+      expect.objectContaining({
+        orderType: "special",
+        fromStatus: "draft",
+        notes: "Please rush\n[Special order — off-planogram: SKU-OFF]",
+      }),
+      expect.anything(),
+    );
+  });
+
+  it("becomes Manual and removes the generated note when the off-planogram lines are gone", async () => {
+    findById.mockResolvedValue({
+      id: "order-1",
+      orderNumber: "SO-9",
+      orderType: "special",
+      status: "pending_sp",
+      branchId: "branch-1",
+      notes: "Please rush\n[Special order — off-planogram: SKU-OFF]",
+      branch: { name: "Makati" },
+      details: [],
+    });
+
+    await orderService.updateLines("tenant-1", "user-1", "order-1", {
+      hasFullAccess: true,
+      canCreateManual: true,
+      details: savedLines("model-on"),
+    });
+
+    expect(updateLines).toHaveBeenCalledWith(
+      "tenant-1",
+      "order-1",
+      expect.objectContaining({
+        orderType: "manual",
+        fromStatus: "pending_sp",
+        notes: "Please rush",
+      }),
+      expect.anything(),
+    );
+  });
+
+  it("stays Special on edit for a special-only creator and still removes a stale generated note", async () => {
+    findById.mockResolvedValue({
+      id: "order-1",
+      orderNumber: "SO-9",
+      orderType: "special",
+      status: "draft",
+      branchId: "branch-1",
+      notes: "[Special order — off-planogram: SKU-OFF]",
+      branch: { name: "Makati" },
+      details: [],
+    });
+
+    await orderService.updateLines("tenant-1", "user-1", "order-1", {
+      hasFullAccess: true,
+      canCreateManual: false,
+      details: savedLines("model-on"),
+    });
+
+    expect(updateLines).toHaveBeenCalledWith(
+      "tenant-1",
+      "order-1",
+      expect.objectContaining({
+        orderType: "special",
+        notes: null,
+      }),
+      expect.anything(),
+    );
+  });
+
+  it("does not reclassify an approved order", async () => {
+    findById.mockResolvedValue({
+      id: "order-1",
+      orderNumber: "SO-9",
+      orderType: "special",
+      status: "approved",
+      branchId: "branch-1",
+      notes: "[Special order — off-planogram: SKU-OFF]",
+      branch: { name: "Makati" },
+      details: [],
+    });
+
+    await expect(
+      orderService.updateLines("tenant-1", "user-1", "order-1", {
+        hasFullAccess: true,
+        canCreateManual: true,
+        details: savedLines("model-on"),
+      }),
+    ).rejects.toThrow("This order can no longer be edited.");
+
+    expect(updateLines).not.toHaveBeenCalled();
+    expect(findOnPlanogramPairs).not.toHaveBeenCalled();
+  });
+});

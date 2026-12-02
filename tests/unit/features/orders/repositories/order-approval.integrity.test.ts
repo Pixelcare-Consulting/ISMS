@@ -33,6 +33,7 @@ const tx = {
     update: jest.fn(),
     updateMany: jest.fn(),
     findFirst: jest.fn(),
+    findUniqueOrThrow: jest.fn(),
   },
   orderSuggestionAllocation: {
     update: jest.fn(),
@@ -60,11 +61,13 @@ describe("order line and final approval persistence", () => {
   it("updates quantity and amount without clearing requester or SP remarks", async () => {
     tx.branchOrderDetail.findMany.mockResolvedValue([{ id: "detail-1", modelId: "model-1" }]);
     tx.branchOrderDetail.update.mockResolvedValue({});
+    tx.branchOrder.updateMany.mockResolvedValue({ count: 1 });
     tx.branchOrderApprovalLevel.deleteMany.mockResolvedValue({ count: 0 });
     tx.branchOrder.update.mockResolvedValue({ id: "order-1" });
 
     await orderRepository.updateLines("tenant-1", "order-1", {
       orderType: "manual",
+      fromStatus: "draft",
       details: [{ modelId: "model-1", quantity: 3, amount: 30 }],
     });
 
@@ -75,6 +78,45 @@ describe("order line and final approval persistence", () => {
     const data = tx.branchOrderDetail.update.mock.calls[0][0].data as Record<string, unknown>;
     expect(data).not.toHaveProperty("remarks");
     expect(data).not.toHaveProperty("spRemarks");
+    expect(tx.branchOrderDetail.create).not.toHaveBeenCalled();
+  });
+
+  it("keeps status and approval history when a Pending SP order is edited", async () => {
+    tx.branchOrder.updateMany.mockResolvedValue({ count: 1 });
+    tx.branchOrderDetail.findMany.mockResolvedValue([{ id: "detail-1", modelId: "model-1" }]);
+    tx.branchOrderDetail.update.mockResolvedValue({});
+    tx.branchOrder.update.mockResolvedValue({ id: "order-1", status: "pending_sp" });
+
+    const updated = await orderRepository.updateLines("tenant-1", "order-1", {
+      orderType: "auto_replenish",
+      fromStatus: "pending_sp",
+      details: [{ modelId: "model-1", quantity: 5, amount: 50 }],
+    });
+
+    expect(tx.branchOrder.updateMany).toHaveBeenCalledWith({
+      where: { id: "order-1", tenantId: "tenant-1", status: "pending_sp" },
+      data: { updatedAt: expect.any(Date) },
+    });
+    expect(tx.branchOrderApprovalLevel.deleteMany).not.toHaveBeenCalled();
+    // Only the (re)classification is written; status and approval fields stay as they were.
+    expect(tx.branchOrder.update).toHaveBeenCalledTimes(1);
+    const [{ where, data }] = tx.branchOrder.update.mock.calls[0];
+    expect(where).toEqual({ id: "order-1", tenantId: "tenant-1" });
+    expect(data).toEqual({ orderType: "auto_replenish" });
+    expect(updated).toEqual({ id: "order-1", status: "pending_sp" });
+  });
+
+  it("refuses the edit when the order left its status before the save", async () => {
+    tx.branchOrder.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(
+      orderRepository.updateLines("tenant-1", "order-1", {
+        orderType: "special",
+        fromStatus: "pending_sp",
+        details: [{ modelId: "model-1", quantity: 1 }],
+      }),
+    ).rejects.toThrow("This order changed. Refresh and review again.");
+    expect(tx.branchOrderDetail.update).not.toHaveBeenCalled();
     expect(tx.branchOrderDetail.create).not.toHaveBeenCalled();
   });
 

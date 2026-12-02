@@ -247,7 +247,8 @@ export const unitHistoryRepository = {
               transactionDate: true,
               createdAt: true,
               createdBy: actorSelect,
-              returnRequest: {
+              returnRequests: {
+                orderBy: { createdAt: "desc" },
                 select: {
                   id: true,
                   saleDetailId: true,
@@ -377,20 +378,18 @@ export const unitHistoryRepository = {
         at: row.sale.transactionDate ?? row.sale.createdAt,
         actor: toActor(row.sale.createdBy),
       })),
-      returns: sales.flatMap((row) => {
-        const request = row.sale.returnRequest;
-        if (!request || !returnRequestAppliesToLine(request.saleDetailId, row.id)) return [];
-        return [
-          {
+      returns: sales.flatMap((row) =>
+        row.sale.returnRequests
+          .filter((request) => returnRequestAppliesToLine(request.saleDetailId, row.id))
+          .map((request) => ({
             id: request.id,
             action: returnAction(request.actionType),
             requestedAt: request.createdAt,
             requestedBy: toActor(request.requestedBy),
             approvedAt: request.approvedAt,
             approvedBy: toActor(request.approvedBy),
-          },
-        ];
-      }),
+          })),
+      ),
       deliveryReturns: deliveryReturns.map((row) => ({
         id: row.id,
         status: deliveryReturnStatus(row.returnRequest.status),

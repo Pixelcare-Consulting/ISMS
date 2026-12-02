@@ -24,6 +24,11 @@ export const RETURNS_REQUEST = "returns.request";
 export const RETURNS_EVALUATE = "returns.evaluate";
 export const RETURNS_APPROVE = "returns.approve";
 export const RETURNS_COMPLETE = "returns.complete";
+/**
+ * Cancel a Return / Replacement at any open step (branch and service center alike). A
+ * completed request cannot be cancelled.
+ */
+export const RETURNS_CANCEL = "returns.cancel";
 
 export type ReturnsPageTab = "branch" | "approvals";
 
@@ -75,6 +80,7 @@ export const RETURNS_ACTION_CAPABILITIES = {
   canEvaluateReturn: RETURNS_EVALUATE,
   canApproveReturn: RETURNS_APPROVE,
   canCompleteReturn: RETURNS_COMPLETE,
+  canCancelReturn: RETURNS_CANCEL,
 } as const;
 
 export type ReturnsActionCapabilities = ResolvedCapabilities<

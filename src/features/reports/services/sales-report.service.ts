@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/database/client";
+import { returnRequestAppliesToLine } from "@/features/sales/constants/return-history-status";
 import { SALES_REPORT_HEADERS } from "@/features/reports/constants/report-headers";
 import { buildCsvContent } from "@/lib/shared/csv";
 
@@ -75,7 +76,10 @@ export const salesReportService = {
             siTrans: true,
             branch: { select: { name: true } },
             stockSourceBranch: { select: { name: true } },
-            returnRequest: { select: { status: true } },
+            returnRequests: {
+              orderBy: { createdAt: "desc" },
+              select: { status: true, saleDetailId: true },
+            },
           },
         },
       },
@@ -94,7 +98,11 @@ export const salesReportService = {
       packageType: d.packageType?.name ?? "",
       saleAmount: Number(d.saleAmount ?? d.amount ?? 0),
       atrStatus: d.sale.atrStatus,
-      returnStatus: d.sale.returnRequest?.status ?? "",
+      // This line's latest request; a sibling line's return is not this line's.
+      returnStatus:
+        d.sale.returnRequests.find((request) =>
+          returnRequestAppliesToLine(request.saleDetailId, d.id),
+        )?.status ?? "",
       customer: d.sale.customerName ?? "",
       siTrans: d.sale.siTrans ?? "",
     }));

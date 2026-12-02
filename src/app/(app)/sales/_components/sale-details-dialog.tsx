@@ -23,6 +23,7 @@ import {
 import { StatusCodeBadge } from "@/features/reason-status/components/status-code-badge";
 import type { SaleStatusCodeRef } from "@/features/sales/actions/sales.actions";
 import { isDealerInitiatedDocumentTypeName } from "@/features/sales/constants/process-return";
+import { isCancellableReturnStatus } from "@/features/sales/constants/return-history-status";
 import type { SalesActionCapabilities } from "@/features/sales/constants/sales-permissions";
 import { TO_FOLLOW_SERIAL_LABEL } from "@/features/sales/constants/to-follow-serial";
 import { capturesDeliveryReceipt } from "@/features/sales/utils/delivery-method";
@@ -44,6 +45,8 @@ export interface SaleDetailsLine {
   /** YYYY-MM-DD, ready for an <input type="date">. */
   deliveryDate: string | null;
   statusCode: SaleStatusCodeRef | null;
+  /** No return is in progress on the sale and this line has not been returned or replaced. */
+  canRequestReturn: boolean;
 }
 
 export interface SaleDetailsPayload {
@@ -83,6 +86,9 @@ export interface SaleDetailsPayload {
     stockStatusCode: "STK" | "DEF";
     hasAtrOdrfPdf: boolean;
     documentTypeName: string | null;
+    /** Model picked in Process Return; the Replace Stock dialog preselects it. */
+    replacementModelId: string | null;
+    replacementModelLabel: string | null;
   } | null;
   returnStatusCode: SaleStatusCodeRef | null;
   createdByName: string | null;
@@ -111,6 +117,7 @@ interface SaleDetailsDialogProps {
     | "canEvaluateReturn"
     | "canApproveReturn"
     | "canCompleteReturn"
+    | "canCancelReturn"
   >;
   pending?: boolean;
   onEditLine: (line: SaleDetailsLine) => void;
@@ -119,6 +126,8 @@ interface SaleDetailsDialogProps {
     action: SaleReturnConfirmAction,
     detailId?: string,
   ) => void;
+  /** Opens the cancel confirm; the button shows while the request is open. */
+  onCancelReturn?: () => void;
 }
 
 /** Line Edit is only for exact TO-FOLLOW placeholders (pending real serial). */
@@ -131,7 +140,7 @@ function canRequestReturnOnLine(
   line: SaleDetailsLine,
   showRequestReturn: boolean,
 ): boolean {
-  return showRequestReturn && Boolean(line.serialNumberId);
+  return showRequestReturn && line.canRequestReturn;
 }
 
 function formatOptionalDate(value: string | null | undefined): string | null {
@@ -303,6 +312,7 @@ export function SaleDetailsDialog({
   onEditLine,
   onEditHeader,
   onReturnAction,
+  onCancelReturn,
 }: SaleDetailsDialogProps) {
   const source = useSalesSource();
   const [proofViewerOpen, setProofViewerOpen] = useState(false);
@@ -313,10 +323,7 @@ export function SaleDetailsDialog({
   );
   const totalLines = sale.lines.length;
   const returnStatus = sale.returnRequest?.status;
-  const showRequestReturn =
-    !sale.returnRequest &&
-    sale.atrStatus === "open" &&
-    capabilities.canRequestReturn;
+  const showRequestReturn = capabilities.canRequestReturn;
   const showCsActions =
     returnStatus === "pending_cs" && capabilities.canEvaluateReturn;
   const showTlActions =
@@ -331,11 +338,16 @@ export function SaleDetailsDialog({
     returnStatus === "approved" &&
     capabilities.canCompleteReturn &&
     (sale.returnRequest?.actionType ?? "return") === "replacement";
+  const showCancelReturn =
+    Boolean(onCancelReturn) &&
+    capabilities.canCancelReturn &&
+    isCancellableReturnStatus(returnStatus);
   const hasAtrActions =
     showCsActions ||
     showTlActions ||
     showRestore ||
-    showCompleteReplacement;
+    showCompleteReplacement ||
+    showCancelReturn;
   const showHeaderEdit =
     Boolean(onEditHeader) &&
     capabilities.canUpdateSaleHeader &&
@@ -789,6 +801,17 @@ export function SaleDetailsDialog({
                 onClick={() => onReturnAction("complete_replacement")}
               >
                 Replace Stock
+              </Button>
+            ) : null}
+            {showCancelReturn ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className="border-destructive/50 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                disabled={pending}
+                onClick={onCancelReturn}
+              >
+                Cancel Request
               </Button>
             ) : null}
           </DialogFooter>

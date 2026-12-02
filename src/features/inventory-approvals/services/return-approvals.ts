@@ -14,7 +14,7 @@ export interface ReturnApprovalRef {
   serialNumberId: string | null;
 }
 
-type ReturnApprovalStep = "INSPECTION" | "CS_EVALUATION" | "TL_APPROVAL";
+export type ReturnApprovalStep = "INSPECTION" | "CS_EVALUATION" | "TL_APPROVAL";
 
 function stepDocument(ref: ReturnApprovalRef, step: ReturnApprovalStep): InventoryApprovalDocument {
   const { tenantId, sourceType, sourceId, sourceNo } = ref;
@@ -80,6 +80,24 @@ export async function recordReturnRejected(
     status: "REJECTED",
     decidedById: rejection.decidedById,
     remarks: rejection.remarks,
+  });
+}
+
+/**
+ * The request was cancelled. Its last approval step (open or already approved) reads
+ * Cancelled, so the trace shows the unit never went through. No step means nothing to trace.
+ */
+export async function recordReturnCancelled(
+  db: LedgerDb,
+  ref: ReturnApprovalRef,
+  cancellation: { step: ReturnApprovalStep | null; decidedById: string; remarks: string },
+) {
+  if (!ref.serialNumberId || !cancellation.step) return;
+  await inventoryApprovalLedger.recordDecision(db, stepDocument(ref, cancellation.step), {
+    serialNumberIds: [ref.serialNumberId],
+    status: "CANCELLED",
+    decidedById: cancellation.decidedById,
+    remarks: cancellation.remarks,
   });
 }
 

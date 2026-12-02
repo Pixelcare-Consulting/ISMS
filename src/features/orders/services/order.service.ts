@@ -10,6 +10,7 @@ import {
 } from "@/features/orders/constants/order-status";
 import { DELIVERY_WORKFLOW_CODE } from "@/features/logistics/constants/workflow-codes";
 import { closeOrderSapDocument } from "@/features/orders/services/order-sap-close";
+import { captureOrderCreationSnapshot } from "@/features/orders/services/order-creation-snapshot.service";
 import {
   canAdminForceCancelOrder,
   canApproveOrder,
@@ -49,6 +50,11 @@ import {
   MIXED_ORDER_BRAND_MESSAGE,
   openBranchBrandOrderMessage,
 } from "@/features/orders/lib/open-branch-brand-order";
+import {
+  isClosedOrderStatus,
+  refreshSpecialOrderNote,
+  resolveSavedOrderType,
+} from "@/features/orders/lib/special-order-classification";
 import {
   hasQueryableTypeScopes,
   type OrderTypeScope,
@@ -324,6 +330,32 @@ async function assertManualSpecialCreateBrand(
   if (open) throw new Error(openBranchBrandOrderMessage(open));
 }
 
+/** SKUs on the lines being saved that are not on this branch's shelf plan. */
+async function offPlanogramLines(
+  tenantId: string,
+  branchId: string,
+  details: { modelId: string }[],
+): Promise<{ hasOffPlanogramLine: boolean; skus: string[] }> {
+  if (details.length === 0) return { hasOffPlanogramLine: false, skus: [] };
+  const onPlanogram = await planogramRepository.findOnPlanogramPairs(
+    tenantId,
+    details.map((line) => ({ branchId, modelId: line.modelId })),
+  );
+  const skus: string[] = [];
+  const seen = new Set<string>();
+  let hasOffPlanogramLine = false;
+  for (const line of details) {
+    if (onPlanogram.has(`${branchId}:${line.modelId}`)) continue;
+    hasOffPlanogramLine = true;
+    const model = await masterDataRepository.findModel(tenantId, line.modelId);
+    const sku = model?.skuCode?.trim();
+    if (!sku || seen.has(sku)) continue;
+    seen.add(sku);
+    skus.push(sku);
+  }
+  return { hasOffPlanogramLine, skus };
+}
+
 function pendingApprovalEmail(status: BranchOrderStatus, orderType: BranchOrderType) {
   if (orderType === "special" && status === "pending_sp") {
     return "Special order submitted — pending Supply Planning approval.";
@@ -546,6 +578,11 @@ export const orderService = {
       }[];
       /** When false, branch must be in the user's AOR (same scope as list). */
       hasFullAccess?: boolean;
+      /**
+       * False when this person cannot create a Manual order.
+       * Omitted keeps the requested type when every line is on the shelf plan.
+       */
+      canCreateManual?: boolean;
     },
   ) {
     if (!data.hasFullAccess) {
@@ -560,13 +597,27 @@ export const orderService = {
 
     await assertManualSpecialCreateBrand(tenantId, data);
 
+    let orderType = data.orderType;
+    let notes: string | null | undefined = data.notes;
+    let offPlanogramSkus: string[] = [];
+    if (data.orderType !== "auto_replenish") {
+      const marked = await offPlanogramLines(tenantId, data.branchId, data.details);
+      orderType = resolveSavedOrderType({
+        orderType: data.orderType,
+        hasOffPlanogramLine: marked.hasOffPlanogramLine,
+        canCreateManual: data.canCreateManual ?? data.orderType === "manual",
+      });
+      notes = refreshSpecialOrderNote(data.notes, marked.skus);
+      offPlanogramSkus = marked.skus;
+    }
+
     const [policy, scheduleCtx] = await Promise.all([
       orderingPolicyService.getPolicy(tenantId),
       branchRepository.findScheduleContext(tenantId, data.branchId),
     ]);
     assertOrderingAllowed({
       action: "create",
-      orderType: data.orderType,
+      orderType,
       policy,
       branchName: scheduleCtx?.name,
       schedule: scheduleCtx?.deliveryScheduleConfig
@@ -574,30 +625,8 @@ export const orderService = {
         : null,
     });
 
-    await validateOrderLines(tenantId, data.branchId, data.orderType, data.details);
+    await validateOrderLines(tenantId, data.branchId, orderType, data.details);
     await branchQuotaService.assertWithinQuota(tenantId, data.branchId, data.details);
-
-    const offPlanogramSkus: string[] = [];
-    if (data.orderType === "special") {
-      for (const line of data.details) {
-        const onPlanogram = await planogramRepository.findPlanogramEntry(
-          tenantId,
-          data.branchId,
-          line.modelId,
-        );
-        if (!onPlanogram) {
-          const model = await masterDataRepository.findModel(tenantId, line.modelId);
-          if (model) offPlanogramSkus.push(model.skuCode);
-        }
-      }
-    }
-
-    const notes =
-      data.orderType === "special" && offPlanogramSkus.length > 0
-        ? [data.notes, `[Special order — off-planogram: ${offPlanogramSkus.join(", ")}]`]
-            .filter(Boolean)
-            .join("\n")
-        : data.notes;
 
     const details = await priceOrderDetails(
       tenantId,
@@ -637,7 +666,7 @@ export const orderService = {
 
     const order = await orderRepository.create(tenantId, {
       branchId: data.branchId,
-      orderType: data.orderType,
+      orderType,
       brandId: data.brandId,
       modeOfPaymentId: modeOfPaymentOverride,
       notes,
@@ -645,6 +674,7 @@ export const orderService = {
       details,
       createdById: userId,
     });
+    await captureOrderCreationSnapshot(tenantId, order.id);
 
     await auditService.log({
       tenantId,
@@ -661,7 +691,7 @@ export const orderService = {
 
     await sendWorkflowEmail({
       subject: `Branch order ${order.id.slice(-8)} submitted`,
-      body: pendingApprovalEmail(getInitialOrderStatus(data.orderType), data.orderType),
+      body: pendingApprovalEmail(getInitialOrderStatus(orderType), orderType),
     });
 
     return order;
@@ -674,11 +704,16 @@ export const orderService = {
     opts: {
       hasFullAccess: boolean;
       details: { modelId: string; quantity: number }[];
+      /**
+       * False when this person cannot create a Manual order.
+       * They stay on Special when every saved line is on the shelf plan.
+       */
+      canCreateManual?: boolean;
     },
   ) {
     const order = await orderRepository.findById(tenantId, orderId);
     if (!order) throw new Error("Order not found");
-    if (!isOrderEditable(order.status, order.orderType)) {
+    if (!isOrderEditable(order.status)) {
       throw new Error("This order can no longer be edited.");
     }
 
@@ -690,6 +725,21 @@ export const orderService = {
       }
     }
 
+    const reclassify =
+      isManualOrSpecialOrder(order.orderType) && !isClosedOrderStatus(order.status);
+    let orderType = order.orderType;
+    let notes: string | null | undefined;
+    if (reclassify) {
+      const marked = await offPlanogramLines(tenantId, order.branchId, opts.details);
+      orderType = resolveSavedOrderType({
+        orderType: order.orderType,
+        status: order.status,
+        hasOffPlanogramLine: marked.hasOffPlanogramLine,
+        canCreateManual: opts.canCreateManual ?? false,
+      });
+      notes = refreshSpecialOrderNote(order.notes, marked.skus);
+    }
+
     // Editing is only allowed within the branch's ordering window (same day-lock
     // as creating). On a locked day this throws with the lock reason.
     const [policy, scheduleCtx] = await Promise.all([
@@ -698,7 +748,7 @@ export const orderService = {
     ]);
     assertOrderingAllowed({
       action: "create",
-      orderType: order.orderType,
+      orderType,
       policy,
       branchName: scheduleCtx?.name,
       schedule: scheduleCtx?.deliveryScheduleConfig
@@ -706,14 +756,16 @@ export const orderService = {
         : null,
     });
 
-    await validateOrderLines(tenantId, order.branchId, order.orderType, opts.details);
+    await validateOrderLines(tenantId, order.branchId, orderType, opts.details);
 
     const details = await priceOrderDetails(tenantId, opts.details);
     const updated = await orderRepository.updateLines(
       tenantId,
       orderId,
       {
-        orderType: order.orderType,
+        orderType,
+        fromStatus: order.status,
+        ...(reclassify ? { notes } : {}),
         details,
       },
       {
@@ -722,11 +774,12 @@ export const orderService = {
             tenantId,
             orderId,
             branchId: order.branchId,
-            orderType: order.orderType,
+            orderType,
             nextLines: opts.details,
           }),
       },
     );
+    await captureOrderCreationSnapshot(tenantId, orderId);
 
     await auditService.log({
       tenantId,
@@ -737,7 +790,7 @@ export const orderService = {
       metadata: {
         ...orderAuditMetadata(updated),
         from: order.status,
-        to: getInitialOrderStatus(order.orderType),
+        to: updated.status,
       },
     });
 
@@ -802,6 +855,7 @@ export const orderService = {
           })),
         }),
     });
+    await captureOrderCreationSnapshot(tenantId, orderId);
 
     await auditService.log({
       tenantId,
@@ -1222,6 +1276,8 @@ export const orderService = {
       });
       await orderRepository.updateStatus(tenantId, orderId, nextStatus);
     }
+    // Models Supply Planning approved without a request join the order here.
+    if (isFinal) await captureOrderCreationSnapshot(tenantId, orderId);
 
     await auditService.log({
       tenantId,

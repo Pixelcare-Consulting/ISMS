@@ -28,6 +28,7 @@ import {
 import { useSalesEditSource } from "@/app/(app)/sales/_components/sales-source";
 import {
   isToFollowSerial,
+  RESERVED_SALE_NEEDS_REAL_SERIAL,
   TO_FOLLOW_SERIAL_ID,
 } from "@/features/sales/constants/to-follow-serial";
 
@@ -42,6 +43,8 @@ export function EditSaleSerialDialog({
   currentDeliveryNo,
   currentDeliveryDate,
   showDelivery,
+  /** Reserved sale: the picker and save cannot use TO-FOLLOW. */
+  reserved = false,
   onClose,
 }: {
   saleId: string;
@@ -56,6 +59,7 @@ export function EditSaleSerialDialog({
   currentDeliveryDate: string | null;
   /** False for pickup sales, which never produce a delivery receipt. */
   showDelivery: boolean;
+  reserved?: boolean;
   onClose: () => void;
 }) {
   const { updateSaleSerial } = useSalesEditSource().actions;
@@ -72,6 +76,10 @@ export function EditSaleSerialDialog({
   function requestSave() {
     if (!serialNumberId) {
       toast.error("Select a serial");
+      return;
+    }
+    if (reserved && isToFollowSerial(serialNumberId)) {
+      toast.error(RESERVED_SALE_NEEDS_REAL_SERIAL);
       return;
     }
     setSaveConfirmOpen(true);
@@ -129,6 +137,7 @@ export function EditSaleSerialDialog({
           value={serialNumberId}
           onChange={(serial) => setSerialNumberId(serial.id)}
           disabled={pending}
+          allowToFollow={!reserved}
           popoverClassName="z-70"
           id="edit-sale-serial"
         />

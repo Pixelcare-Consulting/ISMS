@@ -232,6 +232,61 @@ describe("resolveListedLineStatus", () => {
   });
 });
 
+describe("resolveListedLineStatus with several requests on the sale", () => {
+  it("keeps the first line Replaced while the second line has its own open request", () => {
+    const sale = {
+      atrStatus: "reserve",
+      returnRequest: { status: "pending_cs", saleDetailId: "line-2", actionType: "return" as const },
+      returnRequests: [
+        { status: "pending_cs", saleDetailId: "line-2", actionType: "return" as const },
+        { status: "completed", saleDetailId: "line-1", actionType: "replacement" as const },
+      ],
+    };
+    expect(
+      resolveListedLineStatus(
+        { id: "line-1", serialNumberId: "serial-1", statusCode: sold },
+        sale,
+        toFollow,
+        settings,
+      ),
+    ).toMatchObject({ code: "REPLACED" });
+    expect(
+      resolveListedLineStatus(
+        { id: "line-2", serialNumberId: "serial-2", statusCode: sold },
+        sale,
+        toFollow,
+        settings,
+      ),
+    ).toMatchObject({ code: "pending_cs" });
+    expect(
+      resolveListedLineStatus(
+        { id: "line-3", serialNumberId: "serial-3", statusCode: officialSold },
+        sale,
+        toFollow,
+        settings,
+      ),
+    ).toEqual(officialSold);
+  });
+
+  it("leaves the remaining line Sold on an older sale closed after one return", () => {
+    const sale = {
+      atrStatus: "closed",
+      returnRequest: { status: "completed", saleDetailId: "line-1", actionType: "return" as const },
+      returnRequests: [
+        { status: "completed", saleDetailId: "line-1", actionType: "return" as const },
+      ],
+    };
+    expect(
+      resolveListedLineStatus(
+        { id: "line-2", serialNumberId: "serial-2", statusCode: sold },
+        sale,
+        toFollow,
+        settings,
+      ),
+    ).toEqual(sold);
+  });
+});
+
 describe("sales status cards and ?status=", () => {
   it("counts the same resolved statuses the table shows, including ATR steps with rows", () => {
     const statuses = assembleSalesKpiStatuses(inventoryCodes, [

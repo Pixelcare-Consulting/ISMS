@@ -19,6 +19,7 @@ import {
   mayViewOrder,
 } from "@/features/orders/constants/order-workflow";
 import { DELIVERY_WORKFLOW_CODE } from "@/features/logistics/constants/workflow-codes";
+import { readOrderCreationSnapshot } from "@/features/orders/lib/order-creation-snapshot";
 import { orderRepository } from "@/features/orders/repositories/order.repository";
 import { orderAttachmentStoragePrefix } from "@/features/orders/utils/order-attachment-paths";
 import {
@@ -136,7 +137,14 @@ export async function getOrderHistoryDetail(
     }
   }
 
-  const delivery = await findLinkedDelivery(session.user.tenantId, order.id, branchScope);
+  const [delivery, creationSnapshot] = await Promise.all([
+    findLinkedDelivery(session.user.tenantId, order.id, branchScope),
+    // The saved figures only feed the Review layout; without them it shows current figures.
+    orderRepository.findCreationSnapshot(session.user.tenantId, order.id).catch((error) => {
+      console.error(`[orders] creation snapshot read failed for order ${order.id}`, error);
+      return null;
+    }),
+  ]);
   const attachments = parseSaleProofPaths(order.attachments);
 
   let orderQty = 0;
@@ -218,6 +226,7 @@ export async function getOrderHistoryDetail(
     canCancel:
       canCancelApprovedOrder(order, session.user.permissions) &&
       (delivery === null || delivery.status.code === DELIVERY_WORKFLOW_CODE.approved),
+    creationSnapshot: readOrderCreationSnapshot(creationSnapshot),
   };
 }
 

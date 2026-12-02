@@ -5,6 +5,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import {
+  CancelReturnDialog,
+  type CancelReturnTarget,
+} from "@/app/(app)/sales/_components/cancel-return-dialog";
 import { EditSaleHeaderDialog } from "@/app/(app)/sales/_components/edit-sale-header-dialog";
 import { EditSaleSerialDialog } from "@/app/(app)/sales/_components/edit-sale-serial-dialog";
 import { ProcessReturnDialog } from "@/app/(app)/sales/_components/process-return-dialog";
@@ -24,6 +28,7 @@ import {
 } from "@/app/(app)/sales/_components/sale-return-confirm";
 import {
   approveReturnAction,
+  cancelReturnAction,
   completeReturnRestoreAction,
   evaluateReturnAction,
   getSaleDetailsAction,
@@ -122,6 +127,7 @@ interface SalesReturnsTableProps {
     | "canEvaluateReturn"
     | "canApproveReturn"
     | "canCompleteReturn"
+    | "canCancelReturn"
   >;
   initialSort?: string;
   initialSortDir?: string;
@@ -139,6 +145,7 @@ type EditingLine = {
   deliveryNo: string | null;
   deliveryDate: string | null;
   showDelivery: boolean;
+  reserved: boolean;
 };
 
 const returnColumn = createColumnHelper<DataTableFeatures, ReturnRow>();
@@ -203,6 +210,7 @@ export function SalesReturnsTable({
     useState<SaleDetailsPayload | null>(null);
   const [pendingConfirm, setPendingConfirm] =
     useState<SaleReturnPendingConfirm | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<CancelReturnTarget | null>(null);
   const [processReturnSale, setProcessReturnSale] = useState<{
     sale: SaleDetailsPayload;
     saleDetailId: string;
@@ -306,6 +314,7 @@ export function SalesReturnsTable({
       showDelivery: capturesDeliveryReceipt(
         saleDetails.customerDeliveryMethod?.name,
       ),
+      reserved: saleDetails.reserved,
     });
   }
 
@@ -707,6 +716,15 @@ export function SalesReturnsTable({
           onEditLine={handleEditLine}
           onEditHeader={() => setHeaderEditSale(saleDetails)}
           onReturnAction={handleDetailsReturnAction}
+          onCancelReturn={() => {
+            const request = saleDetails.returnRequest;
+            if (!request) return;
+            setCancelTarget({
+              returnRequestId: request.id,
+              transactionNo: saleDetails.transactionNo,
+              status: request.status,
+            });
+          }}
           onOpenChange={(open) => {
             if (!open) {
               setDetailsSaleId(null);
@@ -748,6 +766,7 @@ export function SalesReturnsTable({
           currentDeliveryNo={editingLine.deliveryNo}
           currentDeliveryDate={editingLine.deliveryDate}
           showDelivery={editingLine.showDelivery}
+          reserved={editingLine.reserved}
           onClose={() => {
             const saleId = editingLine.saleId;
             setEditingLine(null);
@@ -777,6 +796,17 @@ export function SalesReturnsTable({
           }}
         />
       ) : null}
+
+      <CancelReturnDialog
+        target={cancelTarget}
+        cancel={cancelReturnAction}
+        onClose={() => setCancelTarget(null)}
+        onCancelled={() => {
+          setCancelTarget(null);
+          router.refresh();
+          if (detailsSaleId) refreshSaleDetails(detailsSaleId);
+        }}
+      />
 
       <ReplacementFlowDialogs
         target={replacementTarget}

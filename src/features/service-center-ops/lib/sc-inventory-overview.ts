@@ -1,4 +1,5 @@
 import {
+  createModelUnitPriceResolver,
   sumBranchInventoryV2StatusAmounts,
   type BranchInventoryV2CardPriceRow,
   type BranchInventoryV2StatusAmounts,
@@ -119,6 +120,7 @@ export function buildScInventoryOverview(
   );
 
   const amounts = scInventoryStatusAmounts(rows, priceRows, today);
+  const unitPrice = createModelUnitPriceResolver(priceRows, today);
   const topDefective = centerRows
     .filter((row) => (row.statusCounts.DEF ?? 0) > 0)
     .sort((a, b) => (b.statusCounts.DEF ?? 0) - (a.statusCounts.DEF ?? 0))[0];
@@ -132,9 +134,13 @@ export function buildScInventoryOverview(
       inTransit: card(rows, amounts, "DIT"),
     },
     topDefectiveCenter: topDefective?.center.name ?? null,
-    // Same as Branch Inventory's series panel: quantity times SRP.
+    // Same unit price as the cards: active price list, else SRP.
     seriesSummary: groupStockByModelSeries(
-      rows.map((row) => ({ seriesName: row.seriesName, srp: row.srp ?? 0, qty: row.qty })),
+      rows.map((row) => ({
+        seriesName: row.seriesName,
+        unitPrice: unitPrice(row.modelId, row.srp),
+        qty: row.qty,
+      })),
     ),
   };
 }

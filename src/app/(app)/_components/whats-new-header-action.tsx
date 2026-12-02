@@ -12,7 +12,7 @@ export function WhatsNewHeaderAction() {
   return (
     <div className="flex items-center gap-2 sm:gap-2.5">
       <span
-        className="text-xs tabular-nums text-muted-foreground"
+        className="hidden text-xs tabular-nums text-muted-foreground sm:inline"
         title={versionLabel}
         aria-label={`Build version ${versionLabel}`}
       >

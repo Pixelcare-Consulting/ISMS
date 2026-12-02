@@ -34,9 +34,10 @@ type ScSort = { field?: SalesListSort; dir?: SalesListSortDir };
 function scSalesLineOrderBy(
   sort?: ScSort,
 ): Prisma.ServiceCenterSalesTransactionDetailOrderByWithRelationInput[] {
-  if (!sort?.field) return [{ sale: { createdAt: "desc" } }, { createdAt: "asc" }];
-  const dir = sort.dir ?? "desc";
-  return [scSalesLineSortKey(sort.field, dir), { createdAt: "asc" }];
+  // Same default as branch sales: transaction date, newest first.
+  const field = sort?.field ?? "date";
+  const dir = sort?.field ? (sort.dir ?? "desc") : "desc";
+  return [scSalesLineSortKey(field, dir), { createdAt: "asc" }];
 }
 
 function scSalesLineSortKey(
@@ -117,6 +118,7 @@ const scSalesLineInclude = {
       id: true,
       transactionNo: true,
       transactionDate: true,
+      createdAt: true,
       customerName: true,
       atrStatus: true,
       serviceCenterId: true,
@@ -140,6 +142,7 @@ function toSalesListLine(row: ScSalesLineRow): SalesListLine {
       id: sale.id,
       transactionNo: sale.transactionNo,
       transactionDate: sale.transactionDate,
+      createdAt: sale.createdAt,
       customerName: sale.customerName,
       atrStatus: sale.atrStatus,
       branchId: sale.serviceCenterId,

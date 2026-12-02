@@ -2,6 +2,7 @@ import type { AtrStatus, ReturnActionType, ReturnRequestStatus } from "@prisma/c
 
 import { auditService } from "@/features/audit/services/audit.service";
 import {
+  recordReturnCancelled,
   recordReturnRequested,
   recordServiceInspectionDecided,
   type ReturnApprovalRef,
@@ -13,6 +14,7 @@ import {
   lockSerialNumbers,
 } from "@/features/inventory/services/serial-placement";
 import { reasonStatusService } from "@/features/reason-status/services/reason-status.service";
+import { returnCancelledHistoryDetails } from "@/features/serial-activity/lib/serial-history-log";
 import { replacementContextRecord } from "@/features/serial-activity/lib/transaction-snapshot";
 import {
   isReplacementDocumentTypeName,
@@ -20,21 +22,37 @@ import {
   isServiceDocumentTypeName,
 } from "@/features/sales/constants/process-return";
 import {
+  canRequestLineReturn,
+  isScServiceOpenReturnStatus,
+  OPEN_RETURN_REQUEST_STATUSES,
   RESERVE_ODRF_CODE,
   RESERVE_ODRF_STATUS,
   returnHistoryStatusLabel,
+  saleAcceptsReturnRequest,
+  SC_SERVICE_OPEN_RETURN_STATUSES,
+  type ScServiceOpenReturnStatus,
 } from "@/features/sales/constants/return-history-status";
 import { TO_FOLLOW_SERIAL_LABEL } from "@/features/sales/constants/to-follow-serial";
 import { generateAndStoreAtrOdrfPdf } from "@/features/sales/services/atr-odrf-pdf";
 import type { ProcessReturnPayload } from "@/features/sales/services/process-return-input";
 import { nextReplacementNo } from "@/features/sales/services/replacement-no";
+import { returnReserveFromLabel } from "@/features/sales/services/return-unit-hold";
+import {
+  claimSaleCurrentReturnRequest,
+  SALE_RETURN_IN_PROGRESS,
+  settleSaleAtrAfterReturn,
+} from "@/features/sales/services/sale-return-requests";
 import { assertScInScope } from "@/features/service-center-ops/services/sc-scope";
 import { assertSerialsNotFrozenInStockCount } from "@/features/stock-audit/services/stock-count-freeze";
 import {
   notifyCsrScServiceReturnDecided,
+  notifyScServiceReturnCancelled,
   notifyScServiceReturnRequested,
 } from "@/features/service-center-ops/services/sc-service-return-notify";
-import { SC_ORDER_APPROVABLE_STATUSES } from "@/features/service-center-ordering/constants";
+import {
+  isScOrderApprovable,
+  SC_ORDER_APPROVABLE_STATUSES,
+} from "@/features/service-center-ordering/constants";
 import { scOrderService } from "@/features/service-center-ordering/services/sc-order.service";
 import { placeServiceCenterUnit } from "@/features/service-center-ops/services/service-center-placement";
 import { prisma } from "@/lib/database/client";
@@ -53,6 +71,8 @@ import { logger } from "@/lib/shared/logger";
  * - Special Order: no SC unit; a `special` SC order is raised and the request waits at
  *   `awaiting_stock` until that order's delivery is accepted (the unit is then held RSV).
  * - Reject: the unit goes back to the status it had (Sold / Reserved) at the branch; the sale reopens.
+ * - Cancel (Pending SC or Awaiting Stock, by the SC or the CSR): the same undo as Reject; a special
+ *   order still running is cancelled, its SAP Sales Order closed first when it was approved.
  * Every step is mirrored on the branch sale's return request, so branch Sales and Returns show
  * the same status. Older requests on sales encoded at a service center (no branch sale) run the
  * same steps with the unit staying at the service center.
@@ -149,14 +169,20 @@ function approvalRef(request: { id: string; tenantId: string }, transactionNo: s
   };
 }
 
-/** The request, in scope, and still waiting on the service center. */
-async function loadOpenRequest(actor: ScServiceReturnActor, returnRequestId: string): Promise<ScServiceRequest> {
+/** The Service Return / Replacement, in the actor's scope, at any status. */
+async function loadRequestInScope(actor: ScServiceReturnActor, returnRequestId: string): Promise<ScServiceRequest> {
   const row = await prisma.serviceCenterReturnRequest.findFirst({
     where: { id: returnRequestId, tenantId: actor.tenantId, documentTypeId: { not: null } },
     select: requestSelect,
   });
   if (!row) throw new Error("Service return not found");
   assertScInScope(row.sale.serviceCenterId, actor.scopedServiceCenterIds);
+  return row;
+}
+
+/** The request, in scope, and still waiting on the service center. */
+async function loadOpenRequest(actor: ScServiceReturnActor, returnRequestId: string): Promise<ScServiceRequest> {
+  const row = await loadRequestInScope(actor, returnRequestId);
   if (row.status !== "pending_sc") {
     throw new Error(
       row.status === "awaiting_stock"
@@ -204,9 +230,10 @@ async function claimRequest(
   tx: Tx,
   requestId: string,
   data: Prisma.ServiceCenterReturnRequestUncheckedUpdateManyInput,
+  fromStatus: ScServiceOpenReturnStatus = "pending_sc",
 ) {
   const claimed = await tx.serviceCenterReturnRequest.updateMany({
-    where: { id: requestId, status: "pending_sc" },
+    where: { id: requestId, status: fromStatus },
     data,
   });
   if (claimed.count !== 1) throw new Error(STALE_REQUEST);
@@ -303,30 +330,47 @@ async function requireReceivingServiceCenter(tenantId: string, serviceCenterId: 
 }
 
 /**
- * Keeps the branch sale this SC copy came from in step with the SC request: its return request
- * gets the same status, and its sale the matching ATR status. Older SC sales have no branch sale.
+ * Keeps the branch sale this SC copy came from in step with the SC request: its open return
+ * request gets the same status, and its sale the matching ATR status. Older SC sales have no
+ * branch sale. A branch sale has one open request at a time, and that is this copy's; its
+ * earlier, finished requests are left alone. A completed request closes the ATR only once
+ * every line of the branch sale is done.
  */
 async function syncBranchSale(
   tx: Tx,
   request: { tenantId: string; sale: { sourceBranchSale: { id: string } | null } },
   update: {
     status: ReturnRequestStatus;
-    atrStatus?: AtrStatus;
+    atrStatus?: Exclude<AtrStatus, "closed">;
     completedAt?: Date;
     evaluationNotes?: string;
+    cancelled?: { at: Date; byId: string; reason: string };
   },
 ) {
   const branchSaleId = request.sale.sourceBranchSale?.id;
   if (!branchSaleId) return;
   await tx.branchReturnRequest.updateMany({
-    where: { saleId: branchSaleId, tenantId: request.tenantId },
+    where: {
+      saleId: branchSaleId,
+      tenantId: request.tenantId,
+      status: { in: [...OPEN_RETURN_REQUEST_STATUSES] },
+    },
     data: {
       status: update.status,
       ...(update.completedAt ? { completedAt: update.completedAt } : {}),
       ...(update.evaluationNotes ? { evaluationNotes: update.evaluationNotes } : {}),
+      ...(update.cancelled
+        ? {
+            cancelledAt: update.cancelled.at,
+            cancelledById: update.cancelled.byId,
+            cancelReason: update.cancelled.reason,
+          }
+        : {}),
     },
   });
-  if (update.atrStatus) {
+  if (update.status === "completed") {
+    await settleSaleAtrAfterReturn(tx, branchSaleId);
+  } else if (update.atrStatus) {
     await tx.branchSalesTransaction.update({
       where: { id: branchSaleId },
       data: { atrStatus: update.atrStatus },
@@ -514,6 +558,152 @@ async function returnUnitToBranch(
   });
 }
 
+interface UndoCodes {
+  priorCode: SoldCode;
+  odrfCodeId: string;
+  priorCodeId: string;
+  stkCodeId: string;
+  rsvCodeId: string;
+}
+
+/** The code the unit had before the request (Sold, Official Sold or Reserved). */
+async function loadUndoCodes(tenantId: string, request: ScServiceRequest): Promise<UndoCodes> {
+  const priorCode = isSoldCode(request.priorStatusCode) ? request.priorStatusCode : "SLD";
+  const [odrfCodeId, priorCodeId, stkCodeId, rsvCodeId] = await Promise.all([
+    inventoryCodeId(tenantId, RESERVE_ODRF_CODE),
+    inventoryCodeId(tenantId, priorCode),
+    inventoryCodeId(tenantId, "STK"),
+    inventoryCodeId(tenantId, "RSV"),
+  ]);
+  return { priorCode, odrfCodeId, priorCodeId, stkCodeId, rsvCodeId };
+}
+
+/**
+ * Reject and Cancel: the Reserve ODRF unit gets back the status it had before the request, at
+ * the branch it came from (or at the service center for older SC sales); a unit held for the
+ * request goes back to SC stock; the SC copy closes, or an older SC sale reopens.
+ */
+async function restoreRequestedUnit(
+  tx: Tx,
+  actor: ScServiceReturnActor,
+  request: ScServiceRequest,
+  serialNumberId: string,
+  codes: UndoCodes,
+) {
+  await lockSerialNumbers(tx, [serialNumberId]);
+  const branchSale = request.sale.sourceBranchSale;
+  if (branchSale) {
+    await returnUnitToBranch(tx, {
+      tenantId: actor.tenantId,
+      userId: actor.userId,
+      serviceCenterId: request.sale.serviceCenterId,
+      branchId: branchSale.branchId,
+      serialNumberId,
+      odrfCodeId: codes.odrfCodeId,
+      priorCode: codes.priorCode,
+      priorCodeId: codes.priorCodeId,
+    });
+  } else {
+    const restored = await tx.serviceCenterInventory.updateMany({
+      where: {
+        tenantId: actor.tenantId,
+        serviceCenterId: request.sale.serviceCenterId,
+        serialNumberId,
+        statusCodeId: codes.odrfCodeId,
+      },
+      data: { statusCodeId: codes.priorCodeId },
+    });
+    if (restored.count !== 1) {
+      throw new Error("The returned unit is no longer Reserve ODRF at this service center");
+    }
+  }
+  // The copy closes: the sale reopens on the branch, where a new request would start.
+  await tx.serviceCenterSalesTransaction.update({
+    where: { id: request.sale.id },
+    data: { atrStatus: branchSale ? "closed" : "open" },
+  });
+  await releaseHeldUnit(tx, {
+    tenantId: actor.tenantId,
+    serialNumberId: request.heldSerialNumberId,
+    rsvCodeId: codes.rsvCodeId,
+    stkCodeId: codes.stkCodeId,
+  });
+}
+
+function undoHistoryContext(request: ScServiceRequest, returnedSerialNo: string | null | undefined) {
+  return actionOf(request) === "replacement"
+    ? replacementContextForRequest(request, { returnedSerialNo })
+    : null;
+}
+
+export type ScSpecialOrderCancel =
+  | { kind: "none" }
+  | { kind: "pending"; orderNumber: string }
+  | { kind: "sap_closed"; orderNumber: string; sapSoNum: number };
+
+/**
+ * Cancelling a request that waits for its special order also cancels the order. Before
+ * approval it is only an ISMS row. Once approved, its SAP Sales Order is closed first (the
+ * same path as Supply Planning's cancel). A DR already copied from the SO means the unit is on
+ * its way: the delivery has to be accepted or rejected first.
+ */
+async function cancelSpecialOrderWith(
+  actor: ScServiceReturnActor,
+  orderId: string,
+  reason: string,
+  applyCancel: (tx: Tx) => Promise<void>,
+): Promise<ScSpecialOrderCancel> {
+  const order = await prisma.serviceCenterOrder.findFirst({
+    where: { id: orderId, tenantId: actor.tenantId },
+    select: {
+      id: true,
+      orderNumber: true,
+      status: true,
+      sapDocEntry: true,
+      sapClosedAt: true,
+      _count: { select: { deliveries: true } },
+    },
+  });
+
+  if (!order || order.status === "rejected" || order.status === "cancelled") {
+    await prisma.$transaction(applyCancel);
+    return { kind: "none" };
+  }
+
+  if (isScOrderApprovable(order.status)) {
+    await prisma.$transaction(async (tx) => {
+      const cancelled = await tx.serviceCenterOrder.updateMany({
+        where: { id: order.id, tenantId: actor.tenantId, status: { in: [...SC_ORDER_APPROVABLE_STATUSES] } },
+        data: { status: "cancelled" },
+      });
+      if (cancelled.count !== 1) throw new Error(`Special order ${order.orderNumber} changed. Refresh and try again.`);
+      await tx.auditLog.create({
+        data: {
+          tenantId: actor.tenantId,
+          userId: actor.userId,
+          action: "sc_order.cancelled_with_return",
+          entityType: "ServiceCenterOrder",
+          entityId: order.id,
+          metadata: { orderNumber: order.orderNumber, reason },
+        },
+      });
+      await applyCancel(tx);
+    });
+    return { kind: "pending", orderNumber: order.orderNumber };
+  }
+
+  if (order._count.deliveries > 0 || order.sapClosedAt) {
+    throw new Error(
+      `Special order ${order.orderNumber} already has a DR in ISMS. Accept or reject that delivery under SC Deliveries first, then cancel this request.`,
+    );
+  }
+  if (order.status !== "approved" || order.sapDocEntry == null) {
+    throw new Error(`Special order ${order.orderNumber} has no SAP Sales Order to close yet. Try again in a moment.`);
+  }
+  const result = await scOrderService.cancelApproved(actor.tenantId, actor.userId, order.id, applyCancel);
+  return { kind: "sap_closed", orderNumber: result.orderNumber, sapSoNum: result.sapSoNum };
+}
+
 async function afterDecision(
   actor: ScServiceReturnActor,
   request: ScServiceRequest,
@@ -627,8 +817,9 @@ export const scServiceReturnService = {
         atrStatus: true,
         notes: true,
         branch: { select: { name: true } },
-        returnRequest: { select: { id: true } },
-        serviceCenterCopy: { select: { id: true } },
+        currentReturnRequestId: true,
+        returnRequest: { select: { status: true } },
+        returnRequests: { select: { status: true, saleDetailId: true } },
         details: {
           select: {
             id: true,
@@ -650,11 +841,13 @@ export const scServiceReturnService = {
       },
     });
     if (!sale) throw new Error("Sale not found");
-    if (sale.returnRequest || sale.serviceCenterCopy) throw new Error("Return already requested");
-    if (sale.atrStatus !== "open") throw new Error("Sale is not eligible for return");
+    if (!saleAcceptsReturnRequest(sale)) throw new Error(SALE_RETURN_IN_PROGRESS);
     const line = sale.details.find((detail) => detail.id === payload.saleDetailId);
     if (!line) throw new Error("Selected sale line does not belong to this transaction");
     if (!line.serialNumberId) throw new Error("Encode the serial number on this line before requesting a return");
+    if (!canRequestLineReturn(sale.returnRequests, line)) {
+      throw new Error("This item is already returned or replaced");
+    }
     const serialNumberId = line.serialNumberId;
     const lineAmount = line.saleAmount ?? line.amount ?? line.modelPrice ?? 0;
 
@@ -722,9 +915,11 @@ export const scServiceReturnService = {
         },
         select: { id: true },
       });
-      await tx.branchSalesTransaction.update({
-        where: { id: sale.id },
-        data: { atrStatus: "reserve", notes: [sale.notes, summaryNote].filter(Boolean).join("\n") },
+      await claimSaleCurrentReturnRequest(tx, {
+        saleId: sale.id,
+        expectedCurrentRequestId: sale.currentReturnRequestId,
+        requestId: branchRequest.id,
+        notes: [sale.notes, summaryNote].filter(Boolean).join("\n"),
       });
 
       const copy = await tx.serviceCenterSalesTransaction.create({
@@ -1131,7 +1326,7 @@ export const scServiceReturnService = {
         stockCodeId,
       });
       await tx.serviceCenterSalesTransaction.update({ where: { id: request.sale.id }, data: { atrStatus: "closed" } });
-      await syncBranchSale(tx, request, { status: "completed", atrStatus: "closed", completedAt: now });
+      await syncBranchSale(tx, request, { status: "completed", completedAt: now });
       await tx.serialNumberHistory.create({
         data: {
           tenantId: actor.tenantId,
@@ -1312,7 +1507,7 @@ export const scServiceReturnService = {
         data: { statusCodeId: sldCodeId },
       });
       await tx.serviceCenterSalesTransaction.update({ where: { id: request.sale.id }, data: { atrStatus: "closed" } });
-      await syncBranchSale(tx, request, { status: "completed", atrStatus: "closed", completedAt: now });
+      await syncBranchSale(tx, request, { status: "completed", completedAt: now });
       await recordBranchSaleReplacement(tx, {
         request,
         userId: actor.userId,
@@ -1437,13 +1632,7 @@ export const scServiceReturnService = {
     const line = targetLine(request);
     const reason = input.reason.trim();
     if (!reason) throw new Error("Enter the reason for rejecting");
-    const priorCode = isSoldCode(request.priorStatusCode) ? request.priorStatusCode : "SLD";
-    const [odrfCodeId, priorCodeId, stkCodeId, rsvCodeId] = await Promise.all([
-      inventoryCodeId(actor.tenantId, RESERVE_ODRF_CODE),
-      inventoryCodeId(actor.tenantId, priorCode),
-      inventoryCodeId(actor.tenantId, "STK"),
-      inventoryCodeId(actor.tenantId, "RSV"),
-    ]);
+    const codes = await loadUndoCodes(actor.tenantId, request);
     const now = new Date();
 
     await prisma.$transaction(async (tx) => {
@@ -1454,50 +1643,16 @@ export const scServiceReturnService = {
         inspectedAt: now,
         heldSerialNumberId: null,
       });
-      await lockSerialNumbers(tx, [line.serialNumberId]);
-      const branchSale = request.sale.sourceBranchSale;
-      if (branchSale) {
-        await returnUnitToBranch(tx, {
-          tenantId: actor.tenantId,
-          userId: actor.userId,
-          serviceCenterId: request.sale.serviceCenterId,
-          branchId: branchSale.branchId,
-          serialNumberId: line.serialNumberId,
-          odrfCodeId,
-          priorCode,
-          priorCodeId,
-        });
-      } else {
-        await tx.serviceCenterInventory.updateMany({
-          where: {
-            tenantId: actor.tenantId,
-            serviceCenterId: request.sale.serviceCenterId,
-            serialNumberId: line.serialNumberId,
-            statusCodeId: odrfCodeId,
-          },
-          data: { statusCodeId: priorCodeId },
-        });
-      }
-      // The copy closes: the sale reopens on the branch, where a new request would start.
-      await tx.serviceCenterSalesTransaction.update({
-        where: { id: request.sale.id },
-        data: { atrStatus: branchSale ? "closed" : "open" },
-      });
+      await restoreRequestedUnit(tx, actor, request, line.serialNumberId, codes);
       await syncBranchSale(tx, request, { status: "rejected", atrStatus: "open", evaluationNotes: reason });
-      await releaseHeldUnit(tx, { tenantId: actor.tenantId, serialNumberId: request.heldSerialNumberId, rsvCodeId, stkCodeId });
-      const rejectedContext =
-        actionOf(request) === "replacement"
-          ? replacementContextForRequest(request, {
-              returnedSerialNo: line.serialNumber?.serialNo,
-            })
-          : null;
+      const rejectedContext = undoHistoryContext(request, line.serialNumber?.serialNo);
       await tx.serialNumberHistory.create({
         data: {
           tenantId: actor.tenantId,
           serialNumberId: line.serialNumberId,
           txnType: actionOf(request) === "replacement" ? "replacement" : "return",
           details: `Service request rejected on ${request.sale.transactionNo}: ${reason}${request.sale.sourceBranchSale ? ` · back to ${request.sale.sourceBranchSale.branch.name}` : ""} (request ${request.id})`,
-          status: priorCode,
+          status: codes.priorCode,
           createdById: actor.userId,
           ...(rejectedContext ? { context: rejectedContext } : {}),
         },
@@ -1518,6 +1673,117 @@ export const scServiceReturnService = {
       metadata: { transactionNo: request.sale.transactionNo, reason },
     });
     await afterDecision(actor, request, "REJECTED", reason);
+  },
+
+  /**
+   * Cancel at Pending SC or Awaiting Stock (the service center, or the CSR from the branch
+   * sale). Same undo as Reject: the unit gets its prior status back at the branch and the sale
+   * reopens. A special order still running is cancelled too, its SAP SO closed when approved.
+   */
+  async cancel(
+    actor: ScServiceReturnActor,
+    input: { returnRequestId: string; reason: string },
+  ): Promise<{ specialOrder: ScSpecialOrderCancel }> {
+    const request = await loadRequestInScope(actor, input.returnRequestId);
+    if (!isScServiceOpenReturnStatus(request.status)) {
+      throw new Error(
+        request.status === "completed"
+          ? "This request is already completed, so it cannot be cancelled"
+          : "This request is already closed",
+      );
+    }
+    const fromStatus = request.status;
+    const reason = input.reason.trim();
+    if (!reason) throw new Error("Enter the reason for cancelling");
+    const line = targetLine(request);
+    const codes = await loadUndoCodes(actor.tenantId, request);
+    const now = new Date();
+    const cancelled = { at: now, byId: actor.userId, reason };
+
+    const applyCancel = async (tx: Tx) => {
+      await claimRequest(
+        tx,
+        request.id,
+        { status: "cancelled", cancelledAt: now, cancelledById: actor.userId, cancelReason: reason, heldSerialNumberId: null },
+        fromStatus,
+      );
+      await restoreRequestedUnit(tx, actor, request, line.serialNumberId, codes);
+      await syncBranchSale(tx, request, { status: "cancelled", atrStatus: "open", cancelled });
+      const context = undoHistoryContext(request, line.serialNumber?.serialNo);
+      await tx.serialNumberHistory.create({
+        data: {
+          tenantId: actor.tenantId,
+          serialNumberId: line.serialNumberId,
+          txnType: actionOf(request) === "replacement" ? "replacement" : "return",
+          details: returnCancelledHistoryDetails({
+            label: actionOf(request) === "replacement" ? "Service replacement" : "Service return",
+            transactionNo: request.sale.transactionNo,
+            reason,
+            returnRequestId: request.id,
+            note: request.sale.sourceBranchSale
+              ? `back to ${request.sale.sourceBranchSale.branch.name}`
+              : `back at ${scLabel(request.sale.serviceCenter)}`,
+          }),
+          status: returnReserveFromLabel(codes.priorCode),
+          createdById: actor.userId,
+          ...(context ? { context } : {}),
+        },
+      });
+      await recordReturnCancelled(tx, approvalRef(request, request.sale.transactionNo, line.serialNumberId), {
+        step: "INSPECTION",
+        decidedById: actor.userId,
+        remarks: reason,
+      });
+    };
+
+    let specialOrder: ScSpecialOrderCancel = { kind: "none" };
+    if (fromStatus === "awaiting_stock" && request.specialOrderId) {
+      specialOrder = await cancelSpecialOrderWith(actor, request.specialOrderId, reason, applyCancel);
+    } else {
+      await prisma.$transaction(applyCancel);
+    }
+
+    await auditService.log({
+      tenantId: actor.tenantId,
+      userId: actor.userId,
+      action: "return.sc_cancelled",
+      entityType: "ServiceCenterReturnRequest",
+      entityId: request.id,
+      metadata: {
+        transactionNo: request.sale.transactionNo,
+        fromStatus,
+        reason,
+        restoredStatus: codes.priorCode,
+        ...(specialOrder.kind !== "none" ? { specialOrderNumber: specialOrder.orderNumber } : {}),
+        ...(specialOrder.kind === "sap_closed" ? { sapSoNum: specialOrder.sapSoNum } : {}),
+      },
+    });
+    await notifyScServiceReturnCancelled({
+      tenantId: actor.tenantId,
+      actorUserId: actor.userId,
+      returnRequestId: request.id,
+      requestedById: request.requestedById,
+      serviceCenterId: request.sale.serviceCenterId,
+      transactionNo: request.sale.transactionNo,
+      actionType: request.actionType,
+      fromBranchSale: request.sale.sourceBranchSale != null,
+      reason,
+    });
+    return { specialOrder };
+  },
+
+  /** The SC request on the copy of this branch sale (the branch request mirrors it). */
+  /** The open SC request behind a branch sale (one per Service Return; one open at a time). */
+  async findForBranchSale(tenantId: string, branchSaleId: string): Promise<{ id: string } | null> {
+    return prisma.serviceCenterReturnRequest.findFirst({
+      where: {
+        tenantId,
+        sale: { sourceBranchSaleId: branchSaleId },
+        status: { in: [...SC_SERVICE_OPEN_RETURN_STATUSES] },
+      },
+      orderBy: { createdAt: "desc" },
+      select: { id: true },
+    });
   },
 };
 

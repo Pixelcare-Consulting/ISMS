@@ -177,3 +177,50 @@ export async function notifyCsrScServiceReturnDecided(input: {
     );
   }
 }
+
+/**
+ * A request was cancelled (by the service center or the CSR): tell whoever did not cancel it,
+ * the CSR who sent it and the service center's processors.
+ */
+export async function notifyScServiceReturnCancelled(input: {
+  tenantId: string;
+  actorUserId: string;
+  returnRequestId: string;
+  requestedById: string;
+  serviceCenterId: string;
+  transactionNo: string;
+  actionType: "return" | "replacement" | null;
+  fromBranchSale: boolean;
+  reason: string;
+}): Promise<void> {
+  try {
+    const title = `${actionLabel(input.actionType)} cancelled · ${input.transactionNo}`;
+    const body = `This request was cancelled: ${input.reason} The unit is back to its status before the request and the sale is open again.`;
+    const processorIds = await listScProcessorIds(input.tenantId, input.serviceCenterId);
+    await Promise.all([
+      notifyUsers({
+        tenantId: input.tenantId,
+        actorUserId: input.actorUserId,
+        userIds: [input.requestedById],
+        title,
+        body,
+        href: csrTrackingHref(input.transactionNo, input.fromBranchSale),
+        returnRequestId: input.returnRequestId,
+      }),
+      notifyUsers({
+        tenantId: input.tenantId,
+        actorUserId: input.actorUserId,
+        userIds: processorIds.filter((id) => id !== input.requestedById),
+        title,
+        body,
+        href: scServiceReturnHref(input.returnRequestId),
+        returnRequestId: input.returnRequestId,
+      }),
+    ]);
+  } catch (error) {
+    logger.warn(
+      { tenantId: input.tenantId, returnRequestId: input.returnRequestId, err: error },
+      "sc service return cancel notification failed",
+    );
+  }
+}

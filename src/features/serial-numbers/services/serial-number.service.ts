@@ -268,27 +268,28 @@ function buildTimeline(row: SerialTraceabilityRow): SerialTimelineEvent[] {
       href: `/sales?q=${encodeURIComponent(sale.transactionNo)}`,
     });
 
-    if (
-      sale.returnRequest &&
-      returnRequestAppliesToLine(sale.returnRequest.saleDetailId, detail.id) &&
-      !seenReturnIds.has(sale.returnRequest.id)
-    ) {
-      seenReturnIds.add(sale.returnRequest.id);
-      const action =
-        sale.returnRequest.actionType === "replacement" ? "Replacement" : "Return";
+    for (const request of sale.returnRequests) {
+      if (
+        !returnRequestAppliesToLine(request.saleDetailId, detail.id) ||
+        seenReturnIds.has(request.id)
+      ) {
+        continue;
+      }
+      seenReturnIds.add(request.id);
+      const action = request.actionType === "replacement" ? "Replacement" : "Return";
       const historyStatus = returnHistoryStatusRef(
-        sale.returnRequest.status,
-        sale.returnRequest.documentType?.name,
-        sale.returnRequest.actionType,
+        request.status,
+        request.documentType?.name,
+        request.actionType,
       );
       events.push({
-        id: `return-${sale.returnRequest.id}`,
+        id: `return-${request.id}`,
         type: "return",
         label: historyStatus?.name ?? `${action} requested`,
-        at: sale.returnRequest.createdAt,
+        at: request.createdAt,
         branch: sale.branch?.name ?? null,
         status: historyStatus,
-        detail: historyStatus ? action : `${action} · ${sale.returnRequest.status}`,
+        detail: historyStatus ? action : `${action} · ${request.status}`,
         href: "/returns",
       });
     }
@@ -523,15 +524,13 @@ function buildRelatedLinks(
       detail: sale.branch?.name ?? null,
       href: `/sales?q=${encodeURIComponent(sale.transactionNo)}`,
     });
-    if (sale.returnRequest) {
+    for (const request of sale.returnRequests) {
+      if (!returnRequestAppliesToLine(request.saleDetailId, detail.id)) continue;
       related.push({
-        id: `return-${sale.returnRequest.id}`,
+        id: `return-${request.id}`,
         kind: "return",
-        label:
-          sale.returnRequest.actionType === "replacement"
-            ? "Replacement"
-            : "Return",
-        detail: sale.returnRequest.status,
+        label: request.actionType === "replacement" ? "Replacement" : "Return",
+        detail: request.status,
         href: "/returns",
       });
     }

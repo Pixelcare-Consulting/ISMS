@@ -17,7 +17,7 @@ export type OrderStepAction =
   | "approve_tl"
   /** Supply Planning approval (Pending SP): approve, cancel request, SP remarks, cancel approved. */
   | "approve_sp"
-  /** Edit lines while Pending SP without Create. */
+  /** Edit lines while Pending SP. Create covers drafts only. */
   | "edit_pending"
   /** See orders other people created. Without it the list shows only the viewer's own. */
   | "view_all"
@@ -29,8 +29,8 @@ export type OrderStepAction =
 /** Step actions each order type offers. A type without an action never grants it. */
 export const ORDER_STEP_ACTIONS: Record<BranchOrderType, readonly OrderStepAction[]> = {
   manual: ["approve_sp", "edit_pending", "view_all", "view_queue", "force_cancel"],
-  special: ["approve_sp", "view_all", "view_queue", "force_cancel"],
-  auto_replenish: ["approve_tl", "approve_sp", "view_queue", "force_cancel"],
+  special: ["approve_sp", "edit_pending", "view_all", "view_queue", "force_cancel"],
+  auto_replenish: ["approve_tl", "approve_sp", "edit_pending", "view_queue", "force_cancel"],
 };
 
 /** Approval steps per type: they also open the order pages, like the old Approve checkbox. */

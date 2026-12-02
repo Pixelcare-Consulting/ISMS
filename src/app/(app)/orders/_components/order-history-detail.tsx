@@ -71,6 +71,7 @@ function orderLines(order: OrderHistoryDetail): OrderRecordLine[] {
     unitCbm: line.unitCbm,
     note: line.remarks,
     spNote: line.spRemarks,
+    approvedQty: line.approvedQty,
   }));
 }
 
@@ -112,6 +113,11 @@ export function OrderHistoryDetailView({ order }: { order: OrderHistoryDetail })
       steps={steps}
       lines={orderLines(order)}
       history={historyItems(order)}
+      reviewLayout={{
+        createdAt: order.createdAt,
+        approvalLevels: order.approvalLevels,
+        creationSnapshot: order.creationSnapshot,
+      }}
       actions={
         order.canCancel && order.sapDocType ? (
           <CancelApprovedOrderButton

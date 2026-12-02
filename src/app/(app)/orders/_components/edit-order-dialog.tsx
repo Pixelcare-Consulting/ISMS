@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import type { BranchOrderStatus, BranchOrderType } from "@prisma/client";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -41,7 +42,9 @@ export interface EditableOrder {
   orderNumber: string;
   branchId: string;
   branchName: string;
-  orderType: "auto_replenish" | "manual" | "special";
+  orderType: BranchOrderType;
+  /** Draft saves move into review; Pending SP saves stay with Supply Planning. */
+  status: BranchOrderStatus;
   lines: EditableLine[];
 }
 
@@ -62,6 +65,7 @@ export function EditOrderDialog({
   const [addModelId, setAddModelId] = useState("");
   const [windowBlock, setWindowBlock] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const awaitingSupplyPlanning = order.status === "pending_sp";
 
   useEffect(() => {
     let cancelled = false;
@@ -114,9 +118,9 @@ export function EditOrderDialog({
         return;
       }
       toast.success(
-        order.orderType === "manual"
-          ? "Order updated — still awaiting Supply Planning"
-          : "Order updated — re-submitted for review",
+        awaitingSupplyPlanning
+          ? "Order updated. Still awaiting Supply Planning."
+          : "Order updated and submitted for review.",
       );
       onClose();
       router.refresh();
@@ -124,10 +128,9 @@ export function EditOrderDialog({
   }
 
   const availableToAdd = models.filter((m) => !lines.some((l) => l.modelId === m.id));
-  const editHint =
-    order.orderType === "manual"
-      ? "You can adjust lines while Supply Planning reviews."
-      : "Editing resubmits the order for review.";
+  const editHint = awaitingSupplyPlanning
+    ? "You can adjust lines until Supply Planning approves or cancels."
+    : "Saving submits the order for review.";
 
   return (
     <Dialog

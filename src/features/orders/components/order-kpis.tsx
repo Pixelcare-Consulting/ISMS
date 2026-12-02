@@ -8,6 +8,8 @@ interface OrderKpisSummaryProps {
 export function OrderKpisSummary({ kpis }: OrderKpisSummaryProps) {
   return (
     <GlobalKpiCards
+      // Two columns on phones so the counts do not push the list below the fold.
+      gridClassName="responsive-card-grid max-sm:grid-cols-2! max-sm:gap-3!"
       items={buildStatusKpiItems({
         totalLabel: "Total orders",
         totalValue: kpis.totalOrders,

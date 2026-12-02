@@ -5,6 +5,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import {
+  CancelReturnDialog,
+  type CancelReturnTarget,
+} from "@/app/(app)/sales/_components/cancel-return-dialog";
 import { EditSaleHeaderDialog } from "@/app/(app)/sales/_components/edit-sale-header-dialog";
 import { EditSaleSerialDialog } from "@/app/(app)/sales/_components/edit-sale-serial-dialog";
 import { ProcessReturnDialog } from "@/app/(app)/sales/_components/process-return-dialog";
@@ -25,11 +29,16 @@ import {
 import { useSalesSource } from "@/app/(app)/sales/_components/sales-source";
 import {
   approveReturnAction,
+  cancelReturnAction,
   completeReturnRestoreAction,
   evaluateReturnAction,
   rejectReturnAction,
   type SaleStatusCodeRef,
 } from "@/features/sales/actions/sales.actions";
+import {
+  SALES_LIST_DEFAULT_SORT,
+  SALES_LIST_DEFAULT_SORT_DIR,
+} from "@/features/sales/constants/sales-list-sort";
 import { TO_FOLLOW_SERIAL_LABEL } from "@/features/sales/constants/to-follow-serial";
 import { capturesDeliveryReceipt } from "@/features/sales/utils/delivery-method";
 import {
@@ -98,6 +107,8 @@ type EditingLine = {
   deliveryNo: string | null;
   deliveryDate: string | null;
   showDelivery: boolean;
+  /** Sale is reserved, so the serial picker cannot go back to TO-FOLLOW. */
+  reserved: boolean;
 };
 
 type SalesSortField =
@@ -191,8 +202,8 @@ const stickyCellActions =
 export function SalesTable({
   result,
   capabilities,
-  initialSort = "",
-  initialSortDir = "desc",
+  initialSort = SALES_LIST_DEFAULT_SORT,
+  initialSortDir = SALES_LIST_DEFAULT_SORT_DIR,
   searchQuery = "",
 }: SalesTableProps) {
   const router = useRouter();
@@ -210,6 +221,7 @@ export function SalesTable({
     useState<SaleDetailsPayload | null>(null);
   const [pendingConfirm, setPendingConfirm] =
     useState<SaleReturnPendingConfirm | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<CancelReturnTarget | null>(null);
   const [processReturnSale, setProcessReturnSale] = useState<{
     sale: SaleDetailsPayload;
     saleDetailId: string;
@@ -217,9 +229,12 @@ export function SalesTable({
   const [replacementTarget, setReplacementTarget] =
     useState<ReplacementFlowTarget | null>(null);
   const pageSize = parseTablePageSize(result.limit);
-  const sort = (searchParams.get("sort") ?? initialSort) || "";
+  const urlSort = searchParams.get("sort");
+  const sort = urlSort || initialSort || SALES_LIST_DEFAULT_SORT;
   const sortDir = (
-    (searchParams.get("dir") ?? initialSortDir) === "asc" ? "asc" : "desc"
+    ((urlSort ? searchParams.get("dir") : null) ?? initialSortDir) === "asc"
+      ? "asc"
+      : "desc"
   ) as SalesSortDir;
   const status = searchParams.get("status")?.trim() || undefined;
 
@@ -490,6 +505,7 @@ export function SalesTable({
       showDelivery: capturesDeliveryReceipt(
         saleDetails.customerDeliveryMethod?.name,
       ),
+      reserved: saleDetails.reserved,
     });
   }
 
@@ -645,6 +661,15 @@ export function SalesTable({
           onEditLine={handleEditLine}
           onEditHeader={() => setHeaderEditSale(saleDetails)}
           onReturnAction={handleReturnAction}
+          onCancelReturn={() => {
+            const request = saleDetails.returnRequest;
+            if (!request) return;
+            setCancelTarget({
+              returnRequestId: request.id,
+              transactionNo: saleDetails.transactionNo,
+              status: request.status,
+            });
+          }}
           onOpenChange={(open) => {
             if (!open) {
               setDetailsSaleId(null);
@@ -686,6 +711,7 @@ export function SalesTable({
           currentDeliveryNo={editingLine.deliveryNo}
           currentDeliveryDate={editingLine.deliveryDate}
           showDelivery={editingLine.showDelivery}
+          reserved={editingLine.reserved}
           onClose={() => {
             const saleId = editingLine.saleId;
             setEditingLine(null);
@@ -715,6 +741,17 @@ export function SalesTable({
           }}
         />
       ) : null}
+
+      <CancelReturnDialog
+        target={cancelTarget}
+        cancel={cancelReturnAction}
+        onClose={() => setCancelTarget(null)}
+        onCancelled={() => {
+          setCancelTarget(null);
+          router.refresh();
+          if (detailsSaleId) refreshSaleDetails(detailsSaleId);
+        }}
+      />
 
       <ReplacementFlowDialogs
         target={replacementTarget}

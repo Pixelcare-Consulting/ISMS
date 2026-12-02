@@ -143,49 +143,53 @@ export function OrderHistoryTable({
         header: "Type",
         enableSorting: true,
         cell: ({ row }) => <OrderTypeBadge orderType={row.original.orderType} />,
+        meta: { mobile: "detail" },
       }),
       historyColumn.display({
         id: "source",
         header: "Source",
         enableSorting: false,
         cell: ({ row }) => <OrderSourceBadge source={row.original.source} />,
+        meta: { mobile: "detail" },
       }),
       historyColumn.display({
         id: "modeOfPayment",
         header: "Mode of payment",
         enableSorting: false,
         cell: ({ row }) => <ModeOfPaymentBadge modeOfPayment={row.original.modeOfPayment} />,
+        meta: { mobile: "detail" },
       }),
       historyColumn.accessor((row) => row.branchName, {
         id: "branch",
         header: "Branch",
         enableSorting: true,
+        meta: { mobile: "detail" },
       }),
       historyColumn.accessor((row) => row.orderQty, {
         id: "orderQty",
         header: "Order Qty",
         enableSorting: false,
-        meta: { className: "tabular-nums" },
+        meta: { mobile: "detail", className: "tabular-nums" },
       }),
       historyColumn.display({
         id: "totalAmt",
         header: "Total Amt",
         enableSorting: false,
         cell: ({ row }) => formatPeso(row.original.totalAmt),
-        meta: { align: "end", className: "font-mono" },
+        meta: { mobile: "detail", align: "end", className: "font-mono" },
       }),
       historyColumn.accessor((row) => row.appQty, {
         id: "appQty",
         header: "App Qty",
         enableSorting: false,
-        meta: { className: "tabular-nums" },
+        meta: { mobile: "detail", className: "tabular-nums" },
       }),
       historyColumn.display({
         id: "appAmt",
         header: "App Amt",
         enableSorting: false,
         cell: ({ row }) => formatPeso(row.original.appAmt),
-        meta: { align: "end", className: "font-mono" },
+        meta: { mobile: "detail", align: "end", className: "font-mono" },
       }),
       historyColumn.display({
         id: "createdAt",
@@ -199,11 +203,13 @@ export function OrderHistoryTable({
             </p>
           </div>
         ),
+        meta: { mobile: "detail" },
       }),
       historyColumn.accessor((row) => row.lastUpdatedBy, {
         id: "lastUpdatedBy",
         header: "Last updated by",
         enableSorting: false,
+        meta: { mobile: "detail" },
       }),
       historyColumn.display({
         id: "status",
@@ -228,7 +234,8 @@ export function OrderHistoryTable({
             <Link href={`${ORDER_TYPE_ROUTE[row.original.orderType]}/${row.original.id}`}>View</Link>
           </Button>
         ),
-        meta: { align: "end" },
+        // Phones open it from the row details so Order # and Status fit without sideways scroll.
+        meta: { mobile: "detail", align: "end" },
       }),
     ];
     return cols;

@@ -35,6 +35,10 @@ import {
   listSaleTypesForSalesAction,
   uploadSaleProofAction,
 } from "@/features/sales/actions/sales.actions";
+import {
+  isPlaceholderSaleSerial,
+  RESERVED_SALE_NEEDS_REAL_SERIAL,
+} from "@/features/sales/constants/to-follow-serial";
 import { SALE_PROOF_MAX_FILES } from "@/features/sales/utils/sale-proof";
 import { earliestSaleTransactionIso } from "@/features/sales/utils/transaction-date";
 
@@ -238,6 +242,13 @@ export function EditSaleHeaderDialog({
     }
     if (!customerDeliveryMethodId) {
       toast.error("Customer delivery method is required");
+      return;
+    }
+    if (
+      reserved &&
+      sale.lines.some((line) => isPlaceholderSaleSerial(line.serialNumberId))
+    ) {
+      toast.error(RESERVED_SALE_NEEDS_REAL_SERIAL);
       return;
     }
     setSaveConfirmOpen(true);

@@ -11,6 +11,7 @@ export const SC_SERVICE_RETURN_FILTERS = [
   "awaiting_stock",
   "completed",
   "rejected",
+  "cancelled",
   "all",
 ] as const;
 
@@ -32,11 +33,14 @@ function statusWhere(filter: ScServiceReturnFilter): Prisma.ServiceCenterReturnR
     case "completed":
     case "rejected":
       return { status: filter, inspectedAt: { not: null } };
+    case "cancelled":
+      return { status: filter };
     case "all":
       return {
         OR: [
           { status: { in: [...SC_SERVICE_OPEN_RETURN_STATUSES] } },
           { status: { in: ["completed", "rejected"] }, inspectedAt: { not: null } },
+          { status: "cancelled" },
         ],
       };
     default: {
@@ -123,6 +127,9 @@ const detailSelect = {
   serviceModel: { select: { skuCode: true, name: true } },
   requestedBy: { select: { name: true, email: true } },
   inspectedBy: { select: { name: true, email: true } },
+  cancelledAt: true,
+  cancelReason: true,
+  cancelledBy: { select: { name: true, email: true } },
   serviceCenterLocation: { select: { code: true, name: true } },
   heldSerialNumber: { select: { serialNo: true } },
   specialOrder: {

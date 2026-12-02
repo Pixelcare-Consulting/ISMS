@@ -4,6 +4,8 @@ import {
   returnRequestIdFromHistoryDetails,
   historyActivityForTxn,
   historyTxnTypesForActivity,
+  historyTypeLabel,
+  returnCancelledHistoryDetails,
 } from "@/features/serial-activity/lib/serial-history-log";
 
 describe("documentReferenceFromHistoryDetails", () => {
@@ -104,5 +106,38 @@ describe("returnRequestIdFromHistoryDetails", () => {
     [null, null],
   ])("reads %j as %j", (details, expected) => {
     expect(returnRequestIdFromHistoryDetails(details)).toBe(expected);
+  });
+});
+
+describe("cancelled return ledger rows", () => {
+  const details = returnCancelledHistoryDetails({
+    label: "Service replacement",
+    transactionNo: "SI 100",
+    reason: "Customer changed mind → keep unit",
+    returnRequestId: "rr1",
+    note: "back to Makati",
+  });
+
+  it("writes the sale, reason, destination and request", () => {
+    expect(details).toBe(
+      "Service replacement cancelled on SI 100: Customer changed mind → keep unit · back to Makati (request rr1)",
+    );
+  });
+
+  it("reads the sale number and request back for the log", () => {
+    expect(documentReferenceFromHistoryDetails(details)).toBe("SI 100");
+    expect(returnRequestIdFromHistoryDetails(details)).toBe("rr1");
+  });
+
+  it("names the event as cancelled", () => {
+    expect(historyTypeLabel("replacement", details)).toBe("Replacement cancelled");
+    expect(historyTypeLabel("return", "Return cancelled on TXN-1: Duplicate (request rr1)")).toBe(
+      "Return cancelled",
+    );
+  });
+
+  it("keeps the plain label for other return rows", () => {
+    expect(historyTypeLabel("return", "Return SI 100 → STK at branch sold (request abc)")).toBe("Return");
+    expect(historyTypeLabel("sales", "anything")).toBeUndefined();
   });
 });

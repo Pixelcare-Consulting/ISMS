@@ -3,6 +3,7 @@ import { reasonStatusRepository } from "@/features/reason-status/repositories/re
 import {
   isReturnHistoryStatus,
   isScServiceOpenReturnStatus,
+  lineReturnRequest,
   RESERVE_ODRF_STATUS,
   returnHistoryStatusRef,
   returnRequestAppliesToLine,
@@ -34,6 +35,7 @@ const SALES_ATR_STATUS_FALLBACK: Record<string, SaleStatusCodeRef> = {
   pending_tl: { code: "pending_tl", name: "Pending TL", color: "amber" },
   approved: { code: "approved", name: "Approved", color: "emerald" },
   rejected: { code: "rejected", name: "Rejected", color: "rose" },
+  cancelled: { code: "cancelled", name: "Cancelled", color: "rose" },
   completed: { code: "completed", name: "Completed", color: "emerald" },
   pending_sc: { code: "pending_sc", name: "Pending SC", color: "amber" },
   awaiting_stock: { code: "awaiting_stock", name: "Awaiting Stock", color: "sky" },
@@ -112,14 +114,19 @@ export interface ListedLineStatusDetail {
   statusCode?: { code: string; name: string; color: string | null } | null;
 }
 
+export interface ListedLineReturnRequest {
+  status: string;
+  saleDetailId: string | null;
+  actionType?: ReturnHistoryAction | null;
+  documentType?: { name: string } | null;
+}
+
 export interface ListedLineStatusSale {
   atrStatus: string;
-  returnRequest?: {
-    status: string;
-    saleDetailId: string | null;
-    actionType?: ReturnHistoryAction | null;
-    documentType?: { name: string } | null;
-  } | null;
+  /** Latest request. Used alone when `returnRequests` is not loaded (one-line SC copies). */
+  returnRequest?: ListedLineReturnRequest | null;
+  /** Every request on the sale: each line reads its own. */
+  returnRequests?: readonly ListedLineReturnRequest[];
 }
 
 /**
@@ -132,7 +139,7 @@ export interface ListedLineStatusSale {
  * 4) No return, no serial, and a reserve sale: Reserve
  * 5) Otherwise the frozen inventory status (Sold, Official Sold, TO FOLLOW)
  *
- * A rejected request is not a lasting status. The line goes back to that sale status.
+ * A rejected or cancelled request is not a lasting status. The line goes back to that sale status.
  * Another line's return does not retitle this line; `keepFrozenStatus` also stops a
  * closed header from covering a sibling that is still Sold or TO FOLLOW.
  */
@@ -199,19 +206,23 @@ export function resolveListedLineStatus(
   toFollowStatus: SaleStatusCodeRef,
   salesAtrCodes: Map<string, SaleStatusCodeRef>,
 ): SaleStatusCodeRef | null {
-  const request = sale.returnRequest ?? null;
-  const applies = request
-    ? returnRequestAppliesToLine(request.saleDetailId, detail.id)
-    : false;
+  const requests = sale.returnRequests ?? (sale.returnRequest ? [sale.returnRequest] : []);
+  const request = lineReturnRequest(requests, detail.id);
+  // Another line's open or finished return must not turn this line Closed.
+  const siblingReturn = requests.some(
+    (other) =>
+      isReturnHistoryStatus(other.status) &&
+      !returnRequestAppliesToLine(other.saleDetailId, detail.id),
+  );
 
   return resolveLineStatusCode(
     detail,
     sale.atrStatus,
     toFollowStatus,
     salesAtrCodes,
-    applies ? request?.status : null,
+    request?.status ?? null,
     request?.documentType?.name,
-    Boolean(request && isReturnHistoryStatus(request.status) && !applies),
-    applies ? request?.actionType : null,
+    !request && siblingReturn,
+    request?.actionType ?? null,
   );
 }

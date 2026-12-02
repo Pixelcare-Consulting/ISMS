@@ -59,8 +59,8 @@ function withOwnOrdersLimit(
 }
 
 /**
- * Queue OR branches. Each type uses its own `getOrderQueueStatuses`, so Manual
- * pending_sp optional-edit visibility is not applied to Special rows.
+ * Queue OR branches. Each type uses its own `getOrderQueueStatuses`, so one type's
+ * "Edit while Pending SP" never shows the other type's pending_sp rows.
  * Special Pending SP stays an approver step for everyone else. The creator
  * still sees their own order at that step.
  * Without "See everyone's orders" a type is limited to `createdById`, including that step.

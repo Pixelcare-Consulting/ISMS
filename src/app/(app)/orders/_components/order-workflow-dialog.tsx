@@ -1,8 +1,12 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 
 import { OrderApprovalTimeline } from "@/app/(app)/orders/_components/order-approval-timeline";
+import {
+  reviewBrandOptions,
+  SupplyPlanningRail,
+} from "@/app/(app)/orders/_components/supply-planning-rail";
 import {
   OrderWorksheet,
   SupplyPlanningFigures,
@@ -29,7 +33,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Textarea } from "@/components/ui/textarea";
 import { OrderStatusBadge } from "@/features/orders/components/order-status-badge";
 import { BRANCH_ORDER_TYPE_LABELS } from "@/features/orders/constants/order-status";
@@ -53,17 +56,7 @@ import {
   type WorksheetDraftInput,
 } from "@/features/orders/lib/order-worksheet-rows";
 import { getDeliveryDueDateWarning } from "@/features/orders/utils/delivery-schedule";
-import type { OrderAnalyticsBrand, OrderWorksheetLine } from "@/features/orders/types/order-analytics";
 import type { BranchOrderStatus, BranchOrderType } from "@prisma/client";
-
-const REQUEST_AT = new Intl.DateTimeFormat("en-PH", {
-  year: "numeric",
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-  timeZone: "Asia/Manila",
-});
 
 /**
  * One approved line sent with the final approval: an order line by `detailId`, or a model
@@ -480,88 +473,4 @@ function approvalAdjustments(
     else if (approvedQty > 0) adjustments.push({ modelId: row.modelId, approvedQty, spRemarks });
   }
   return adjustments;
-}
-
-function SupplyPlanningRail({
-  orderNumber,
-  createdAt,
-  orderType,
-  branchName,
-  brands,
-  brandId,
-  onBrandIdChange,
-  frequencyCode,
-  targetDiiDays,
-}: {
-  orderNumber: string;
-  createdAt: string | Date | null | undefined;
-  orderType: BranchOrderType;
-  branchName: string;
-  brands: OrderAnalyticsBrand[];
-  brandId: string;
-  onBrandIdChange: (brandId: string) => void;
-  frequencyCode: string | null;
-  targetDiiDays: number | null;
-}) {
-  return (
-    <div className="space-y-3">
-      <RailFact label="Order number">{orderNumber}</RailFact>
-      <RailFact label="Request date">{formatRequestAt(createdAt)}</RailFact>
-      <RailFact label="Order type">{BRANCH_ORDER_TYPE_LABELS[orderType] ?? orderType}</RailFact>
-      <RailFact label="Branch">{branchName}</RailFact>
-      <div className="space-y-1">
-        <SearchableSelect
-          id="review-brand"
-          label="Brand"
-          className="w-full"
-          popoverClassName="z-[100]"
-          options={brands.map((brand) => ({ id: brand.id, label: brand.name }))}
-          value={brandId}
-          onChange={onBrandIdChange}
-          allowClear
-          disabled={brands.length === 0}
-          placeholder="All brands"
-          searchPlaceholder="Search brands…"
-          emptyMessage="No brands on this order."
-        />
-      </div>
-      <RailFact label="Delivery frequency">{frequencyCode?.trim() ? frequencyCode : "—"}</RailFact>
-      <RailFact label="Target DII">{formatDiiTarget(targetDiiDays)}</RailFact>
-    </div>
-  );
-}
-
-function RailFact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="space-y-0.5">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <div className="min-w-0 break-words text-sm">{children}</div>
-    </div>
-  );
-}
-
-function reviewBrandOptions(
-  brands: readonly OrderAnalyticsBrand[],
-  lines: readonly Pick<OrderWorksheetLine, "brandId" | "brandName">[],
-): OrderAnalyticsBrand[] {
-  const byId = new Map(brands.map((brand) => [brand.id, brand]));
-  for (const line of lines) {
-    if (!line.brandId || byId.has(line.brandId)) continue;
-    const name = line.brandName?.trim();
-    byId.set(line.brandId, { id: line.brandId, name: name && name.length > 0 ? name : "Brand" });
-  }
-  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
-}
-
-function formatRequestAt(value: string | Date | null | undefined): string {
-  if (!value) return "—";
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return REQUEST_AT.format(date);
-}
-
-function formatDiiTarget(days: number | null): string {
-  if (days == null || !Number.isFinite(days)) return "—";
-  const rounded = Number.isInteger(days) ? String(days) : days.toFixed(1);
-  return `${rounded} days`;
 }

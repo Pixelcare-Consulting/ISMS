@@ -28,7 +28,10 @@ import { Label } from "@/components/ui/label";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { useSalesEditSource } from "@/app/(app)/sales/_components/sales-source";
 import { uploadSaleProofAction } from "@/features/sales/actions/sales.actions";
-import { isToFollowSerial } from "@/features/sales/constants/to-follow-serial";
+import {
+  isToFollowSerial,
+  RESERVED_SALE_NEEDS_REAL_SERIAL,
+} from "@/features/sales/constants/to-follow-serial";
 import { capturesDeliveryReceipt } from "@/features/sales/utils/delivery-method";
 import { SALE_PROOF_MAX_FILES } from "@/features/sales/utils/sale-proof";
 import { earliestSaleTransactionIso } from "@/features/sales/utils/transaction-date";
@@ -363,6 +366,10 @@ export function NewSalesTransactionForm({
     }
     if (details.length === 0) {
       toast.error("Add at least one transaction detail");
+      return;
+    }
+    if (reserved && details.some((detail) => isToFollowSerial(detail.serialNumberId))) {
+      toast.error(RESERVED_SALE_NEEDS_REAL_SERIAL);
       return;
     }
     setSaveConfirmOpen(true);
@@ -793,6 +800,7 @@ export function NewSalesTransactionForm({
           transactionDate={transactionDate || undefined}
           initialRows={editingRows}
           showDelivery={showDelivery}
+          allowToFollow={!reserved}
           onAdd={saveDetails}
           onClose={closeDetailDialog}
         />

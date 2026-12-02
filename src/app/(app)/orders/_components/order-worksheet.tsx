@@ -607,7 +607,7 @@ function CreateLineHeader({
     <div
       className={cn(
         CREATE_LINE_GRID,
-        "sticky top-0 z-10 border-b border-border/70 bg-card pb-2 text-xs whitespace-normal text-muted-foreground",
+        "sticky top-0 z-10 hidden border-b border-border/70 bg-card pb-2 text-xs whitespace-normal text-muted-foreground md:grid",
       )}
     >
       <span className="text-center">No.</span>
@@ -691,7 +691,14 @@ function CreateLinesSkeleton() {
   return (
     <div aria-busy="true" aria-label="Loading models" className="divide-y divide-border/60">
       {Array.from({ length: 6 }, (_, index) => (
-        <div key={index} className={cn(CREATE_LINE_GRID, "py-2.5")}>
+        <div key={index} className="py-2.5">
+          <div className="space-y-2 md:hidden">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-3 w-48 max-w-full" />
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="ml-auto h-11 w-24 rounded-lg" />
+          </div>
+          <div className={cn(CREATE_LINE_GRID, "hidden md:grid")}>
           <Skeleton className="mx-auto h-4 w-4" />
           <Skeleton className="mx-auto size-4 rounded-sm" />
           <div className="min-w-0 space-y-1.5">
@@ -708,6 +715,7 @@ function CreateLinesSkeleton() {
           <Skeleton className="ml-auto h-4 w-12" />
           <span />
           <span />
+          </div>
         </div>
       ))}
     </div>
@@ -761,9 +769,31 @@ function CreateModelRow({
   const sales = formatCreateSalesQty(row);
   const rate = formatCreateModelRate(row, brandSalesQty);
   const lineCbm = formatWorksheetCbm(worksheetLineCbm(row.requestedQty, row.cbm));
+  const suggest = formatSuggestValue(row, orderType);
 
   return (
-    <li className={cn(CREATE_LINE_GRID, "py-2.5")}>
+    <li className="py-2.5">
+      <CreateModelCard
+        row={row}
+        indexNo={indexNo}
+        modelName={modelName}
+        orderType={orderType}
+        canRemove={canRemove}
+        selected={selected}
+        onSelectedChange={onSelectedChange}
+        stats={[
+          { label: "Stock", value: formatQty(row.inventory.onHandQty) },
+          { label: "Sales", value: sales },
+          { label: "Rate", value: rate },
+          { label: "Max", value: shelfMax },
+          { label: "Suggest", value: suggest },
+        ]}
+        lineCbm={lineCbm}
+        onRequestedQtyChange={onRequestedQtyChange}
+        onRemarksChange={onRemarksChange}
+        onRemoveAdditional={onRemoveAdditional}
+      />
+      <div className={cn(CREATE_LINE_GRID, "hidden md:grid")}>
       <span className="text-center text-sm tabular-nums text-muted-foreground">{indexNo}</span>
       {canRemove ? (
         <Checkbox
@@ -806,7 +836,7 @@ function CreateModelRow({
         className="truncate text-right text-sm tabular-nums"
         title={suggestionCaption(row, orderType)}
       >
-        {formatSuggestValue(row, orderType)}
+        {suggest}
       </p>
       <RequestedCell
         row={row}
@@ -837,7 +867,103 @@ function CreateModelRow({
       ) : (
         <span />
       )}
+      </div>
     </li>
+  );
+}
+
+/** Phone layout of one create row: the dense grid does not fit under 768px. */
+function CreateModelCard({
+  row,
+  indexNo,
+  modelName,
+  orderType,
+  canRemove,
+  selected,
+  onSelectedChange,
+  stats,
+  lineCbm,
+  onRequestedQtyChange,
+  onRemarksChange,
+  onRemoveAdditional,
+}: {
+  row: ProjectedWorksheetLine;
+  indexNo: number;
+  modelName: string;
+  orderType: BranchOrderType;
+  canRemove: boolean;
+  selected: boolean;
+  onSelectedChange: (checked: boolean) => void;
+  stats: { label: string; value: string }[];
+  lineCbm: string;
+  onRequestedQtyChange?: OrderWorksheetProps["onRequestedQtyChange"];
+  onRemarksChange?: OrderWorksheetProps["onRemarksChange"];
+  onRemoveAdditional?: OrderWorksheetProps["onRemoveAdditional"];
+}) {
+  const blocked = requestBlockedReason(row);
+  return (
+    <div className="space-y-2.5 md:hidden">
+      <div className="flex items-start gap-2">
+        {canRemove ? (
+          <label className="-m-2.5 flex size-11 shrink-0 items-center justify-center">
+            <Checkbox
+              checked={selected}
+              onCheckedChange={(value) => onSelectedChange(value === true)}
+              aria-label={`Select ${row.skuCode}`}
+            />
+          </label>
+        ) : null}
+        <div className="min-w-0 flex-1">
+          <p className="break-words font-medium leading-5">
+            <span className="mr-1.5 text-sm font-normal tabular-nums text-muted-foreground">
+              {indexNo}.
+            </span>
+            {row.skuCode}
+          </p>
+          {modelName ? (
+            <p className="break-words text-sm leading-5 text-muted-foreground">{modelName}</p>
+          ) : null}
+        </div>
+        {onRemoveAdditional ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="-my-1.5 -mr-2 size-11 shrink-0 text-muted-foreground hover:text-foreground"
+            onClick={() => onRemoveAdditional(row.modelId)}
+            aria-label={`Remove line ${row.skuCode}`}
+          >
+            <Trash2 className="size-4" />
+          </Button>
+        ) : null}
+      </div>
+      <dl className="grid grid-cols-5 gap-1 rounded-lg bg-muted/60 px-2 py-1.5">
+        {stats.map((stat) => (
+          <div key={stat.label} className="min-w-0">
+            <dt className="truncate text-[11px] leading-4 text-muted-foreground">{stat.label}</dt>
+            <dd className="truncate text-sm font-medium leading-5 tabular-nums">{stat.value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="flex items-center gap-1">
+        <CreateLineNote
+          row={row}
+          onRemarksChange={onRemarksChange}
+          buttonClassName="-ml-2 h-11 px-2 text-sm"
+        />
+        <LineDetails row={row} orderType={orderType} className="h-11 px-2 text-sm" />
+        <span className="ml-auto min-w-0 truncate pr-1 text-right text-xs leading-4 text-muted-foreground tabular-nums">
+          {blocked ?? `CBM ${lineCbm}`}
+        </span>
+        <RequestedCell
+          row={row}
+          mode="create"
+          orderType={orderType}
+          onRequestedQtyChange={onRequestedQtyChange}
+          prominent
+        />
+      </div>
+    </div>
   );
 }
 
@@ -912,9 +1038,11 @@ function LineNotePopover({
 function CreateLineNote({
   row,
   onRemarksChange,
+  buttonClassName = "max-w-full min-w-0 justify-self-end px-1",
 }: {
   row: ProjectedWorksheetLine;
   onRemarksChange?: OrderWorksheetProps["onRemarksChange"];
+  buttonClassName?: string;
 }) {
   const disabled = !row.requestable && row.requestedQty < 1;
   return (
@@ -927,7 +1055,7 @@ function CreateLineNote({
       placeholder="Optional"
       triggerDisabled={disabled}
       fieldDisabled={disabled}
-      buttonClassName="max-w-full min-w-0 justify-self-end px-1"
+      buttonClassName={buttonClassName}
       onChange={(value) => onRemarksChange?.(row.modelId, value)}
     />
   );
@@ -1050,7 +1178,7 @@ function shareWidth(weight: number, total: number): string {
 function worksheetColumns(input: WorksheetColumnInput): DataTableColumn<ProjectedWorksheetLine>[] {
   switch (input.columnSet) {
     case "supply-planning":
-      return supplyPlanningColumns(input.orderType);
+      return supplyPlanningColumns(input);
     case "default":
       return defaultWorksheetColumns(input);
     default: {
@@ -1060,10 +1188,12 @@ function worksheetColumns(input: WorksheetColumnInput): DataTableColumn<Projecte
   }
 }
 
+/** Approved is left out when `showApprovedQty` is off, e.g. a history order not yet approved. */
 function supplyPlanningColumns(
-  orderType: BranchOrderType,
+  input: Pick<WorksheetColumnInput, "orderType" | "showApprovedQty">,
 ): DataTableColumn<ProjectedWorksheetLine>[] {
-  return [
+  const { orderType } = input;
+  const columns: DataTableColumn<ProjectedWorksheetLine>[] = [
     {
       id: "index",
       header: () => <span>No.</span>,
@@ -1136,21 +1266,24 @@ function supplyPlanningColumns(
       meta: fitColumn("5rem", "end"),
       cell: SupplyPlanningCbmColumnCell,
     },
-    {
+  ];
+  if (input.showApprovedQty) {
+    columns.push({
       id: "approved",
       header: () => (
         <WorksheetHeader label="Approved" help={WORKSHEET_COLUMN_HELP.approved} alignEnd />
       ),
       meta: fitColumn("5.5rem", "end"),
       cell: ApprovedColumnCell,
-    },
-    {
-      id: "spRemarks",
-      header: () => <WorksheetHeader label="SP remarks" help={WORKSHEET_COLUMN_HELP.spNote} />,
-      meta: fitColumn("12rem", undefined, "top"),
-      cell: SpRemarksColumnCell,
-    },
-  ];
+    });
+  }
+  columns.push({
+    id: "spRemarks",
+    header: () => <WorksheetHeader label="SP remarks" help={WORKSHEET_COLUMN_HELP.spNote} />,
+    meta: fitColumn("12rem", undefined, "top"),
+    cell: SpRemarksColumnCell,
+  });
+  return columns;
 }
 
 function defaultWorksheetColumns(input: WorksheetColumnInput): DataTableColumn<ProjectedWorksheetLine>[] {
@@ -1466,6 +1599,7 @@ function WorksheetLinesTable({
   sections?: WorksheetRequestedSections<ProjectedWorksheetLine> | null;
   minWidth?: string;
 }) {
+  const { approvedQtyEditable } = useWorksheetGrid();
   const table = useTable({
     features: dataTableFeatures,
     data: rows,
@@ -1525,6 +1659,7 @@ function WorksheetLinesTable({
                     {opensSection ? (
                       <WorksheetSectionRow
                         requested={requested}
+                        canAdd={approvedQtyEditable}
                         count={requested ? sections.requestedCount : sections.otherCount}
                         colSpan={columns.length}
                       />
@@ -1557,10 +1692,13 @@ function WorksheetLinesTable({
 
 function WorksheetSectionRow({
   requested,
+  canAdd,
   count,
   colSpan,
 }: {
   requested: boolean;
+  /** Supply Planning can still approve more models. Off on read-only sheets. */
+  canAdd: boolean;
   count: number;
   colSpan: number;
 }) {
@@ -1573,14 +1711,19 @@ function WorksheetSectionRow({
       >
         {/* The sheet scrolls sideways on small screens; the heading stays in view. */}
         <span className="sticky left-2">
-          {requested ? "Requested" : "Other models"} ({count.toLocaleString()})
-          {requested ? null : (
+          {sectionTitle(requested, canAdd)} ({count.toLocaleString()})
+          {requested || !canAdd ? null : (
             <span className="ml-2 font-normal">Enter an approved qty to add one to this order.</span>
           )}
         </span>
       </th>
     </TableRow>
   );
+}
+
+function sectionTitle(requested: boolean, canAdd: boolean): string {
+  if (requested) return "Requested";
+  return canAdd ? "Other models" : "Added by Supply Planning";
 }
 
 function bodyCellClass(meta: DataTableColumnMeta | undefined): string {
@@ -1663,9 +1806,11 @@ function stockHoverTitle(inventory: OrderWorksheetInventory): string {
 function LineDetails({
   row,
   orderType,
+  className,
 }: {
   row: ProjectedWorksheetLine;
   orderType: BranchOrderType;
+  className?: string;
 }) {
   const inventory = row.inventory;
   const extra = inventory.byStatus.filter(
@@ -1684,13 +1829,20 @@ function LineDetails({
           type="button"
           variant="ghost"
           size="sm"
-          className="h-7 max-w-full min-w-0 justify-self-end px-1 text-xs font-normal text-muted-foreground"
+          className={cn(
+            "h-7 max-w-full min-w-0 justify-self-end px-1 text-xs font-normal text-muted-foreground",
+            className,
+          )}
           aria-label={`Details for ${row.skuCode}`}
         >
           Details
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" collisionPadding={16} className="z-[100] w-80 p-0">
+      <PopoverContent
+        align="end"
+        collisionPadding={16}
+        className="z-[100] max-h-[min(70svh,var(--radix-popover-content-available-height))] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto p-0"
+      >
         <div className="border-b px-3 py-2.5">
           <p className="font-medium">{row.skuCode}</p>
           <p className="text-sm text-muted-foreground">{row.name}</p>
@@ -1795,12 +1947,7 @@ function RequestedCell({
   if (mode !== "create") {
     return <span>{formatQty(row.requestedQty)}</span>;
   }
-  const blockedReason =
-    !row.requestable
-      ? row.onPlanogram && row.sugQty === 0
-        ? "At Max Qty"
-        : "Not available to order"
-      : undefined;
+  const blockedReason = requestBlockedReason(row);
   return (
     <Input
       type="number"
@@ -1812,7 +1959,7 @@ function RequestedCell({
         column
           ? "h-8 w-full min-w-0 max-w-full justify-self-center rounded-lg border-transparent bg-muted px-1 text-center text-sm tabular-nums shadow-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           : prominent
-            ? "h-10 w-24 shrink-0 text-center text-base font-medium tabular-nums"
+            ? "h-11 w-20 shrink-0 text-center text-base font-medium tabular-nums"
             : "ml-auto h-8 w-full min-w-0 text-right",
         !row.requestable && "bg-muted",
       )}
@@ -1824,6 +1971,12 @@ function RequestedCell({
       onChange={(event) => onRequestedQtyChange?.(row.modelId, parseQtyInput(event.target.value))}
     />
   );
+}
+
+/** Why a create row cannot take a quantity, or undefined when it can. */
+function requestBlockedReason(row: ProjectedWorksheetLine): string | undefined {
+  if (row.requestable) return undefined;
+  return row.onPlanogram && row.sugQty === 0 ? "At Max Qty" : "Not available to order";
 }
 
 function ApprovedCell({

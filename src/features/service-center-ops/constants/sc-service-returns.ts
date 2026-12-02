@@ -1,6 +1,6 @@
 /** Client-safe labels for the SC Returns page (Process V-b). */
 
-export type ScServiceReturnStatus = "pending_sc" | "awaiting_stock" | "completed" | "rejected";
+export type ScServiceReturnStatus = "pending_sc" | "awaiting_stock" | "completed" | "rejected" | "cancelled";
 
 export const SC_SERVICE_RETURN_STATUS_META: Record<
   ScServiceReturnStatus,
@@ -10,6 +10,7 @@ export const SC_SERVICE_RETURN_STATUS_META: Record<
   awaiting_stock: { label: "Awaiting Stock", color: "sky" },
   completed: { label: "Completed", color: "emerald" },
   rejected: { label: "Rejected", color: "rose" },
+  cancelled: { label: "Cancelled", color: "rose" },
 };
 
 export const SC_SERVICE_RETURN_FILTER_LABELS = {
@@ -18,6 +19,7 @@ export const SC_SERVICE_RETURN_FILTER_LABELS = {
   awaiting_stock: "Awaiting Stock",
   completed: "Completed",
   rejected: "Rejected",
+  cancelled: "Cancelled",
   all: "All",
 } as const;
 

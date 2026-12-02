@@ -37,6 +37,7 @@ import {
   orderPermissionCandidates,
   orderTypeAccessPermissions,
 } from "@/features/orders/constants/order-permissions";
+import { orderStepPermission } from "@/features/orders/constants/order-step-permissions";
 import {
   manualSpecialHistoryScopes,
   manualSpecialQueueScopes,
@@ -94,6 +95,14 @@ async function requireOrderTypePermission(
   action: "view" | "create" | "approve",
 ) {
   return requireAnyPermission(orderPermissionCandidates(orderType, action));
+}
+
+/** The edit dialog's loaders: Create (drafts) or Edit while Pending SP. */
+async function requireOrderLineEditor(orderType: BranchOrderType) {
+  return requireAnyPermission([
+    ...orderPermissionCandidates(orderType, "create"),
+    orderStepPermission(orderType, "edit_pending"),
+  ]);
 }
 
 async function requireOrderTypePageAccess(orderType: BranchOrderType) {
@@ -332,7 +341,7 @@ export async function listModelsForOrderAction(
   branchId: string,
   orderType: BranchOrderType = "manual",
 ) {
-  const session = await requireOrderTypePermission(orderType, "create");
+  const session = await requireOrderLineEditor(orderType);
   return orderService.listModelsForOrder(
     session.user.tenantId,
     branchId,
@@ -344,7 +353,7 @@ export async function checkOrderWindowAction(
   branchId: string,
   orderType: BranchOrderType,
 ) {
-  const session = await requireOrderTypePermission(orderType, "create");
+  const session = await requireOrderLineEditor(orderType);
   const [policy, ctx] = await Promise.all([
     orderingPolicyService.getPolicy(session.user.tenantId),
     branchRepository.findScheduleContext(session.user.tenantId, branchId),
@@ -442,8 +451,10 @@ export async function createOrderAction(input: {
     const order = await orderService.create(session.user.tenantId, session.user.id, {
       ...input,
       hasFullAccess: hasFullOrderAccess(session.user.permissions),
+      canCreateManual: hasOrderPermission(session.user.permissions, "manual", "create"),
     });
     revalidateOrderPaths(input.orderType);
+    if (order.orderType !== input.orderType) revalidateOrderPaths(order.orderType);
     return { success: true as const, orderId: order.id };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Failed to create order" };
@@ -537,11 +548,13 @@ export async function updateOrderAction(
     redirect("/dashboard?error=forbidden");
   }
   try {
-    await orderService.updateLines(session.user.tenantId, session.user.id, orderId, {
+    const updated = await orderService.updateLines(session.user.tenantId, session.user.id, orderId, {
       hasFullAccess: hasFullOrderAccess(session.user.permissions),
+      canCreateManual: hasOrderPermission(session.user.permissions, "manual", "create"),
       details: input.details,
     });
     revalidateOrderPaths(existing.orderType);
+    if (updated.orderType !== existing.orderType) revalidateOrderPaths(updated.orderType);
     return { success: true as const };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Failed to update order" };

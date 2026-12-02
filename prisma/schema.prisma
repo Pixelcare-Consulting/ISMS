@@ -182,6 +182,8 @@ enum ReturnRequestStatus {
   pending_sc
   /// Service Replacement waiting for its special service center order to arrive.
   awaiting_stock
+  /// Withdrawn before the last step: the unit got its prior status back and the sale reopened.
+  cancelled
 }
 
 /// Captured at Sales Process Return submit: restore path vs replacement path.
@@ -468,6 +470,8 @@ model User {
   scReturnRequestsEvaluated          ServiceCenterReturnRequest[]  @relation("ScReturnEvaluatedBy")
   scReturnRequestsApproved           ServiceCenterReturnRequest[]  @relation("ScReturnApprovedBy")
   scReturnRequestsAccepted           ServiceCenterReturnRequest[]  @relation("ScReturnAcceptedBy")
+  returnRequestsCancelled            BranchReturnRequest[]         @relation("ReturnCancelledBy")
+  scReturnRequestsCancelled          ServiceCenterReturnRequest[]  @relation("ScReturnCancelledBy")
   salesReplacementsTransacted        SalesReplacement[]            @relation("SalesReplacementTransactedBy")
   serialNumberHistoriesCreated       SerialNumberHistory[]         @relation("SerialNumberHistoryCreatedBy")
   stockCountSessionsCreated          StockCountSession[]           @relation("StockCountSessionCreatedBy")
@@ -2367,11 +2371,26 @@ model BranchOrder {
   deliveries               BranchDelivery[]
   aiReplenishmentProposals AiReplenishmentProposal[]
   attachmentRecords        BranchOrderAttachment[]
+  creationSnapshot         BranchOrderCreationSnapshot?
 
   @@unique([tenantId, orderNumber])
   @@index([tenantId, branchId, status])
   @@index([tenantId, processedAt])
   @@map("branch_orders")
+}
+
+/// Stock, sales, price, suggestion and quota figures of each order line as they were when the
+/// line joined the order (create, submit, edit, Supply Planning add). Read-only copy for the
+/// Order History review layout; see `order-creation-snapshot.ts`. Kept off `branch_orders` so
+/// list queries do not load it. Orders saved before it existed have no row.
+model BranchOrderCreationSnapshot {
+  orderId   String   @id @map("order_id")
+  snapshot  Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  order BranchOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("branch_order_creation_snapshots")
 }
 
 /// File the requestor attached to an order. The file itself is in object storage.
@@ -2780,6 +2799,8 @@ model BranchSalesTransaction {
   amount                   Decimal   @default(0) @db.Decimal(12, 2)
   atrStatus                AtrStatus @default(open) @map("atr_status")
   notes                    String?
+  /// Latest return request (one open at a time). Older finished ones stay in returnRequests.
+  currentReturnRequestId   String?   @unique @map("current_return_request_id")
   createdById              String?   @map("created_by_id")
   createdAt                DateTime  @default(now()) @map("created_at")
   updatedAt                DateTime  @updatedAt @map("updated_at")
@@ -2793,11 +2814,14 @@ model BranchSalesTransaction {
   saleType               SaleType?                      @relation(fields: [saleTypeId], references: [id], onDelete: SetNull)
   promoType              PromoType?                     @relation(fields: [promoTypeId], references: [id], onDelete: SetNull)
   customerDeliveryMethod CustomerDeliveryMethod?        @relation(fields: [customerDeliveryMethodId], references: [id], onDelete: SetNull)
-  returnRequest          BranchReturnRequest?
+  /// Latest return request: the sale-level Return status and actions.
+  returnRequest          BranchReturnRequest?           @relation("SaleCurrentReturnRequest", fields: [currentReturnRequestId], references: [id], onDelete: SetNull)
+  /// Every return request on this sale, one line at a time (finished, rejected and cancelled too).
+  returnRequests         BranchReturnRequest[]          @relation("SaleReturnRequests")
   details                BranchSalesTransactionDetail[]
   replacements           SalesReplacement[]
-  /// Service center copy made when a Service Return / Replacement was sent to a service center.
-  serviceCenterCopy      ServiceCenterSalesTransaction?        @relation("ScSaleCopyOfBranchSale")
+  /// Service center copies, one per Service Return / Replacement sent to a service center.
+  serviceCenterCopies    ServiceCenterSalesTransaction[]       @relation("ScSaleCopyOfBranchSale")
 
   @@unique([tenantId, branchId, transactionNo])
   @@index([tenantId, branchId])
@@ -3259,7 +3283,8 @@ model SapServiceLayerConfig {
 model BranchReturnRequest {
   id                      String                 @id @default(cuid())
   tenantId                String                 @map("tenant_id")
-  saleId                  String                 @unique @map("sale_id")
+  /// A sale can have several requests over time (one per line), but only one open at a time.
+  saleId                  String                 @map("sale_id")
   /// Targeted sale line for multi-SN packages (legacy rows may be null).
   saleDetailId            String?                @map("sale_detail_id")
   status                  ReturnRequestStatus    @default(pending_cs)
@@ -3296,11 +3321,17 @@ model BranchReturnRequest {
   evaluatedAt             DateTime?              @map("evaluated_at")
   approvedAt              DateTime?              @map("approved_at")
   completedAt             DateTime?              @map("completed_at")
+  /// Set when the request is cancelled (any open step); the reason is required.
+  cancelledAt             DateTime?              @map("cancelled_at")
+  cancelledById           String?                @map("cancelled_by_id")
+  cancelReason            String?                @map("cancel_reason")
   createdAt               DateTime               @default(now()) @map("created_at")
   updatedAt               DateTime               @updatedAt @map("updated_at")
 
   tenant                Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  sale                  BranchSalesTransaction        @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  sale                  BranchSalesTransaction        @relation("SaleReturnRequests", fields: [saleId], references: [id], onDelete: Cascade)
+  /// Set while this is the sale's latest request.
+  currentForSale        BranchSalesTransaction?       @relation("SaleCurrentReturnRequest")
   saleDetail            BranchSalesTransactionDetail? @relation(fields: [saleDetailId], references: [id], onDelete: SetNull)
   problemDescription    ProblemDescription?           @relation(fields: [problemDescriptionId], references: [id], onDelete: SetNull)
   documentType          DocumentType?                 @relation(fields: [documentTypeId], references: [id], onDelete: SetNull)
@@ -3313,9 +3344,11 @@ model BranchReturnRequest {
   evaluatedBy           User?                         @relation("ReturnEvaluatedBy", fields: [evaluatedById], references: [id], onDelete: SetNull)
   approvedBy            User?                         @relation("ReturnApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
   acceptedBy            User?                         @relation("ReturnAcceptedBy", fields: [acceptedById], references: [id], onDelete: SetNull)
+  cancelledBy           User?                         @relation("ReturnCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
 
   @@index([tenantId, status])
   @@index([tenantId, actionType])
+  @@index([saleId])
   @@index([documentTypeId])
   @@index([serviceCenterId])
   @@index([serviceModelId])
@@ -4000,7 +4033,7 @@ model ServiceCenterSalesTransaction {
   notes                    String?
   /// Branch sale this copy was made from: the CSR sent its Service Return / Replacement to
   /// this service center. Null on older sales encoded at the service center.
-  sourceBranchSaleId       String?   @unique @map("source_branch_sale_id")
+  sourceBranchSaleId       String?   @map("source_branch_sale_id")
   createdById              String?   @map("created_by_id")
   createdAt                DateTime  @default(now()) @map("created_at")
   updatedAt                DateTime  @updatedAt @map("updated_at")
@@ -4022,6 +4055,7 @@ model ServiceCenterSalesTransaction {
   @@index([tenantId, serviceCenterId])
   @@index([tenantId, atrStatus])
   @@index([createdById])
+  @@index([sourceBranchSaleId])
   @@map("service_center_sales_transactions")
 }
 
@@ -4108,6 +4142,10 @@ model ServiceCenterReturnRequest {
   evaluatedAt     DateTime?           @map("evaluated_at")
   approvedAt      DateTime?           @map("approved_at")
   completedAt     DateTime?           @map("completed_at")
+  /// Set when the request is cancelled (any open step); the reason is required.
+  cancelledAt     DateTime?           @map("cancelled_at")
+  cancelledById   String?             @map("cancelled_by_id")
+  cancelReason    String?             @map("cancel_reason")
   createdAt       DateTime            @default(now()) @map("created_at")
   updatedAt       DateTime            @updatedAt @map("updated_at")
 
@@ -4118,6 +4156,7 @@ model ServiceCenterReturnRequest {
   approvedBy  User?                         @relation("ScReturnApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
   acceptedBy  User?                         @relation("ScReturnAcceptedBy", fields: [acceptedById], references: [id], onDelete: SetNull)
   inspectedBy User?                         @relation("ScReturnInspectedBy", fields: [inspectedById], references: [id], onDelete: SetNull)
+  cancelledBy User?                         @relation("ScReturnCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
   saleDetail            ServiceCenterSalesTransactionDetail? @relation(fields: [saleDetailId], references: [id], onDelete: SetNull)
   documentType          DocumentType?          @relation(fields: [documentTypeId], references: [id], onDelete: SetNull)
   problemDescription    ProblemDescription?    @relation(fields: [problemDescriptionId], references: [id], onDelete: SetNull)

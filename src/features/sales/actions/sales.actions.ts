@@ -58,7 +58,9 @@ import type {
   SalesReturnsListSort,
 } from "@/features/sales/repositories/sales.repository";
 import {
+  isPlaceholderSaleSerial,
   isToFollowSerial,
+  RESERVED_SALE_NEEDS_REAL_SERIAL,
   TO_FOLLOW_SERIAL_ID,
   TO_FOLLOW_SERIAL_LABEL,
 } from "@/features/sales/constants/to-follow-serial";
@@ -67,9 +69,16 @@ import {
   isServiceDocumentTypeName,
 } from "@/features/sales/constants/process-return";
 import {
+  canRequestLineReturn,
   returnHistoryStatusLabel,
   returnHistoryStatusRef,
+  saleAcceptsReturnRequest,
 } from "@/features/sales/constants/return-history-status";
+import {
+  claimSaleCurrentReturnRequest,
+  SALE_RETURN_IN_PROGRESS,
+  settleSaleAtrAfterReturn,
+} from "@/features/sales/services/sale-return-requests";
 import {
   loadSalesAtrCodesByCode,
   resolveSalesAtrStatusCode,
@@ -83,6 +92,11 @@ import {
   type ProcessReturnPayload,
 } from "@/features/sales/services/process-return-input";
 import { nextReplacementNo } from "@/features/sales/services/replacement-no";
+import {
+  cancelBranchReturn,
+  cancelReturnInputSchema,
+  cancelSuccessMessage,
+} from "@/features/sales/services/return-cancel";
 import {
   holdCodeId,
   loadReturnReserveCodeIds,
@@ -121,6 +135,7 @@ import {
   RETURNS_APPROVE,
   RETURNS_APPROVALS_VIEW_PERMISSIONS,
   RETURNS_BRANCH_VIEW_PERMISSIONS,
+  RETURNS_CANCEL,
   RETURNS_COMPLETE,
   RETURNS_EVALUATE,
   RETURNS_REQUEST,
@@ -128,6 +143,7 @@ import {
   returnsRejectPermissions,
 } from "@/features/returns/constants/returns-permissions";
 import { capturesDeliveryReceipt } from "@/features/sales/utils/delivery-method";
+import { modelOptionLabel } from "@/features/sales/utils/model-option-label";
 import { saleHasOfficialSoldLine } from "@/features/sales/utils/sale-header-edit";
 import { isSaleTransactionNo } from "@/features/sales/utils/sale-transaction-no";
 import { resolveSaleTransactionDate } from "@/features/sales/utils/transaction-date";
@@ -365,7 +381,7 @@ export async function listSalesReturnsAction(input?: {
   limit?: number;
   sort?: string;
   sortDir?: string;
-  statusIn?: Array<"pending_cs" | "pending_tl" | "approved" | "rejected" | "completed">;
+  statusIn?: Array<"pending_cs" | "pending_tl" | "approved" | "rejected" | "cancelled" | "completed">;
   documentTypeScope?: "branch" | "service" | "all";
 }) {
   const forApprovalsQueue = Boolean(input?.statusIn?.length);
@@ -956,6 +972,9 @@ export async function createSaleAction(input: unknown) {
 
   const stockBranchId = parsed.data.alternateBranchId;
   const hasToFollow = details.some((d) => isToFollowSerial(d.serialNumberId));
+  if (parsed.data.reserved && hasToFollow) {
+    return { error: RESERVED_SALE_NEEDS_REAL_SERIAL };
+  }
   // Skip inventory status lookups when every line is TO-FOLLOW (no inventory move).
   const { stkCodeId, targetStatusCodeId, fwCodeId } =
     await resolveSaleEncodeStatusCodes(tenantId, {
@@ -1167,6 +1186,19 @@ export async function requestReturnAction(
     }
   }
 
+  // The model picked for the replacement unit; the Replace Stock dialog preselects it.
+  const replacementModelId =
+    data.actionType === "replacement" ? data.serviceModelId?.trim() || null : null;
+  if (replacementModelId) {
+    const replacementModel = await prisma.productModel.findFirst({
+      where: { id: replacementModelId, tenantId: session.user.tenantId, status: "active" },
+      select: { id: true },
+    });
+    if (!replacementModel) {
+      return { error: "Replacement model not found or inactive" as const };
+    }
+  }
+
   const problems = await prisma.problemDescription.findMany({
     where: {
       tenantId: session.user.tenantId,
@@ -1201,7 +1233,9 @@ export async function requestReturnAction(
       atrStatus: true,
       notes: true,
       branch: { select: { name: true } },
-      returnRequest: { select: { id: true } },
+      currentReturnRequestId: true,
+      returnRequest: { select: { status: true } },
+      returnRequests: { select: { status: true, saleDetailId: true } },
       details: {
         orderBy: { createdAt: "asc" },
         select: {
@@ -1216,14 +1250,16 @@ export async function requestReturnAction(
     },
   });
   if (!sale) return { error: "Sale not found" as const };
-  if (sale.returnRequest) return { error: "Return already requested" as const };
-  if (sale.atrStatus !== "open") {
-    return { error: "Sale is not eligible for return" as const };
+  if (!saleAcceptsReturnRequest(sale)) {
+    return { error: SALE_RETURN_IN_PROGRESS };
   }
 
   const targetDetail = sale.details.find((d) => d.id === data.saleDetailId);
   if (!targetDetail) {
     return { error: "Selected sale line does not belong to this transaction" as const };
+  }
+  if (!canRequestLineReturn(sale.returnRequests, targetDetail)) {
+    return { error: "This item is already returned or replaced, or has no serial yet" as const };
   }
 
   const summaryNote = `[${data.actionType === "replacement" ? "Replacement" : "Return"} requested] ${documentType.name} · ${data.stockStatusCode} · ${problemDescriptionText}`;
@@ -1255,6 +1291,7 @@ export async function requestReturnAction(
         actionType: data.actionType,
         stockStatusCode: data.stockStatusCode,
         documentTypeId: documentType.id,
+        serviceModelId: replacementModelId,
         problemDescriptionId,
         problemDescriptionText,
         requestNotes: problemDescriptionText,
@@ -1262,12 +1299,11 @@ export async function requestReturnAction(
       select: { id: true, createdAt: true },
     });
 
-    await tx.branchSalesTransaction.update({
-      where: { id: saleId },
-      data: {
-        atrStatus: "reserve",
-        notes: [sale.notes, summaryNote].filter(Boolean).join("\n"),
-      },
+    await claimSaleCurrentReturnRequest(tx, {
+      saleId,
+      expectedCurrentRequestId: sale.currentReturnRequestId,
+      requestId: returnRequest.id,
+      notes: [sale.notes, summaryNote].filter(Boolean).join("\n"),
     });
     if (needsTeamLeader) {
       await recordReturnRequested(
@@ -1324,7 +1360,12 @@ export async function requestReturnAction(
     }
 
     return returnRequest;
+  }).catch((error: unknown) => {
+    // Another line's request on this sale got in first.
+    if (error instanceof Error && error.message === SALE_RETURN_IN_PROGRESS) return null;
+    throw error;
   });
+  if (!created) return { error: SALE_RETURN_IN_PROGRESS };
 
   // Best-effort ATR/ODRF PDF — return still succeeds if PDF generation fails.
   let atrOdrfPdfPath: string | null = null;
@@ -1582,10 +1623,7 @@ async function restoreReturnInventory(input: {
       where: { id: input.returnRequestId },
       data: { status: "completed", completedAt: new Date() },
     });
-    await tx.branchSalesTransaction.update({
-      where: { id: input.sale.id },
-      data: { atrStatus: "closed" },
-    });
+    await settleSaleAtrAfterReturn(tx, input.sale.id);
   });
 
   return { success: true as const, restoredSerialCount: serialIds.length, statusCode };
@@ -1770,6 +1808,33 @@ export async function rejectReturnAction(returnRequestId: string, notes?: string
   revalidatePath("/returns");
   revalidatePath("/inventory");
   return { success: true as const };
+}
+
+/**
+ * Cancel a branch Return / Replacement at any step before it is completed (Returns → Cancel
+ * checkbox only). The unit gets its prior status back and the sale reopens; a Service Return /
+ * Replacement at a service center is cancelled there, with its special order and SAP SO.
+ */
+export async function cancelReturnAction(input: unknown) {
+  const session = await requirePermission(RETURNS_CANCEL);
+  const parsed = cancelReturnInputSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  try {
+    const result = await cancelBranchReturn(
+      { tenantId: session.user.tenantId, userId: session.user.id },
+      parsed.data,
+    );
+    revalidateServiceReturnSent();
+    revalidatePath("/service-centers/orders");
+    return {
+      success: true as const,
+      message: cancelSuccessMessage(result.path === "service_center" ? result.specialOrder : { kind: "none" }),
+    };
+  } catch (e) {
+    // A special order's SO may already be closed in SAP; reload so the screen shows it.
+    revalidateServiceReturnSent();
+    return { error: e instanceof Error ? e.message : "Could not cancel the return" };
+  }
 }
 
 export async function completeReturnRestoreAction(returnRequestId: string) {
@@ -2212,7 +2277,6 @@ async function completeReplacementCore(input: {
           data: {
             modelPrice: replacementModelPrice,
             amount: headerAmount,
-            atrStatus: "closed",
           },
         });
       } else {
@@ -2263,11 +2327,6 @@ async function completeReplacementCore(input: {
             deliveryNo: targetDetail?.deliveryNo ?? null,
             deliveryDate: targetDetail?.deliveryDate ?? null,
           },
-        });
-
-        await tx.branchSalesTransaction.update({
-          where: { id: row.sale.id },
-          data: { atrStatus: "closed" },
         });
       }
 
@@ -2338,6 +2397,8 @@ async function completeReplacementCore(input: {
         where: { id: input.returnRequestId },
         data: { status: "completed", completedAt: new Date() },
       });
+      // Closed once every line is done; other lines stay returnable otherwise.
+      await settleSaleAtrAfterReturn(tx, row.sale.id);
     });
   } catch (e) {
     return {
@@ -2429,10 +2490,7 @@ export async function listReplacementLookupsAction(branchId: string, modelId?: s
   );
 
   return {
-    models: models.map((m) => ({
-      id: m.id,
-      name: m.skuCode ? `${m.skuCode} · ${m.name}` : m.name,
-    })),
+    models: models.map((m) => ({ id: m.id, name: modelOptionLabel(m) })),
     serials: serialRows.map((r) => ({
       id: r.serialNumber.id,
       serialNo: r.serialNumber.serialNo,
@@ -2589,6 +2647,12 @@ export async function updateSaleHeaderAction(input: unknown) {
 
   const currentlyReserved = isSaleReserved(sale.details);
   const nextReserved = data.reserved;
+  if (
+    nextReserved === true &&
+    sale.details.some((line) => isPlaceholderSaleSerial(line.serialNumberId))
+  ) {
+    return { error: RESERVED_SALE_NEEDS_REAL_SERIAL };
+  }
   const reservedToggle = resolveReservedToggle(sale.details, nextReserved);
 
   try {
@@ -2696,6 +2760,7 @@ export async function updateSaleSerialAction(input: unknown) {
           serialNumberId: true,
           deliveryNo: true,
           deliveryDate: true,
+          statusCode: { select: { code: true } },
         },
       },
     },
@@ -2720,6 +2785,15 @@ export async function updateSaleSerialAction(input: unknown) {
     ? sale.details.find((d) => d.id === detailId)
     : sale.details[0];
   if (!targetDetail) return { error: "Sale detail line not found" };
+
+  const reservedSale = isSaleReserved(sale.details);
+  // A reserved sale, or a line already at RSV, cannot go back to the placeholder.
+  if (
+    nextIsToFollow &&
+    (reservedSale || targetDetail.statusCode?.code === "RSV")
+  ) {
+    return { error: RESERVED_SALE_NEEDS_REAL_SERIAL };
+  }
 
   // Line Edit is only for pending TO-FOLLOW placeholders — not real serials.
   if (targetDetail.serialNumberId) {
@@ -2797,7 +2871,7 @@ export async function updateSaleSerialAction(input: unknown) {
 
   try {
     await prisma.$transaction(async (tx) => {
-      let soldStatusCodeId = sldCodeId;
+      let soldStatusCodeId = reservedSale ? rsvCodeId : sldCodeId;
 
       if (nextSerialId) {
         if (!targetDetail.modelId) {

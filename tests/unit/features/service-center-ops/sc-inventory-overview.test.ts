@@ -62,6 +62,22 @@ describe("buildScInventoryOverview", () => {
     expect(overview.topDefectiveCenter).toBeNull();
   });
 
+  it("prices the series panel from the active price list before SRP", () => {
+    const price = { modelId: "m1", amount: 800, periodStart: "2026-11-01", periodEnd: "2026-11-30", packageTypeId: null };
+    const { seriesSummary } = buildScInventoryOverview(rows, [price], [], TODAY);
+    expect(seriesSummary.rows).toEqual([
+      { series: "Vision", qty: 9, value: 7200 },
+      { series: "—", qty: 1, value: 500 },
+    ].sort((a, b) => a.series.localeCompare(b.series)));
+    expect(seriesSummary.totalValue).toBe(7700);
+  });
+
+  it("values a model with no SRP from its price list", () => {
+    const price = { modelId: "m1", amount: 800, periodStart: "2026-11-01", periodEnd: "2026-11-30", packageTypeId: null };
+    const { seriesSummary } = buildScInventoryOverview([row({ srp: null, qty: 2 })], [price], [], TODAY);
+    expect(seriesSummary.rows).toEqual([{ series: "Vision", qty: 2, value: 1600 }]);
+  });
+
   it("rolls the series panel up by series at SRP", () => {
     const { seriesSummary } = buildScInventoryOverview(rows, [], [], TODAY);
     expect(seriesSummary.totalQty).toBe(10);

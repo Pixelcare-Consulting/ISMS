@@ -91,6 +91,7 @@ export default async function ReturnsPage({ searchParams }: ReturnsPageProps) {
     canEvaluateReturn: returnsCapabilities.canEvaluateReturn,
     canApproveReturn: returnsCapabilities.canApproveReturn,
     canCompleteReturn: returnsCapabilities.canCompleteReturn,
+    canCancelReturn: returnsCapabilities.canCancelReturn,
   };
 
   const [branchResult, approvalsBranch, approvalsSc, returnsKpis] =

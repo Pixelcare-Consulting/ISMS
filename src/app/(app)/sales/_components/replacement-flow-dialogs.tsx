@@ -115,21 +115,49 @@ function lineHasSerial(line: {
   return Boolean(line.serialNumberId) && line.serialNo !== TO_FOLLOW_SERIAL_LABEL;
 }
 
-/** Matching sale line for the muted hint. No match hides the hint. */
-function saleLineHintFromDetails(sale: {
-  returnRequest: { saleDetailId: string | null } | null;
+type ReplacementSaleSource = {
+  returnRequest: {
+    saleDetailId: string | null;
+    replacementModelId: string | null;
+    replacementModelLabel: string | null;
+  } | null;
   lines: Array<{
     detailId: string;
     brandName: string | null;
+    modelId: string | null;
     modelLabel: string | null;
     serialNumberId: string | null;
     serialNo: string;
   }>;
-}): string | null {
+};
+
+/** The sale line being replaced: the request's line, else the first line with a serial. */
+function replacedSaleLine(sale: ReplacementSaleSource) {
   const detailId = sale.returnRequest?.saleDetailId ?? null;
-  const line = detailId
+  return detailId
     ? (sale.lines.find((row) => row.detailId === detailId) ?? null)
     : (sale.lines.find((row) => lineHasSerial(row)) ?? null);
+}
+
+/** The model picked in Process Return, else the sold model (as the SC drawer does). */
+function requestedReplacementModel(
+  sale: ReplacementSaleSource,
+): { id: string; label: string } | null {
+  const request = sale.returnRequest;
+  if (request?.replacementModelId) {
+    return {
+      id: request.replacementModelId,
+      label: request.replacementModelLabel ?? "The requested model",
+    };
+  }
+  const line = replacedSaleLine(sale);
+  if (!line?.modelId) return null;
+  return { id: line.modelId, label: line.modelLabel ?? "The sold model" };
+}
+
+/** Matching sale line for the muted hint. No match hides the hint. */
+function saleLineHintFromDetails(sale: ReplacementSaleSource): string | null {
+  const line = replacedSaleLine(sale);
   if (!line) return null;
   return formatSaleLineHint({
     model: replacementModelText(line.brandName, line.modelLabel),
@@ -145,6 +173,7 @@ function ReplacementModelSerialFields({
   pending,
   selectedAging,
   saleLineHint,
+  requestedModelNote,
   onModelChange,
   onSerialChange,
 }: {
@@ -155,21 +184,28 @@ function ReplacementModelSerialFields({
   pending: boolean;
   selectedAging: AgingSellableSerial | null;
   saleLineHint: string | null;
+  /** Shown when the requested model has no STK stock at this branch. */
+  requestedModelNote: string | null;
   onModelChange: (value: string) => void;
   onSerialChange: (value: string) => void;
 }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <SearchableSelect
-        label="Model *"
-        options={models}
-        value={modelId}
-        onChange={onModelChange}
-        placeholder={models.length === 0 ? "No stock at this branch" : "Select model…"}
-        emptyMessage="No stock at this branch."
-        disabled={pending}
-        popoverClassName="z-70"
-      />
+      <div className="space-y-1.5">
+        <SearchableSelect
+          label="Model *"
+          options={models}
+          value={modelId}
+          onChange={onModelChange}
+          placeholder={models.length === 0 ? "No stock at this branch" : "Select model…"}
+          emptyMessage="No stock at this branch."
+          disabled={pending}
+          popoverClassName="z-70"
+        />
+        {requestedModelNote ? (
+          <p className="text-xs text-muted-foreground">{requestedModelNote}</p>
+        ) : null}
+      </div>
       <div className="space-y-1.5">
         <SearchableSelect
           label="Serial number *"
@@ -227,6 +263,7 @@ export function ReplacementFlowDialogs({
   const [headerReady, setHeaderReady] = useState(false);
   const [proofUploading, setProofUploading] = useState(false);
   const [saleLineHint, setSaleLineHint] = useState<string | null>(null);
+  const [requestedModelNote, setRequestedModelNote] = useState<string | null>(null);
 
   useEffect(() => {
     if (!target || !choice) return;
@@ -240,6 +277,7 @@ export function ReplacementFlowDialogs({
       setSerials([]);
       setAgedSerials([]);
       setSaleLineHint(null);
+      setRequestedModelNote(null);
     });
     void (async () => {
       try {
@@ -262,8 +300,14 @@ export function ReplacementFlowDialogs({
           label: model.name,
         }));
         setModels(nextModels);
-        setModelId((current) =>
-          current && !nextModels.some((model) => model.id === current) ? "" : current,
+        const requested = requestedReplacementModel(sale);
+        const requestedInStock =
+          requested != null && nextModels.some((model) => model.id === requested.id);
+        setModelId(requestedInStock ? requested.id : "");
+        setRequestedModelNote(
+          requested && !requestedInStock
+            ? `${requested.label} has no STK stock at this branch. Pick another model.`
+            : null,
         );
         const branchSoldName = sale.branch.name || target.branchName;
         const alternateBranchName =
@@ -277,8 +321,6 @@ export function ReplacementFlowDialogs({
             branchSoldName,
             alternateBranchName,
           });
-          setModelId("");
-          setSerialId("");
         } else {
           setPaymentTypes(withCurrentOption(paymentRows, sale.paymentType));
           setSaleTypes(withCurrentOption(saleTypeRows, sale.saleType));
@@ -582,6 +624,7 @@ export function ReplacementFlowDialogs({
                   pending={pending}
                   selectedAging={selectedAging}
                   saleLineHint={saleLineHint}
+                  requestedModelNote={requestedModelNote}
                   onModelChange={setModelId}
                   onSerialChange={setSerialId}
                 />
@@ -654,6 +697,7 @@ export function ReplacementFlowDialogs({
                   pending={pending}
                   selectedAging={selectedAging}
                   saleLineHint={saleLineHint}
+                  requestedModelNote={requestedModelNote}
                   onModelChange={setModelId}
                   onSerialChange={setSerialId}
                 />

@@ -38,6 +38,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { BRANCH_ORDER_STATUS_LABELS } from "@/features/orders/constants/order-status";
 import { OrderSourceBadge } from "@/features/orders/components/order-source-badge";
@@ -102,6 +103,8 @@ interface OrderRow {
     remarks?: string | null;
     spRemarks?: string | null;
     model: { id: string; skuCode: string; name?: string; brandId?: string | null };
+    /** False when this SKU is not on the branch shelf plan. */
+    onPlanogram?: boolean;
   }[];
   approvalLevels?: {
     level: number;
@@ -568,7 +571,7 @@ export function OrdersTable({
         header: "#",
         enableSorting: false,
         cell: ({ row }) => row.index + 1,
-        meta: { className: "tabular-nums text-muted-foreground" },
+        meta: { mobile: "detail", className: "tabular-nums text-muted-foreground" },
       }),
       orderColumn.accessor((row) => row.orderNumber, {
         id: "orderNumber",
@@ -580,18 +583,21 @@ export function OrdersTable({
         id: "branch",
         header: "Branch",
         enableSorting: true,
+        meta: { mobile: "detail" },
       }),
       orderColumn.display({
         id: "orderType",
         header: "Type",
         enableSorting: true,
         cell: ({ row }) => <OrderTypeBadge orderType={row.original.orderType} />,
+        meta: { mobile: "detail" },
       }),
       orderColumn.display({
         id: "source",
         header: "Source",
         enableSorting: false,
         cell: ({ row }) => <OrderSourceBadge source={row.original.source} />,
+        meta: { mobile: "detail" },
       }),
       orderColumn.display({
         id: "modeOfPayment",
@@ -600,6 +606,7 @@ export function OrdersTable({
         cell: ({ row }) => (
           <ModeOfPaymentBadge modeOfPayment={orderRowModeOfPayment(row.original)} />
         ),
+        meta: { mobile: "detail" },
       }),
       orderColumn.display({
         id: "status",
@@ -622,24 +629,14 @@ export function OrdersTable({
         cell: ({ row }) => (
           <OrderCreatedCell createdBy={row.original.createdBy} value={row.original.createdAt} />
         ),
-        meta: { wrap: true, className: "w-36 max-w-36" },
+        meta: { mobile: "detail", wrap: true, className: "w-36 max-w-36" },
       }),
       orderColumn.display({
         id: "lines",
         header: "Lines",
         enableSorting: false,
-        cell: ({ row }) => {
-          const label = row.original.details
-            .map((detail) => `${detail.model.skuCode}×${detail.quantity}`)
-            .join(", ");
-          if (!label) return "—";
-          return (
-            <span className="block max-w-64 truncate" title={label}>
-              {label}
-            </span>
-          );
-        },
-        meta: { className: "max-w-64" },
+        cell: ({ row }) => <OrderLinesCell details={row.original.details} />,
+        meta: { mobile: "detail", className: "max-w-64" },
       }),
       orderColumn.display({
         id: "actions",
@@ -705,7 +702,8 @@ export function OrdersTable({
             </div>
           );
         },
-        meta: { align: "end", className: "w-px whitespace-nowrap" },
+        // Phones open the buttons from the row details so Order # and Status fit.
+        meta: { mobile: "detail", align: "end", className: "w-px whitespace-nowrap" },
       }),
     ];
     return cols;
@@ -746,7 +744,7 @@ export function OrdersTable({
         }}
         pageSize={{ value: pageSize, onChange: handlePageSizeChange }}
         searchTrailing={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
               {/* After search, so the list opens over the toolbar instead of the Type column. */}
               {brandOptions.length > 0 || brandId ? (
                 <SearchableSelect
@@ -760,7 +758,7 @@ export function OrdersTable({
                   allowClear
                   side="top"
                   align="end"
-                  className="w-44"
+                  className="min-w-0 flex-1 basis-36 sm:w-44 sm:flex-none"
                 />
               ) : null}
               <SearchableSelect
@@ -774,7 +772,7 @@ export function OrdersTable({
                 allowClear
                 side="top"
                 align="end"
-                className="w-52"
+                className="min-w-0 flex-1 basis-36 sm:w-52 sm:flex-none"
               />
               {/* Always mounted so screen readers announce the change. */}
               <span
@@ -1082,6 +1080,34 @@ interface OrderReviewButtonProps {
   order: OrderRow;
   viewerPermissions: string[];
   onReview: () => void;
+}
+
+function orderLineSummary(detail: OrderRow["details"][number]): string {
+  const label = `${detail.model.skuCode}×${detail.quantity}`;
+  return detail.onPlanogram === false ? `${label} (Not on shelf)` : label;
+}
+
+function OrderLinesCell({ details }: { details: OrderRow["details"] }) {
+  if (details.length === 0) return "—";
+  const title = details.map(orderLineSummary).join(", ");
+  return (
+    <span className="block max-w-64 truncate" title={title}>
+      {details.map((detail, index) => (
+        <span key={detail.id}>
+          {index > 0 ? ", " : null}
+          {detail.model.skuCode}×{detail.quantity}
+          {detail.onPlanogram === false ? (
+            <Badge
+              variant="outline"
+              className="ml-1 border-amber-200 bg-amber-50 px-1.5 py-0 align-middle font-normal text-amber-800"
+            >
+              Not on shelf
+            </Badge>
+          ) : null}
+        </span>
+      ))}
+    </span>
+  );
 }
 
 function draftSubmitDescription(orderType: string): string {

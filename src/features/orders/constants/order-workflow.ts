@@ -126,9 +126,12 @@ export function canCancelApprovedOrder(
   );
 }
 
-/** "Edit while Pending SP": change Manual lines before Supply Planning decides. */
-export function canOptionallyEditManualOrder(permissions: readonly string[] | undefined): boolean {
-  return holdsOrderStep(permissions, "manual", "edit_pending");
+/** The type's "Edit while Pending SP": change lines before Supply Planning decides. */
+export function canEditPendingOrder(
+  orderType: BranchOrderType,
+  permissions: readonly string[] | undefined,
+): boolean {
+  return holdsOrderStep(permissions, orderType, "edit_pending");
 }
 
 /** SP remarks on lines are saved only by the Supply Planning step. */
@@ -141,9 +144,8 @@ export function canPersistSpRemarks(
 }
 
 /**
- * Whether the viewer may edit order lines for this status/type.
- * Create permission covers drafts (and Manual pending_sp for PS creators).
- * Optional Manual editors (PS/TL) can edit Manual pending_sp without create.
+ * Whether the viewer may edit order lines for this status/type. Each status has one checkbox:
+ * drafts need the type's Create, Pending SP needs the type's "Edit while Pending SP".
  */
 export function canEditOrderLines(opts: {
   status: BranchOrderStatus;
@@ -151,13 +153,14 @@ export function canEditOrderLines(opts: {
   permissions: readonly string[] | undefined;
   hasCreatePermission: boolean;
 }): boolean {
-  if (!isOrderEditable(opts.status, opts.orderType)) return false;
-  if (opts.hasCreatePermission) return true;
-  return (
-    opts.orderType === "manual" &&
-    opts.status === "pending_sp" &&
-    canOptionallyEditManualOrder(opts.permissions)
-  );
+  switch (opts.status) {
+    case "draft":
+      return opts.hasCreatePermission;
+    case "pending_sp":
+      return canEditPendingOrder(opts.orderType, opts.permissions);
+    default:
+      return false;
+  }
 }
 
 /** SP's no on the signed sheet is Cancel Request. Earlier steps stay a rejection. */
@@ -264,7 +267,7 @@ export function mayViewOrder(input: {
 /**
  * Statuses shown on the Orders tab for this viewer.
  * Each person sees the steps they can act on (plus drafts if they can create).
- * For Manual, "Edit while Pending SP" also shows pending_sp.
+ * The type's "Edit while Pending SP" also shows pending_sp.
  * "See every pending step" shows the full live pipeline. Finished orders stay in History.
  */
 export function getOrderQueueStatuses(
@@ -279,18 +282,14 @@ export function getOrderQueueStatuses(
   return ORDER_QUEUE_STATUSES.filter((status) => {
     if (status === "draft") return Boolean(options?.includeDraft);
     if (canApproveOrder(status, orderType, permissions)) return true;
-    return (
-      orderType === "manual" &&
-      status === "pending_sp" &&
-      canOptionallyEditManualOrder(permissions)
-    );
+    return status === "pending_sp" && canEditPendingOrder(orderType, permissions);
   });
 }
 
 /**
  * Sidebar badge: only steps this person can act on (never drafts).
  * "See every pending step" counts every live pending step except draft.
- * Optional Manual edit visibility does not inflate the badge.
+ * "Edit while Pending SP" visibility does not inflate the badge.
  */
 export function getOrderActionableQueueStatuses(
   orderType: BranchOrderType,
@@ -307,17 +306,13 @@ export function getOrderActionableQueueStatuses(
 
 /**
  * Whether a branch may still edit an order's lines.
- * Drafts are always editable. Manual orders stay editable while Pending SP
- * so PS/TL can adjust before Supply Planning decides. Freeze after SP acts.
+ * Drafts are always editable. Every order type stays editable while Pending SP
+ * so the branch can adjust before Supply Planning decides. Freeze after SP acts.
  * Editing also requires the branch to be within its ordering window
  * (enforced separately in the order service).
  */
-export function isOrderEditable(
-  status: BranchOrderStatus,
-  orderType?: BranchOrderType,
-): boolean {
-  if (status === "draft") return true;
-  return orderType === "manual" && status === "pending_sp";
+export function isOrderEditable(status: BranchOrderStatus): boolean {
+  return status === "draft" || status === "pending_sp";
 }
 
 /** Hard-delete is allowed only for unsubmitted draft rows (e.g. Suggested auto-replenish). */

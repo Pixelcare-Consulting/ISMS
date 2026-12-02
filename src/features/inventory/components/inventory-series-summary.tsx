@@ -205,7 +205,7 @@ export function InventorySeriesSummaryPanel({ summary }: InventorySeriesSummaryP
             {expanded ? (
               <p className="text-xs text-muted-foreground">
                 QTY and peso value by the series saved on each model in Master data.
-                Follows applied filters.
+                Value uses the active price list, else SRP. Follows applied filters.
               </p>
             ) : (
               <p className="mt-0.5 text-xs text-muted-foreground">

@@ -330,6 +330,7 @@ export function OrderDetailsDialog({
             branchId,
             branchName,
             orderType,
+            status,
             lines: lines.map((line) => ({
               modelId: line.modelId,
               skuCode: line.skuCode,

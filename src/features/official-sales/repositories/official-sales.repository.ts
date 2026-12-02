@@ -16,6 +16,14 @@ export type OfficialSalesRowCreateInput = {
   packageName: string | null;
 };
 
+/**
+ * A line already returned or replaced is not an open sale line, even while the sale stays
+ * open for its other lines.
+ */
+const NOT_RETURNED_LINE = {
+  returnRequests: { none: { status: "completed" } },
+} as const satisfies Prisma.BranchSalesTransactionDetailWhereInput;
+
 const OPEN_SALE_DETAIL_SELECT = {
   id: true,
   salesId: true,
@@ -282,6 +290,7 @@ export const officialSalesRepository = {
           tenantId,
           atrStatus: { not: "closed" },
         },
+        ...NOT_RETURNED_LINE,
         statusCode: {
           code: { in: statusCodes },
         },
@@ -387,6 +396,7 @@ export const officialSalesRepository = {
               ? { transactionDate: opts.transactionDate }
               : {}),
           },
+          ...NOT_RETURNED_LINE,
           OR: [
             { deliveryNo: txn },
             { sale: { transactionNo: txn } },

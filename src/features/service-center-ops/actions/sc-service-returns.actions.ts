@@ -28,7 +28,13 @@ import {
   type ScServiceReturnActor,
 } from "@/features/service-center-ops/services/sc-service-return.service";
 import { SC_ORDER_PO_NUMBER_MAX } from "@/features/service-center-ordering/constants";
-import { requirePermission } from "@/lib/auth/permissions";
+import { RETURNS_CANCEL } from "@/features/returns/constants/returns-permissions";
+import { isScServiceOpenReturnStatus } from "@/features/sales/constants/return-history-status";
+import {
+  cancelReturnInputSchema,
+  cancelSuccessMessage,
+} from "@/features/sales/services/return-cancel";
+import { hasPermission, requirePermission } from "@/lib/auth/permissions";
 
 /**
  * Service center lane of a Service Return / Replacement (Process V-b). The CSR requests it
@@ -36,7 +42,10 @@ import { requirePermission } from "@/lib/auth/permissions";
  */
 
 async function requireActor(): Promise<ScServiceReturnActor> {
-  const session = await requirePermission(SC_RETURNS_PROCESS);
+  return actorFor(await requirePermission(SC_RETURNS_PROCESS));
+}
+
+async function actorFor(session: Awaited<ReturnType<typeof requirePermission>>): Promise<ScServiceReturnActor> {
   return {
     tenantId: session.user.tenantId,
     userId: session.user.id,
@@ -93,6 +102,7 @@ function asStatus(status: string): ScServiceReturnStatus {
     case "awaiting_stock":
     case "completed":
     case "rejected":
+    case "cancelled":
       return status;
     default:
       // Listing only returns these; anything else reads as finished.
@@ -136,10 +146,12 @@ function toListDto(row: ScServiceReturnListRow) {
 
 export type ScServiceReturnListItem = ReturnType<typeof toListDto>;
 
-function toDetailDto(row: ScServiceReturnDetailRow) {
+function toDetailDto(row: ScServiceReturnDetailRow, canCancelReturn: boolean) {
   const line = row.saleDetail;
   return {
     ...toListDto(row),
+    /** Returns → Cancel checkbox, and the request is still open. */
+    canCancel: canCancelReturn && isScServiceOpenReturnStatus(row.status),
     contactNo: row.sale.contactNo,
     modelId: line?.model?.id ?? null,
     classification: row.classification,
@@ -153,6 +165,9 @@ function toDetailDto(row: ScServiceReturnDetailRow) {
     inspectedByName: personLabel(row.inspectedBy),
     inspectedAt: row.inspectedAt?.toISOString() ?? null,
     rejectReason: row.status === "rejected" ? row.evaluationNotes : null,
+    cancelReason: row.status === "cancelled" ? row.cancelReason : null,
+    cancelledAt: row.cancelledAt?.toISOString() ?? null,
+    cancelledByName: personLabel(row.cancelledBy),
     receivedAt: row.serviceCenterLocation
       ? `${row.serviceCenterLocation.code} · ${row.serviceCenterLocation.name}`
       : null,
@@ -194,7 +209,8 @@ export async function listScServiceReturnsAction(input?: {
 }
 
 export async function getScServiceReturnAction(returnRequestId: string) {
-  const actor = await requireActor();
+  const session = await requirePermission(SC_RETURNS_PROCESS);
+  const actor = await actorFor(session);
   if (!returnRequestId) return { error: "Service return not found" as const };
   const row = await scServiceReturnsRepository.findDetail(
     actor.tenantId,
@@ -202,7 +218,10 @@ export async function getScServiceReturnAction(returnRequestId: string) {
     returnRequestId,
   );
   if (!row) return { error: "Service return not found" as const };
-  return { success: true as const, data: toDetailDto(row) };
+  return {
+    success: true as const,
+    data: toDetailDto(row, hasPermission(session.user.permissions, RETURNS_CANCEL)),
+  };
 }
 
 const stockSchema = z.object({
@@ -298,6 +317,25 @@ export async function rejectScServiceReturnAction(input: unknown) {
   }
   revalidateScServiceReturns();
   return { success: true as const };
+}
+
+/**
+ * Cancel at Pending SC or Awaiting Stock (Returns → Cancel checkbox only). The unit goes back
+ * to the branch with its prior status, and a running special order is cancelled (SAP SO closed).
+ */
+export async function cancelScServiceReturnAction(input: unknown) {
+  const actor = await actorFor(await requirePermission(RETURNS_CANCEL));
+  const parsed = cancelReturnInputSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  try {
+    const { specialOrder } = await scServiceReturnService.cancel(actor, parsed.data);
+    revalidateScServiceReturns();
+    return { success: true as const, message: cancelSuccessMessage(specialOrder) };
+  } catch (e) {
+    // A special order's SO may already be closed in SAP; reload so the screen shows it.
+    revalidateScServiceReturns();
+    return { error: errorMessage(e, "Could not cancel the request") };
+  }
 }
 
 export async function listScProcessReturnLookupsAction() {

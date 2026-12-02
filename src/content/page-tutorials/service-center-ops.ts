@@ -152,6 +152,7 @@ export const SC_RETURNS_PAGE_TUTORIAL: PageTutorialContent = {
         "Service Replacement, unit in stock: pick the model and serial from your STK and Replace Unit. The returned unit goes into your stock and the new unit is Sold on the same invoice.",
         "Service Replacement, no unit in stock: Raise Special Order. It follows the service center order flow (approval, SAP, delivery). The request shows Awaiting Stock until you accept that delivery; the unit is then held for it and the request is back to Pending SC.",
         "Reject with a reason when the unit does not qualify. It goes back to the branch with the status it had before the request, the branch sale reopens, and the CSR is notified.",
+        "Cancel Request (Returns → Cancel checkbox) withdraws a request at Pending SC or Awaiting Stock, with a reason. The unit goes back the same way as Reject. A special order still running is cancelled too, and its SAP Sales Order is closed if it was approved. Once a request is Completed it cannot be cancelled.",
       ],
     },
   ],

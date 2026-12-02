@@ -25,6 +25,7 @@ import {
   openBranchBrandOrderWhere,
   type OpenBranchBrandOrder,
 } from "@/features/orders/lib/open-branch-brand-order";
+import { planogramRepository } from "@/features/planogram/repositories/planogram.repository";
 import type { BranchOrderStatus, BranchOrderType, Prisma, SapOrderDocType } from "@prisma/client";
 
 /** Shown when approval is attempted against a row that changed after it was opened. */
@@ -88,6 +89,26 @@ export type OrderListSort =
   | "status"
   | "createdAt";
 export type OrderListSortDir = "asc" | "desc";
+
+/** Shelf-plan flag for each line on this page. One lookup for the branches and models shown. */
+async function withOnPlanogramDetails<
+  T extends { branchId: string; details: { modelId: string }[] },
+>(tenantId: string, items: T[]) {
+  const pairs = items.flatMap((order) =>
+    order.details.map((detail) => ({
+      branchId: order.branchId,
+      modelId: detail.modelId,
+    })),
+  );
+  const onPlanogram = await planogramRepository.findOnPlanogramPairs(tenantId, pairs);
+  return items.map((order) => ({
+    ...order,
+    details: order.details.map((detail) => ({
+      ...detail,
+      onPlanogram: onPlanogram.has(`${order.branchId}:${detail.modelId}`),
+    })),
+  }));
+}
 
 function orderPrismaOrderBy(
   field: OrderListSort,
@@ -174,7 +195,7 @@ export const orderRepository = {
       prisma.branchOrder.count({ where }),
     ]);
 
-    return toPaginatedResult(items, total, page, limit);
+    return toPaginatedResult(await withOnPlanogramDetails(tenantId, items), total, page, limit);
   },
 
   countAll(
@@ -233,6 +254,54 @@ export const orderRepository = {
         },
       },
     });
+  },
+
+  /** Order lines and the saved creation snapshot, for adding new lines to that snapshot. */
+  findCreationSnapshotSource(tenantId: string, id: string) {
+    return prisma.branchOrder.findFirst({
+      where: { id, tenantId },
+      select: {
+        id: true,
+        branchId: true,
+        orderType: true,
+        status: true,
+        source: true,
+        creationSnapshot: { select: { snapshot: true, updatedAt: true } },
+        details: { select: { modelId: true } },
+      },
+    });
+  },
+
+  /** Saved creation snapshot JSON, or null when the order has none. Tenant-checked. */
+  async findCreationSnapshot(tenantId: string, orderId: string): Promise<unknown> {
+    const row = await prisma.branchOrderCreationSnapshot.findFirst({
+      where: { orderId, order: { tenantId } },
+      select: { snapshot: true },
+    });
+    return row?.snapshot ?? null;
+  },
+
+  /**
+   * Writes the snapshot only if nobody saved one since it was read: `expectedUpdatedAt` null
+   * means no row existed. Returns false when another save got there first.
+   */
+  async saveCreationSnapshot(
+    orderId: string,
+    expectedUpdatedAt: Date | null,
+    snapshot: Prisma.InputJsonValue,
+  ): Promise<boolean> {
+    if (expectedUpdatedAt === null) {
+      const created = await prisma.branchOrderCreationSnapshot.createMany({
+        data: [{ orderId, snapshot }],
+        skipDuplicates: true,
+      });
+      return created.count === 1;
+    }
+    const updated = await prisma.branchOrderCreationSnapshot.updateMany({
+      where: { orderId, updatedAt: expectedUpdatedAt },
+      data: { snapshot },
+    });
+    return updated.count === 1;
   },
 
   /** History page load: same branch scope as the order list, priced like history rows. */
@@ -453,7 +522,7 @@ export const orderRepository = {
       branchId: string;
       orderType: BranchOrderType;
       createdById: string;
-      notes?: string;
+      notes?: string | null;
       attachments?: string[];
       brandId?: string | null;
       /** Override of the dealer's mode of payment; null follows the dealer. */
@@ -529,11 +598,20 @@ export const orderRepository = {
    * Existing lines update quantity and amount only, so requester remarks and SP remarks stay.
    * `syncAllocations` runs inside the lock of this transaction and may reject the edit.
    */
+  /**
+   * Replace an order's lines. A draft moves into its first approval step. A pending
+   * order keeps its status and approval history (an Auto-replenish order edited at
+   * Pending SP stays there and keeps its Team Leader approval).
+   */
   async updateLines(
     tenantId: string,
     orderId: string,
     data: {
       orderType: BranchOrderType;
+      /** Status the caller saw; the save fails if the order moved on since. */
+      fromStatus: BranchOrderStatus;
+      /** Set when Manual or Special lines are reclassified. Omitted leaves the note. */
+      notes?: string | null;
       details: { modelId: string; quantity: number; amount?: number | null }[];
     },
     hooks?: {
@@ -544,6 +622,14 @@ export const orderRepository = {
     const initialStatus = getInitialOrderStatus(data.orderType);
 
     return prisma.$transaction(async (tx) => {
+      // Locks the row and bumps updatedAt, so an approval opened before this edit
+      // fails its updatedAt check instead of approving lines it never saw.
+      const claimed = await tx.branchOrder.updateMany({
+        where: { id: orderId, tenantId, status: data.fromStatus },
+        data: { updatedAt: new Date() },
+      });
+      if (claimed.count !== 1) throw new Error(ORDER_CHANGED_MESSAGE);
+
       const allocationQtyByDetailId = hooks?.syncAllocations
         ? await hooks.syncAllocations(tx)
         : {};
@@ -597,11 +683,31 @@ export const orderRepository = {
         });
       }
 
+      const include = {
+        branch: { select: { name: true } },
+        details: { include: { model: { select: { skuCode: true } } } },
+        approvalLevels: true,
+      } satisfies Prisma.BranchOrderInclude;
+
+      const classified = {
+        orderType: data.orderType,
+        ...(data.notes !== undefined ? { notes: data.notes } : {}),
+      };
+
+      if (data.fromStatus !== "draft") {
+        return tx.branchOrder.update({
+          where: { id: orderId, tenantId },
+          data: classified,
+          include,
+        });
+      }
+
       await tx.branchOrderApprovalLevel.deleteMany({ where: { orderId } });
 
       return tx.branchOrder.update({
         where: { id: orderId, tenantId },
         data: {
+          ...classified,
           status: initialStatus,
           approvedById: null,
           processedAt: null,
@@ -614,11 +720,7 @@ export const orderRepository = {
             })),
           },
         },
-        include: {
-          branch: { select: { name: true } },
-          details: { include: { model: { select: { skuCode: true } } } },
-          approvalLevels: true,
-        },
+        include,
       });
     });
   },

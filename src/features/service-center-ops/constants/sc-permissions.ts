@@ -89,6 +89,8 @@ export function resolveScSalesCapabilities(
     canEvaluateReturn: false,
     canApproveReturn: false,
     canCompleteReturn: false,
+    // Cancel from SC Returns (service center) or the branch sale (CSR), not from these copies.
+    canCancelReturn: false,
   };
 }
 

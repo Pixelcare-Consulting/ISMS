@@ -10,17 +10,36 @@ import {
 
 import { PERMISSIONS, ROLES } from "../../../../../prisma/seed-data";
 
-const migration = readFileSync(
-  join(process.cwd(), "prisma/migrations/20261124200000_workflow_step_permissions/migration.sql"),
-  "utf8",
-);
+const readMigration = (name: string) =>
+  readFileSync(join(process.cwd(), "prisma/migrations", name, "migration.sql"), "utf8");
+
+const migration = readMigration("20261124200000_workflow_step_permissions");
+const editPendingMigration = readMigration("20261201120000_edit_pending_sp_all_order_types");
+/** Every migration that adds catalog rows. */
+const catalogMigrations = migration + editPendingMigration;
 
 describe("workflow step permission catalog", () => {
   it("is inserted by the migration and seeded", () => {
     const seeded = new Set(PERMISSIONS.map((permission) => permission.slug));
     for (const { slug } of WORKFLOW_STEP_PERMISSION_CATALOG) {
-      expect(migration).toContain(`'${slug}'`);
+      expect(catalogMigrations).toContain(`'${slug}'`);
       expect(seeded.has(slug)).toBe(true);
+    }
+  });
+
+  it("ticks Edit while Pending SP for special and auto replenish on ps and tl", () => {
+    for (const roleSlug of ["ps", "tl"]) {
+      for (const orderType of ["special", "auto_replenish"]) {
+        expect(editPendingMigration).toContain(`('${roleSlug}', 'orders.${orderType}.edit_pending')`);
+      }
+    }
+    const bySlug = new Map<string, Set<string>>(
+      ROLES.map((role) => [role.slug, new Set<string>(role.permissions)]),
+    );
+    for (const roleSlug of ["ps", "tl"]) {
+      for (const orderType of ["manual", "special", "auto_replenish"]) {
+        expect(bySlug.get(roleSlug)?.has(`orders.${orderType}.edit_pending`)).toBe(true);
+      }
     }
   });
 

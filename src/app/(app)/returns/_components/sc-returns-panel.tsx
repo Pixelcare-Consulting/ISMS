@@ -6,7 +6,12 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import {
+  CancelReturnDialog,
+  type CancelReturnTarget,
+} from "@/app/(app)/sales/_components/cancel-return-dialog";
+import {
   approveScReturnAction,
+  cancelScReturnAction,
   completeScReturnRestoreAction,
   evaluateScReturnAction,
   listScReturnsAction,
@@ -14,6 +19,7 @@ import {
 } from "@/features/service-center-ops/actions/sc-returns.actions";
 import type { ReturnsActionCapabilities } from "@/features/returns/constants/returns-permissions";
 import {
+  isCancellableReturnStatus,
   isReturnHistoryStatus,
   SERVICE_RETURNED_REPLACED_STATUS,
 } from "@/features/sales/constants/return-history-status";
@@ -44,6 +50,7 @@ export function ScReturnsPanel({
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [pending, startTransition] = useTransition();
+  const [cancelTarget, setCancelTarget] = useState<CancelReturnTarget | null>(null);
 
   const filtered = useMemo(
     () =>
@@ -217,6 +224,23 @@ export function ScReturnsPanel({
                   Complete / restore
                 </Button>
               ) : null}
+              {rr && isCancellableReturnStatus(rr.status) && capabilities.canCancelReturn ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  disabled={pending}
+                  onClick={() =>
+                    setCancelTarget({
+                      returnRequestId: rr.id,
+                      transactionNo: row.original.transactionNo,
+                      status: rr.status,
+                    })
+                  }
+                >
+                  Cancel
+                </Button>
+              ) : null}
             </div>
           );
         },
@@ -227,34 +251,45 @@ export function ScReturnsPanel({
   }, [capabilities, indexOffset, pending]);
 
   return (
-    <DataTable
-      data={pageItems}
-      columns={columns}
-      getRowId={(row) => row.id}
-      manualSorting
-      manualPagination
-      enableSorting
-      sorting={{
-        sortKey: sort.sortKey,
-        sortDir: sort.sortDir,
-        onSort: sort.toggleSort,
-      }}
-      stickyHeader
-      search={{
-        value: query,
-        onChange: setQuery,
-        placeholder: "Search transaction, serial, or center…",
-      }}
-      empty={pageItems.length === 0}
-      emptyMessage={items.length === 0 ? emptyMessage : "No returns match your search."}
-      pageSize={{ value: pageSize, onChange: setPageSize }}
-      pagination={{
-        total,
-        page,
-        totalPages,
-        itemLabel: "return",
-        onPageChange: setPage,
-      }}
-    />
+    <>
+      <DataTable
+        data={pageItems}
+        columns={columns}
+        getRowId={(row) => row.id}
+        manualSorting
+        manualPagination
+        enableSorting
+        sorting={{
+          sortKey: sort.sortKey,
+          sortDir: sort.sortDir,
+          onSort: sort.toggleSort,
+        }}
+        stickyHeader
+        search={{
+          value: query,
+          onChange: setQuery,
+          placeholder: "Search transaction, serial, or center…",
+        }}
+        empty={pageItems.length === 0}
+        emptyMessage={items.length === 0 ? emptyMessage : "No returns match your search."}
+        pageSize={{ value: pageSize, onChange: setPageSize }}
+        pagination={{
+          total,
+          page,
+          totalPages,
+          itemLabel: "return",
+          onPageChange: setPage,
+        }}
+      />
+      <CancelReturnDialog
+        target={cancelTarget}
+        cancel={cancelScReturnAction}
+        onClose={() => setCancelTarget(null)}
+        onCancelled={() => {
+          setCancelTarget(null);
+          router.refresh();
+        }}
+      />
+    </>
   );
 }

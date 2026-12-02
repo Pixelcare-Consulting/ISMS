@@ -15,7 +15,8 @@ import {
 } from "@/config/app-navigation";
 import { cn } from "@/utils/cn";
 
-type NavDestinationVariant = "contextual" | "drawer";
+/** `sheet` is the phone bottom sheet: contextual colors with touch-sized rows. */
+type NavDestinationVariant = "contextual" | "drawer" | "sheet";
 
 interface NavDestinationListProps {
   items: readonly NavGroupChild[];
@@ -173,6 +174,7 @@ function ActiveBar({ variant }: { variant: NavDestinationVariant }) {
   switch (variant) {
     case "contextual":
     case "drawer":
+    case "sheet":
       return (
         <span
           className="absolute top-1/2 left-0 h-5 w-1 -translate-y-1/2 rounded-r-full bg-primary"
@@ -202,6 +204,7 @@ function sectionKey(section: NavSecondarySection): string {
 function listClass(variant: NavDestinationVariant, nested: boolean): string {
   switch (variant) {
     case "contextual":
+    case "sheet":
       return "flex flex-col gap-0.5";
     case "drawer":
       return nested
@@ -217,6 +220,7 @@ function listClass(variant: NavDestinationVariant, nested: boolean): string {
 function nestedListClass(variant: NavDestinationVariant): string {
   switch (variant) {
     case "contextual":
+    case "sheet":
       return "";
     case "drawer":
       return "border-l border-sidebar-border pl-2";
@@ -230,6 +234,7 @@ function nestedListClass(variant: NavDestinationVariant): string {
 function headingClass(variant: NavDestinationVariant): string {
   switch (variant) {
     case "contextual":
+    case "sheet":
       return "flex items-center gap-1.5 px-3 pt-1 pb-1 text-[11px] font-semibold tracking-wide text-neutral-500 uppercase";
     case "drawer":
       return "flex items-center gap-1.5 px-2 pt-1 pb-1 text-[11px] font-semibold tracking-wide text-sidebar-muted uppercase";
@@ -245,6 +250,14 @@ function linkClass(variant: NavDestinationVariant, active: boolean): string {
     case "contextual":
       return cn(
         "relative flex min-h-8 items-center gap-2 rounded-md px-3 py-1.5 text-sm",
+        "focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none",
+        active
+          ? "bg-primary/10 text-primary"
+          : "text-neutral-800 hover:bg-neutral-100 hover:text-neutral-950",
+      );
+    case "sheet":
+      return cn(
+        "relative flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-[15px]",
         "focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none",
         active
           ? "bg-primary/10 text-primary"

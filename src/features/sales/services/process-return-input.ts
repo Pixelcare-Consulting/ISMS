@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { modelOptionLabel } from "@/features/sales/utils/model-option-label";
 import { prisma } from "@/lib/database/client";
 
 /** What the Process Return dialog sends on a branch sale line. */
@@ -81,10 +82,7 @@ export async function loadProcessReturnLookups(tenantId: string): Promise<Proces
       id: sc.id,
       name: sc.sapCode ? `${sc.sapCode} · ${sc.name}` : sc.name,
     })),
-    models: models.map((m) => ({
-      id: m.id,
-      name: m.skuCode ? `${m.skuCode} · ${m.name}` : m.name,
-    })),
+    models: models.map((m) => ({ id: m.id, name: modelOptionLabel(m) })),
     warehouseLocations: warehouseLocations.map((loc) => ({
       id: loc.id,
       name: [loc.warehouse.code || loc.warehouse.name, loc.code || loc.name]

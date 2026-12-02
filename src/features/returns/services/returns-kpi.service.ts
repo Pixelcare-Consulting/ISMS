@@ -10,6 +10,7 @@ const RETURN_STATUS_ORDER: ReturnRequestStatus[] = [
   "pending_sc",
   "awaiting_stock",
   "rejected",
+  "cancelled",
   "completed",
 ];
 
@@ -24,6 +25,7 @@ const RETURN_STATUS_LABELS: Record<ReturnRequestStatus, string> = {
   pending_tl: "Pending TL",
   approved: "Approved",
   rejected: "Rejected",
+  cancelled: "Cancelled",
   completed: "Completed",
   pending_sc: "Pending SC",
   awaiting_stock: "Awaiting Stock",

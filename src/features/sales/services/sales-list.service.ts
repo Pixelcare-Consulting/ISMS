@@ -7,6 +7,7 @@ import {
   loadSalesAtrCodesByCode,
   resolveListedLineStatus,
   resolveToFollowStatusCode,
+  type ListedLineReturnRequest,
   type ListedLineStatusDetail,
   type ListedLineStatusSale,
   type SaleStatusCodeRef,
@@ -51,6 +52,8 @@ export interface SalesListLine {
     id: string;
     transactionNo: string;
     transactionDate: Date | null;
+    /** When the sale was recorded. KPI month pesos use this if the transaction date is blank. */
+    createdAt?: Date;
     customerName: string | null;
     atrStatus: string;
     branchId: string;
@@ -63,6 +66,8 @@ export interface SalesListLine {
       saleDetailId: string | null;
       documentType: { name: string } | null;
     } | null;
+    /** Every request on a branch sale: each line shows its own. Service-center lines omit it. */
+    returnRequests?: readonly ListedLineReturnRequest[];
     /** Present on branch sales. Service-center lines omit it. */
     replacements?: Array<{
       originalInvoiceNo: string | null;

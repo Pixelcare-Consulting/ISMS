@@ -15,7 +15,7 @@ import {
   REPLACED_STATUS,
   SERVICE_REPLACED_STATUS,
   returnHistoryStatusRef,
-  returnRequestAppliesToLine,
+  lineReturnRequest,
 } from "@/features/sales/constants/return-history-status";
 import {
   SERIAL_ACTIVITY_LABELS,
@@ -58,6 +58,7 @@ import {
   DELIVERY_RETURN_HISTORY_PREFIX,
   documentReferenceFromHistoryDetails,
   historyActivityForTxn,
+  historyTypeLabel,
   historyTxnTypesForActivity,
   returnRequestIdFromHistoryDetails,
 } from "@/features/serial-activity/lib/serial-history-log";
@@ -497,7 +498,8 @@ async function soldSource(
             amount: true,
             branch: { select: { name: true } },
             createdBy: userSelect,
-            returnRequest: {
+            returnRequests: {
+              orderBy: { createdAt: "desc" },
               select: {
                 status: true,
                 actionType: true,
@@ -540,9 +542,9 @@ async function soldSource(
       if (!serial) return [];
       const inventoryCode =
         r.serialNumber?.branchInventories[0]?.statusCode.code ?? null;
-      const request = r.sale.returnRequest;
+      const request = lineReturnRequest(r.sale.returnRequests, r.id);
       const historyStatus =
-        request && returnRequestAppliesToLine(request.saleDetailId, r.id)
+        request
           ? returnHistoryStatusRef(
               request.status,
               request.documentType?.name,
@@ -1937,6 +1939,7 @@ async function historyLedgerSource(
       const activity = historyActivityForTxn(row.txnType);
       if (!serial || !activity) return [];
       const details = row.details?.trim() || null;
+      const typeLabel = historyTypeLabel(row.txnType, details);
       const reference = documentReferenceFromHistoryDetails(details);
       const requestId = returnRequestIdFromHistoryDetails(details);
       const defect =
@@ -1977,7 +1980,7 @@ async function historyLedgerSource(
         {
           id: `history:${row.id}`,
           type: activity.type,
-          ...(activity.typeLabel ? { typeLabel: activity.typeLabel } : {}),
+          ...(typeLabel ? { typeLabel } : {}),
           timestamp: row.createdAt,
           serialNo: serial.serialNo,
           modelLabel: serial.modelLabel,

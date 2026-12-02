@@ -27,6 +27,7 @@ describe("resolveScSalesCapabilities", () => {
       SC_SALES_UPDATE,
       "returns.request",
       "returns.approve",
+      "returns.cancel",
     ]);
     expect(caps).toEqual({
       canViewSalesList: true,
@@ -37,6 +38,7 @@ describe("resolveScSalesCapabilities", () => {
       canEvaluateReturn: false,
       canApproveReturn: false,
       canCompleteReturn: false,
+      canCancelReturn: false,
     });
   });
 

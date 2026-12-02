@@ -27,6 +27,7 @@ import {
 } from "@/features/sales/actions/sales.actions";
 import {
   isToFollowSerial,
+  RESERVED_SALE_NEEDS_REAL_SERIAL,
   TO_FOLLOW_SERIAL_ID,
   TO_FOLLOW_SERIAL_LABEL,
 } from "@/features/sales/constants/to-follow-serial";
@@ -171,6 +172,8 @@ export function AddTransactionDetailDialog({
   transactionDate,
   initialRows,
   showDelivery,
+  /** When false, the serial picker does not offer TO-FOLLOW. */
+  allowToFollow = true,
   onAdd,
   onClose,
 }: {
@@ -185,6 +188,7 @@ export function AddTransactionDetailDialog({
   initialRows?: DraftSaleDetail[];
   /** False for pickup sales, which never produce a delivery receipt. */
   showDelivery: boolean;
+  allowToFollow?: boolean;
   onAdd: (rows: DraftSaleDetail[]) => void;
   onClose: () => void;
 }) {
@@ -480,6 +484,10 @@ export function AddTransactionDetailDialog({
         toast.error(`Set ${i + 1}: serial number is required`);
         return;
       }
+      if (!allowToFollow && isToFollowSerial(set.serialNumberId)) {
+        toast.error(RESERVED_SALE_NEEDS_REAL_SERIAL);
+        return;
+      }
       const saleAmount = Number(set.saleAmount);
       // Allow 0 for free items; reject only negative / invalid numbers.
       if (!Number.isFinite(saleAmount) || saleAmount < 0) {
@@ -702,6 +710,7 @@ export function AddTransactionDetailDialog({
                           : null
                       }
                       disabled={!hydrated}
+                      allowToFollow={allowToFollow}
                       onChange={(serial) =>
                         updateSet(index, {
                           serialNumberId: serial.id,

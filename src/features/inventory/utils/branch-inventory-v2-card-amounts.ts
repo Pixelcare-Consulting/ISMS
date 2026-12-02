@@ -93,24 +93,33 @@ function pricePeriodsByModel(
   return pricesByModel;
 }
 
+/**
+ * Unit price lookup for many models against one set of price-list rows.
+ * Same rule as `resolveInventoryCardUnitPrice`, so every inventory peso figure agrees.
+ */
+export function createModelUnitPriceResolver(
+  priceRows: readonly BranchInventoryV2CardPriceRow[],
+  today?: string,
+): (modelId: string, srp: number | null) => number {
+  const pricesByModel = pricePeriodsByModel(priceRows);
+  return (modelId, srp) =>
+    resolveInventoryCardUnitPrice(pricesByModel.get(modelId) ?? [], srp, today);
+}
+
 /** Quantity times the model price, summed across models. Each card uses its own quantity. */
 export function sumBranchInventoryV2CardAmounts(
   qtyRows: readonly BranchInventoryV2CardQtyRow[],
   priceRows: readonly BranchInventoryV2CardPriceRow[],
   today?: string,
 ): BranchInventoryV2CardAmounts {
-  const pricesByModel = pricePeriodsByModel(priceRows);
+  const unitPrice = createModelUnitPriceResolver(priceRows, today);
 
   let total = 0;
   let inStock = 0;
   let defective = 0;
   let offPlanogram = 0;
   for (const row of qtyRows) {
-    const price = resolveInventoryCardUnitPrice(
-      pricesByModel.get(row.modelId) ?? [],
-      row.srp,
-      today,
-    );
+    const price = unitPrice(row.modelId, row.srp);
     total += row.totalQty * price;
     inStock += row.inStockQty * price;
     defective += row.defectiveQty * price;
@@ -135,17 +144,13 @@ export function sumBranchInventoryV2StatusAmounts(
   priceRows: readonly BranchInventoryV2CardPriceRow[],
   today?: string,
 ): BranchInventoryV2StatusAmounts {
-  const pricesByModel = pricePeriodsByModel(priceRows);
+  const unitPrice = createModelUnitPriceResolver(priceRows, today);
   let total = 0;
   let offPlanogram = 0;
   const byStatus: Record<string, number> = {};
 
   for (const row of qtyRows) {
-    const price = resolveInventoryCardUnitPrice(
-      pricesByModel.get(row.modelId) ?? [],
-      row.srp,
-      today,
-    );
+    const price = unitPrice(row.modelId, row.srp);
     total += row.totalQty * price;
     offPlanogram += row.offPlanogramQty * price;
     for (const [code, qty] of Object.entries(row.qtyByStatus)) {

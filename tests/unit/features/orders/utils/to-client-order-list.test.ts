@@ -64,4 +64,27 @@ describe("toClientOrderListItem", () => {
     expect(JSON.stringify(client)).not.toContain("90000");
     expect(JSON.stringify(client)).not.toContain(periodStart.toISOString());
   });
+
+  it("keeps the shelf-plan flag used by the orders list", () => {
+    const client = toClientOrderListItem({
+      id: "order-1",
+      details: [
+        {
+          id: "detail-1",
+          quantity: 1,
+          approvedQty: null,
+          remarks: null,
+          onPlanogram: false,
+          model: {
+            id: "model-1",
+            skuCode: "SKU-OFF",
+            name: "Extra",
+            brandId: "brand-1",
+          },
+        },
+      ],
+    });
+
+    expect(client.details[0]?.onPlanogram).toBe(false);
+  });
 });

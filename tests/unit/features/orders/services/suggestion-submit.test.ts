@@ -4,6 +4,9 @@ jest.mock("@/lib/auth/permission-holders", () => ({
 jest.mock("@/features/orders/services/order-sap-close", () => ({
   closeOrderSapDocument: jest.fn(),
 }));
+jest.mock("@/features/orders/services/order-creation-snapshot.service", () => ({
+  captureOrderCreationSnapshot: jest.fn(),
+}));
 jest.mock("@/features/orders/services/suggestion-apply.service", () => ({
   suggestionApplyService: {
     assertSubmittable: jest.fn(),
@@ -75,6 +78,7 @@ import { branchRepository } from "@/features/branches/repositories/branch.reposi
 import { masterDataRepository } from "@/features/master-data/repositories/master-data.repository";
 import { getInitialOrderStatus } from "@/features/orders/constants/order-workflow";
 import { orderRepository } from "@/features/orders/repositories/order.repository";
+import { captureOrderCreationSnapshot } from "@/features/orders/services/order-creation-snapshot.service";
 import { orderService } from "@/features/orders/services/order.service";
 import { suggestionApplyService } from "@/features/orders/services/suggestion-apply.service";
 import { planogramRepository } from "@/features/planogram/repositories/planogram.repository";
@@ -156,6 +160,8 @@ describe("submitDraft initial status", () => {
       orderType,
       expect.objectContaining({ beforeStatusChange: expect.any(Function) }),
     );
+    // A draft keeps no review figures; submitting is when the order's lines are saved.
+    expect(captureOrderCreationSnapshot).toHaveBeenCalledWith("tenant-1", "order-1");
     expect(auditService.log).toHaveBeenCalledWith(
       expect.objectContaining({
         action: "order.submitted",

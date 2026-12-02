@@ -118,7 +118,7 @@ export function ScServiceReturnsPanel({
     },
   ];
 
-  const historyFilters = ["completed", "rejected", "all"] as const;
+  const historyFilters = ["completed", "rejected", "cancelled", "all"] as const;
 
   const columns = useMemo(() => {
     const cols: DataTableColumn<ScServiceReturnListItem>[] = [

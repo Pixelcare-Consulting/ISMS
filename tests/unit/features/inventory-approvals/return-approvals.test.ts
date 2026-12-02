@@ -1,5 +1,6 @@
 import {
   recordReturnApproved,
+  recordReturnCancelled,
   recordReturnEvaluated,
   recordReturnRejected,
   recordReturnRequested,
@@ -110,5 +111,25 @@ describe("return approvals", () => {
       decidedById: "u3",
       remarks: "Past warranty",
     });
+  });
+});
+
+describe("recordReturnCancelled", () => {
+  it("marks the step the request was at as Cancelled", async () => {
+    await recordReturnCancelled(db, ref, { step: "TL_APPROVAL", decidedById: "u4", remarks: "Wrong unit" });
+
+    expect(ledger.recordDecision).toHaveBeenCalledWith(db, document("TL_APPROVAL"), {
+      serialNumberIds: ["s1"],
+      status: "CANCELLED",
+      decidedById: "u4",
+      remarks: "Wrong unit",
+    });
+  });
+
+  it("records nothing without a step or a serial", async () => {
+    await recordReturnCancelled(db, ref, { step: null, decidedById: "u4", remarks: "x" });
+    await recordReturnCancelled(db, { ...ref, serialNumberId: null }, { step: "INSPECTION", decidedById: "u4", remarks: "x" });
+
+    expect(ledger.recordDecision).not.toHaveBeenCalled();
   });
 });

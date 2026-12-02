@@ -36,6 +36,7 @@ export function ReturnsApprovalsPanel({
     canEvaluateReturn: returnsCapabilities.canEvaluateReturn,
     canApproveReturn: returnsCapabilities.canApproveReturn,
     canCompleteReturn: returnsCapabilities.canCompleteReturn,
+    canCancelReturn: returnsCapabilities.canCancelReturn,
   };
 
   return (

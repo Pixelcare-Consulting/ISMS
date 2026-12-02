@@ -30,6 +30,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { OrderStatusBadge } from "@/features/orders/components/order-status-badge";
 import { StatusCodeBadge } from "@/features/reason-status/components/status-code-badge";
 import {
+  cancelScServiceReturnAction,
   completeScServiceReplacementAction,
   getScServiceReturnAction,
   listScServiceReplacementStockAction,
@@ -48,7 +49,7 @@ type StockData = Extract<
   { success: true }
 >["data"];
 
-type PendingConfirm = "submit_return" | "replace" | "special_order" | "reject";
+type PendingConfirm = "submit_return" | "replace" | "special_order" | "reject" | "cancel";
 
 const CONFIRM_COPY: Record<PendingConfirm, { title: string; description: string; label: string }> = {
   submit_return: {
@@ -74,6 +75,12 @@ const CONFIRM_COPY: Record<PendingConfirm, { title: string; description: string;
     description:
       "The unit gets back the status it had before the request (Sold, Official Sold or Reserved), the sale reopens, and the CSR is notified with your reason.",
     label: "Reject",
+  },
+  cancel: {
+    title: "Cancel this request?",
+    description:
+      "The unit gets back the status it had before the request (Sold, Official Sold or Reserved) at the branch it came from, the sale reopens, and the CSR is notified with your reason. A special order still running is cancelled too, and its SAP Sales Order is closed if it was approved.",
+    label: "Cancel Request",
   },
 };
 
@@ -133,6 +140,7 @@ function ScServiceReturnDrawerContent({
   const [orderLocationId, setOrderLocationId] = useState("");
   const [poNumber, setPoNumber] = useState("");
   const [rejectReason, setRejectReason] = useState("");
+  const [cancelReason, setCancelReason] = useState("");
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
 
   useEffect(() => {
@@ -186,8 +194,8 @@ function ScServiceReturnDrawerContent({
   }, [canReplace, detail, modelId]);
 
   function run(
-    action: () => Promise<{ error?: string; success?: true; orderNumber?: string }>,
-    success: (res: { orderNumber?: string }) => string,
+    action: () => Promise<{ error?: string; success?: true; orderNumber?: string; message?: string }>,
+    success: (res: { orderNumber?: string; message?: string }) => string,
   ) {
     startTransition(async () => {
       const res = await action();
@@ -242,6 +250,12 @@ function ScServiceReturnDrawerContent({
           () => "Request rejected. The CSR was notified.",
         );
         return;
+      case "cancel":
+        run(
+          () => cancelScServiceReturnAction({ returnRequestId: id, reason: cancelReason }),
+          (res) => res.message ?? "Request cancelled.",
+        );
+        return;
       default: {
         const _exhaustive: never = confirm;
         void _exhaustive;
@@ -264,6 +278,10 @@ function ScServiceReturnDrawerContent({
     }
     if (next === "reject" && !rejectReason.trim()) {
       toast.error("Enter the reason for rejecting");
+      return;
+    }
+    if (next === "cancel" && !cancelReason.trim()) {
+      toast.error("Enter the reason for cancelling");
       return;
     }
     setConfirm(next);
@@ -397,6 +415,26 @@ function ScServiceReturnDrawerContent({
                         Held unit: <span className="font-mono">{detail.heldSerialNo}</span>
                       </p>
                     ) : null}
+                  </section>
+                </>
+              ) : null}
+
+              {detail.status === "cancelled" ? (
+                <>
+                  <Separator />
+                  <section className="space-y-3" aria-labelledby="sc-return-cancelled">
+                    <SectionTitle>
+                      <span id="sc-return-cancelled">Outcome</span>
+                    </SectionTitle>
+                    <dl className="grid gap-4 sm:grid-cols-2">
+                      <Detail
+                        label="Cancelled"
+                        value={`${formatDateTime(detail.cancelledAt)}${detail.cancelledByName ? ` by ${detail.cancelledByName}` : ""}`}
+                      />
+                      <div className="sm:col-span-2">
+                        <Detail label="Reason" value={detail.cancelReason} />
+                      </div>
+                    </dl>
                   </section>
                 </>
               ) : null}
@@ -578,6 +616,42 @@ function ScServiceReturnDrawerContent({
                   </section>
                 </>
               ) : null}
+
+              {detail.canCancel ? (
+                <>
+                  <Separator />
+                  <section className="space-y-3" aria-labelledby="sc-return-cancel">
+                    <div className="space-y-1">
+                      <SectionTitle>
+                        <span id="sc-return-cancel">Cancel request</span>
+                      </SectionTitle>
+                      <p className="text-sm text-muted-foreground">
+                        Withdraws the request. The unit goes back to the branch with the status it had before.
+                      </p>
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="sc-cancel-reason">Reason</Label>
+                      <Textarea
+                        id="sc-cancel-reason"
+                        value={cancelReason}
+                        maxLength={500}
+                        rows={3}
+                        placeholder="Why this request is cancelled"
+                        onChange={(event) => setCancelReason(event.target.value)}
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-full border-destructive/50 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      disabled={pending || !cancelReason.trim()}
+                      onClick={() => requestConfirm("cancel")}
+                    >
+                      Cancel Request
+                    </Button>
+                  </section>
+                </>
+              ) : null}
             </>
           ) : null}
         </div>
@@ -592,10 +666,14 @@ function ScServiceReturnDrawerContent({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={pending}>{confirm === "cancel" ? "Keep request" : "Cancel"}</AlertDialogCancel>
             <AlertDialogAction
               disabled={pending}
-              className={confirm === "reject" ? "bg-destructive text-white hover:bg-destructive/90" : undefined}
+              className={
+                confirm === "reject" || confirm === "cancel"
+                  ? "bg-destructive text-white hover:bg-destructive/90"
+                  : undefined
+              }
               onClick={(event) => {
                 event.preventDefault();
                 confirmAction();

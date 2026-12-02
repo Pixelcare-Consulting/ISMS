@@ -2,7 +2,7 @@
 
 import type { BranchOrderStatus, BranchOrderType } from "@prisma/client";
 import Link from "next/link";
-import { useMemo, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 
 import {
   DocumentDetailBand,
@@ -12,6 +12,7 @@ import {
 import { OrderAttachmentReview } from "@/app/(app)/orders/_components/order-attachment-review";
 import { OrderHistoryLinesTable } from "@/app/(app)/orders/_components/order-history-lines-table";
 import { OrderHistoryTracker } from "@/app/(app)/orders/_components/order-history-tracker";
+import { OrderReviewLayout } from "@/app/(app)/orders/_components/order-review-layout";
 import { useOrderWorksheet } from "@/app/(app)/orders/_components/use-order-worksheet";
 import {
   RecordFieldGrid,
@@ -19,6 +20,8 @@ import {
   RecordSection,
   RecordSheet,
 } from "@/components/record-section";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { OrderStatusBadge } from "@/features/orders/components/order-status-badge";
 import {
   BRANCH_ORDER_STATUS_LABELS,
@@ -32,6 +35,8 @@ import {
 import { worksheetOrderTotals } from "@/features/orders/lib/order-worksheet-filters";
 import { formatWorksheetCbm, worksheetLineCbm } from "@/features/orders/lib/order-worksheet-metrics";
 import type { OrderTrackerNode } from "@/features/orders/lib/order-history-tracker";
+import type { ApprovalTimelineSource } from "@/features/orders/lib/order-approval-timeline";
+import type { OrderCreationSnapshot } from "@/features/orders/lib/order-creation-snapshot";
 import type { OrderSapDocumentFields } from "@/features/orders/constants/order-sap-doc-type";
 import type {
   OrderWorksheetLine,
@@ -49,6 +54,15 @@ export interface OrderRecordLine {
   unitCbm: number | null;
   note: string | null;
   spNote: string | null;
+  /** Supply Planning's approved qty. Null until the order is approved. */
+  approvedQty?: number | null;
+}
+
+/** Data for the read-only Review layout toggle. Pages without it show the record only. */
+export interface OrderRecordReviewLayout {
+  createdAt: string;
+  approvalLevels: readonly ApprovalTimelineSource[];
+  creationSnapshot: OrderCreationSnapshot | null;
 }
 
 export interface OrderOpenDeliveryLink {
@@ -86,6 +100,7 @@ export function OrderRecordPage({
   history,
   delivery = null,
   actions = null,
+  reviewLayout = null,
 }: {
   backHref: string;
   backLabel: string;
@@ -110,7 +125,10 @@ export function OrderRecordPage({
   delivery?: OrderOpenDeliveryLink | null;
   /** Header buttons, e.g. Supply Planning's Cancel on an approved order. */
   actions?: ReactNode;
+  reviewLayout?: OrderRecordReviewLayout | null;
 }) {
+  const reviewToggleId = useId();
+  const [showReviewLayout, setShowReviewLayout] = useState(false);
   const modelIds = useMemo(() => lines.map((line) => line.modelId), [lines]);
   const worksheet = useOrderWorksheet({
     enabled: branchId.length > 0,
@@ -153,86 +171,122 @@ export function OrderRecordPage({
         backLabel={backLabel}
         title={orderNumber}
         statusLine={`${context} · ${BRANCH_ORDER_STATUS_LABELS[status]}`}
-        actions={actions}
+        actions={
+          reviewLayout ? (
+            <>
+              <div className="flex h-9 items-center gap-2 rounded-full bg-sidebar-accent px-3.5">
+                <Switch
+                  id={reviewToggleId}
+                  checked={showReviewLayout}
+                  onCheckedChange={setShowReviewLayout}
+                  className="data-[state=unchecked]:bg-white/25"
+                />
+                <Label
+                  htmlFor={reviewToggleId}
+                  className="cursor-pointer text-sm font-medium text-sidebar-foreground"
+                >
+                  Review layout
+                </Label>
+              </div>
+              {actions}
+            </>
+          ) : (
+            actions
+          )
+        }
       />
 
-      <RecordSheet>
-        <RecordSection title="Progress">
-          <OrderHistoryTracker items={[...steps]} />
-        </RecordSection>
-        <RecordSection
-          title="Order"
-          description="Dealer, branch, payment, and approval for this order."
-          divided
-        >
-          <RecordFieldGrid>
-            <RecordReadout label="Type" value={BRANCH_ORDER_TYPE_LABELS[orderType]} />
-            <RecordReadout label="Branch" value={branchName || "—"} />
-            {dealerName ? <RecordReadout label="Dealer" value={dealerName} /> : null}
-            <RecordReadout label="Status" value={<OrderStatusBadge status={status} />} />
-            {paymentLabel ? (
-              <RecordReadout label="Mode of payment" value={paymentLabel} />
-            ) : null}
-            <RecordReadout label="SAP document" value={sapDocument.type} />
-            <RecordReadout
-              label={sapDocument.numberLabel}
-              value={<span className="font-mono tabular-nums">{sapDocument.number}</span>}
-            />
-            <RecordReadout label="Created by" value={createdByName || "—"} />
-            <RecordReadout label="Next approver" value={nextApprover} />
-            {deliveryDueLabel ? (
-              <RecordReadout label="Delivery due" value={deliveryDueLabel} />
-            ) : null}
-            <RecordReadout
-              label="Order notes"
-              wide
-              multiline
-              value={note || "No order notes."}
-            />
-            <RecordReadout
-              label="Attachments"
-              wide
-              value={<OrderAttachmentReview orderId={orderId} paths={attachments} />}
-            />
-            {figures.map((figure) => (
+      {reviewLayout && showReviewLayout ? (
+        <OrderReviewLayout
+          orderNumber={orderNumber}
+          orderType={orderType}
+          branchName={branchName}
+          createdAt={reviewLayout.createdAt}
+          deliveryDueLabel={deliveryDueLabel}
+          approvalLevels={reviewLayout.approvalLevels}
+          lines={lines}
+          snapshot={reviewLayout.creationSnapshot}
+          worksheet={worksheet}
+        />
+      ) : (
+        <RecordSheet>
+          <RecordSection title="Progress">
+            <OrderHistoryTracker items={[...steps]} />
+          </RecordSection>
+          <RecordSection
+            title="Order"
+            description="Dealer, branch, payment, and approval for this order."
+            divided
+          >
+            <RecordFieldGrid>
+              <RecordReadout label="Type" value={BRANCH_ORDER_TYPE_LABELS[orderType]} />
+              <RecordReadout label="Branch" value={branchName || "—"} />
+              {dealerName ? <RecordReadout label="Dealer" value={dealerName} /> : null}
+              <RecordReadout label="Status" value={<OrderStatusBadge status={status} />} />
+              {paymentLabel ? (
+                <RecordReadout label="Mode of payment" value={paymentLabel} />
+              ) : null}
+              <RecordReadout label="SAP document" value={sapDocument.type} />
               <RecordReadout
-                key={figure.label}
-                label={figure.label}
-                value={figure.value}
-                hint={figure.hint}
+                label={sapDocument.numberLabel}
+                value={<span className="font-mono tabular-nums">{sapDocument.number}</span>}
               />
-            ))}
-          </RecordFieldGrid>
-          {worksheet.loading && figures.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Loading stock and request totals…</p>
-          ) : null}
-          {worksheet.error && figures.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Stock and request totals are unavailable right now.
-            </p>
-          ) : null}
-          {delivery && deliveryLabel ? (
-            <p className="text-sm">
-              <Link
-                href={delivery.href}
-                className="font-medium text-primary underline-offset-4 hover:underline"
-              >
-                {deliveryLabel}
-              </Link>
-            </p>
-          ) : null}
-        </RecordSection>
-        <RecordSection
-          title="Models"
-          description="Models and quantities on this order."
-          divided
-        >
-          <OrderHistoryLinesTable lines={tableLines} />
-        </RecordSection>
-        <RecordSection title="Approval history" divided>
-          <LogisticsHistoryBody groupByLabel={false} items={history} />
-        </RecordSection>
-      </RecordSheet>
+              <RecordReadout label="Created by" value={createdByName || "—"} />
+              <RecordReadout label="Next approver" value={nextApprover} />
+              {deliveryDueLabel ? (
+                <RecordReadout label="Delivery due" value={deliveryDueLabel} />
+              ) : null}
+              <RecordReadout
+                label="Order notes"
+                wide
+                multiline
+                value={note || "No order notes."}
+              />
+              <RecordReadout
+                label="Attachments"
+                wide
+                value={<OrderAttachmentReview orderId={orderId} paths={attachments} />}
+              />
+              {figures.map((figure) => (
+                <RecordReadout
+                  key={figure.label}
+                  label={figure.label}
+                  value={figure.value}
+                  hint={figure.hint}
+                />
+              ))}
+            </RecordFieldGrid>
+            {worksheet.loading && figures.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Loading stock and request totals…</p>
+            ) : null}
+            {worksheet.error && figures.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Stock and request totals are unavailable right now.
+              </p>
+            ) : null}
+            {delivery && deliveryLabel ? (
+              <p className="text-sm">
+                <Link
+                  href={delivery.href}
+                  className="font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  {deliveryLabel}
+                </Link>
+              </p>
+            ) : null}
+          </RecordSection>
+          <RecordSection
+            title="Models"
+            description="Models and quantities on this order."
+            divided
+          >
+            <OrderHistoryLinesTable lines={tableLines} />
+          </RecordSection>
+          <RecordSection title="Approval history" divided>
+            <LogisticsHistoryBody groupByLabel={false} items={history} />
+          </RecordSection>
+        </RecordSheet>
+      )}
     </div>
   );
 }

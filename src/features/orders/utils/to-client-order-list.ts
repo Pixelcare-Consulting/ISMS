@@ -17,6 +17,8 @@ export interface ClientOrderListDetail {
   approvedQty: number | null;
   remarks: string | null;
   spRemarks: string | null;
+  /** False when this SKU is not on the branch shelf plan. Omitted when unknown. */
+  onPlanogram?: boolean;
   model: ClientOrderListModel;
 }
 
@@ -26,6 +28,7 @@ type OrderListDetailSource = {
   approvedQty: number | null;
   remarks: string | null;
   spRemarks?: string | null;
+  onPlanogram?: boolean;
   model: {
     id: string;
     skuCode: string;
@@ -41,6 +44,7 @@ export function toClientOrderListDetail(detail: OrderListDetailSource): ClientOr
     approvedQty: detail.approvedQty,
     remarks: detail.remarks,
     spRemarks: detail.spRemarks ?? null,
+    ...(typeof detail.onPlanogram === "boolean" ? { onPlanogram: detail.onPlanogram } : {}),
     model: {
       id: detail.model.id,
       skuCode: detail.model.skuCode,

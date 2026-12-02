@@ -22,9 +22,11 @@ import {
 } from "@/features/inventory/repositories/inventory.repository";
 import { isBranchInventoryV2HiddenStatus } from "@/features/inventory/utils/branch-inventory-v2";
 import {
+  createModelUnitPriceResolver,
   sumBranchInventoryV2CardAmounts,
   sumBranchInventoryV2StatusAmounts,
   type BranchInventoryV2CardAmounts,
+  type BranchInventoryV2CardPriceRow,
   type BranchInventoryV2StatusAmounts,
 } from "@/features/inventory/utils/branch-inventory-v2-card-amounts";
 import { groupStockByModelSeries } from "@/features/inventory/utils/group-stock-by-model-series";
@@ -196,6 +198,22 @@ async function scopedBranchIds(
   const branchIds = await resolveBranchIds(tenantId, userId, isUnrestricted);
   if (!branchId) return branchIds;
   return branchIds.filter((id) => id === branchId);
+}
+
+type ModelPriceListRow = Awaited<
+  ReturnType<typeof inventoryRepository.listModelPriceListRows>
+>[number];
+
+function toCardPriceRows(
+  rows: readonly ModelPriceListRow[],
+): BranchInventoryV2CardPriceRow[] {
+  return rows.map((row) => ({
+    modelId: row.modelId,
+    amount: decimalToNumber(row.amount),
+    periodStart: formatPeriodDate(row.periodStart),
+    periodEnd: formatPeriodDate(row.periodEnd),
+    packageTypeId: row.packageTypeId,
+  }));
 }
 
 function trimmedSeriesId(seriesId?: string): string | undefined {
@@ -589,17 +607,25 @@ export const inventoryService = {
       return { rows: [], totalQty: 0, totalValue: 0 };
     }
 
-    // One row per SKU price, with the series stored on that model.
-    const skuRows = await inventoryRepository.aggregateSeriesBySku(
+    // One row per model, with the series stored on that model.
+    const modelRows = await inventoryRepository.aggregateSeriesByModel(
       tenantId,
       branchIds,
       toListFilters(filters),
     );
+    if (modelRows.length === 0) return { rows: [], totalQty: 0, totalValue: 0 };
+
+    // Same unit price as the status cards: active price list, else SRP.
+    const priceLists = await inventoryRepository.listModelPriceListRows(
+      tenantId,
+      modelRows.map((row) => row.modelId),
+    );
+    const unitPrice = createModelUnitPriceResolver(toCardPriceRows(priceLists));
 
     return groupStockByModelSeries(
-      skuRows.map((row) => ({
+      modelRows.map((row) => ({
         seriesName: row.seriesName,
-        srp: decimalToNumber(row.srp),
+        unitPrice: unitPrice(row.modelId, decimalToNumberOrNull(row.srp)),
         qty: row.qty,
       })),
     );
@@ -709,13 +735,7 @@ export const inventoryService = {
         defectiveQty: row.defectiveQty,
         offPlanogramQty: row.offPlanogramQty,
       })),
-      priceLists.map((row) => ({
-        modelId: row.modelId,
-        amount: decimalToNumber(row.amount),
-        periodStart: formatPeriodDate(row.periodStart),
-        periodEnd: formatPeriodDate(row.periodEnd),
-        packageTypeId: row.packageTypeId,
-      })),
+      toCardPriceRows(priceLists),
     );
   },
 
@@ -770,13 +790,7 @@ export const inventoryService = {
         offPlanogramQty: row.offPlanogramQty,
         qtyByStatus: row.qtyByStatus,
       })),
-      priceLists.map((row) => ({
-        modelId: row.modelId,
-        amount: decimalToNumber(row.amount),
-        periodStart: formatPeriodDate(row.periodStart),
-        periodEnd: formatPeriodDate(row.periodEnd),
-        packageTypeId: row.packageTypeId,
-      })),
+      toCardPriceRows(priceLists),
     );
   },
 

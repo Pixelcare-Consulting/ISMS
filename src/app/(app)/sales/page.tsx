@@ -3,6 +3,10 @@ import { Plus } from "lucide-react";
 import { redirect } from "next/navigation";
 
 import { listSalesAction, getSalesKpisAction } from "@/features/sales/actions/sales.actions";
+import {
+  SALES_LIST_DEFAULT_SORT,
+  SALES_LIST_DEFAULT_SORT_DIR,
+} from "@/features/sales/constants/sales-list-sort";
 import { parseSalesListStatusFilter } from "@/features/sales/constants/sales-list-status";
 import {
   canAccessSales,
@@ -114,8 +118,14 @@ export default async function SalesPage({ searchParams }: SalesPageProps) {
     <SalesTable
       result={result}
       capabilities={capabilities}
-      initialSort={params.sort ?? ""}
-      initialSortDir={params.dir ?? "desc"}
+      initialSort={params.sort || SALES_LIST_DEFAULT_SORT}
+      initialSortDir={
+        params.sort
+          ? params.dir === "asc"
+            ? "asc"
+            : "desc"
+          : SALES_LIST_DEFAULT_SORT_DIR
+      }
       searchQuery={q ?? ""}
     />
   );

@@ -35,6 +35,46 @@ export function historyActivityForTxn(
   return HISTORY_ACTIVITY[txnType];
 }
 
+/** What a cancelled request writes: `<label> cancelled on <sale no.>: <reason> … (request <id>)`. */
+const CANCELLED_ON = /\bcancelled on (.+?):\s/iu;
+
+export type ReturnCancelHistoryLabel =
+  | "Return"
+  | "Replacement"
+  | "Service return"
+  | "Service replacement";
+
+/**
+ * Ledger text for a cancelled Return / Replacement. The log reads the sale number back from
+ * it (Reference) and names the event "… cancelled"; the request id links its approvals.
+ */
+export function returnCancelledHistoryDetails(input: {
+  label: ReturnCancelHistoryLabel;
+  transactionNo: string;
+  reason: string;
+  returnRequestId: string;
+  /** Where the unit went, e.g. "back to Makati". */
+  note?: string | null;
+}): string {
+  const note = input.note ? ` · ${input.note}` : "";
+  return `${input.label} cancelled on ${input.transactionNo}: ${input.reason}${note} (request ${input.returnRequestId})`;
+}
+
+function isCancelledReturnDetails(details: string | null | undefined): boolean {
+  return CANCELLED_ON.test(details ?? "");
+}
+
+/** Event name on the log: a cancelled return or replacement reads "Return cancelled". */
+export function historyTypeLabel(
+  txnType: SerialHistoryTxnType,
+  details: string | null | undefined,
+): string | undefined {
+  const label = HISTORY_ACTIVITY[txnType]?.typeLabel;
+  if (!label) return undefined;
+  const isReturn = txnType === "return" || txnType === "replacement";
+  return isReturn && isCancelledReturnDetails(details) ? `${label} cancelled` : label;
+}
+
 /** Ledger types that belong on the feed for this event filter (or all of them). */
 export function historyTxnTypesForActivity(
   activityType?: SerialActivityType,
@@ -123,6 +163,13 @@ export function documentReferenceFromHistoryDetails(
 ): string | null {
   const text = details?.trim() ?? "";
   if (!text) return null;
+
+  // Before the arrow rule: a cancel reason may contain any text.
+  const cancelled = CANCELLED_ON.exec(text);
+  if (cancelled?.[1]) {
+    const fromCancel = cleanReference(cancelled[1]);
+    if (fromCancel) return fromCancel;
+  }
 
   const arrow = UNTIL_ARROW.exec(text);
   if (arrow?.[1]) {

@@ -93,16 +93,16 @@ export const SELLABLE_STOCK_STATUS_CODES = ["STK"] as const;
  */
 export const ALL_SERIALS_STATUS_CODES = ["STK", "DU", "DEF"] as const;
 
-export type InventorySeriesSkuAgg = {
-  skuCode: string;
+export type InventorySeriesModelAgg = {
+  modelId: string;
   /** Series name on the model. Null when Master data has no series. */
   seriesName: string | null;
   srp: { toString(): string } | number | null;
   qty: number;
 };
 
-type SeriesSkuAggRaw = {
-  sku_code: string;
+type SeriesModelAggRaw = {
+  model_id: string;
   series_name: string | null;
   srp: { toString(): string } | number | null;
   qty: number | bigint;
@@ -530,11 +530,11 @@ export const inventoryRepository = {
    * Aggregate inventory qty by SKU, including the series stored on the model.
    * Off-planogram uses a set-based NOT EXISTS against branch_planograms.
    */
-  async aggregateSeriesBySku(
+  async aggregateSeriesByModel(
     tenantId: string,
     branchIds: string[],
     filters?: InventoryListFilters,
-  ): Promise<InventorySeriesSkuAgg[]> {
+  ): Promise<InventorySeriesModelAgg[]> {
     const effectiveBranchIds = resolveEffectiveBranchIds(branchIds, filters);
     if (effectiveBranchIds.length === 0) return [];
 
@@ -565,9 +565,9 @@ export const inventoryRepository = {
       )`);
     }
 
-    const rows = await prisma.$queryRaw<SeriesSkuAggRaw[]>`
+    const rows = await prisma.$queryRaw<SeriesModelAggRaw[]>`
       SELECT
-        pm.sku_code,
+        pm.id AS model_id,
         s.name AS series_name,
         pm.srp,
         COUNT(*)::int AS qty
@@ -577,11 +577,11 @@ export const inventoryRepository = {
       LEFT JOIN series s ON s.id = pm.series_id
       INNER JOIN reason_status_codes rsc ON rsc.id = bi.status_code_id
       WHERE ${Prisma.join(conditions, " AND ")}
-      GROUP BY pm.sku_code, pm.srp, s.name
+      GROUP BY pm.id, pm.srp, s.name
     `;
 
     return rows.map((row) => ({
-      skuCode: row.sku_code,
+      modelId: row.model_id,
       seriesName: row.series_name,
       srp: row.srp,
       qty: Number(row.qty),

@@ -1,5 +1,6 @@
 import { SERVICE_DOCUMENT_TYPE_NAMES } from "@/features/sales/constants/process-return";
 import { salesListDetailWhere } from "@/features/sales/constants/sales-list-status";
+import { saleLineReturnRequestsSelect } from "@/features/sales/services/sale-return-requests";
 import { prisma } from "@/lib/database/client";
 import {
   resolvePagination,
@@ -67,12 +68,10 @@ function salesDetailListOrderBy(sort?: {
   field?: SalesListSort;
   dir?: SalesListSortDir;
 }): Prisma.BranchSalesTransactionDetailOrderByWithRelationInput[] {
-  return sort?.field
-    ? [
-        salesDetailPrismaOrderBy(sort.field, sort.dir ?? "desc"),
-        { createdAt: "asc" },
-      ]
-    : [{ sale: { createdAt: "desc" } }, { createdAt: "asc" }];
+  // No column chosen: transaction date, newest first — the Date header.
+  const field = sort?.field ?? "date";
+  const dir = sort?.field ? (sort.dir ?? "desc") : "desc";
+  return [salesDetailPrismaOrderBy(field, dir), { createdAt: "asc" }];
 }
 
 function salesDetailPrismaOrderBy(
@@ -184,6 +183,7 @@ const salesDetailListInclude = {
           documentType: { select: { name: true } },
         },
       },
+      returnRequests: saleLineReturnRequestsSelect,
       replacements: {
         orderBy: { createdAt: "asc" as const },
         select: saleReplacementPairSelect,
@@ -207,6 +207,8 @@ const salesDetailStatusSourceSelect = {
     select: {
       id: true,
       transactionNo: true,
+      transactionDate: true,
+      createdAt: true,
       customerName: true,
       atrStatus: true,
       branch: { select: { name: true } },
@@ -219,13 +221,14 @@ const salesDetailStatusSourceSelect = {
           documentType: { select: { name: true } },
         },
       },
+      returnRequests: saleLineReturnRequestsSelect,
     },
   },
 } satisfies Prisma.BranchSalesTransactionDetailSelect;
 
 export const salesRepository = {
   /**
-   * One list row per transaction detail (serial line), newest sales first by default.
+   * One list row per transaction detail (serial line), newest transaction date first by default.
    * Sold / Official Sold / TO FOLLOW, plus open and finished returns so a line
    * can show its Sales & ATR step, Returned, or Replaced.
    */
@@ -410,9 +413,12 @@ export const salesRepository = {
             actionType: true,
             stockStatusCode: true,
             atrOdrfPdfPath: true,
+            serviceModelId: true,
+            serviceModel: { select: { skuCode: true, name: true } },
             documentType: { select: { name: true } },
           },
         },
+        returnRequests: saleLineReturnRequestsSelect,
         createdBy: { select: { name: true, email: true } },
         replacements: {
           orderBy: { createdAt: "asc" as const },

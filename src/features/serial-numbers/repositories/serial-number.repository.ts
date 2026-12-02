@@ -112,7 +112,9 @@ const serialTraceabilityInclude = {
           transactionDate: true,
           customerName: true,
           branch: { select: { id: true, name: true, sapCode: true } },
-          returnRequest: {
+          // Every request on the sale; the service keeps the ones covering this line.
+          returnRequests: {
+            orderBy: { createdAt: "asc" },
             select: {
               id: true,
               status: true,

@@ -1,3 +1,4 @@
+import { manilaMonthWindow, type ManilaMonthWindow } from "@/features/orders/utils/manila-calendar";
 import { reasonStatusRepository } from "@/features/reason-status/repositories/reason-status.repository";
 import {
   canonicalSalesListStatusCode,
@@ -5,6 +6,7 @@ import {
   SALES_LIST_STATUS_CODES,
 } from "@/features/sales/constants/sales-list-status";
 import { salesRepository } from "@/features/sales/repositories/sales.repository";
+import type { SalesLineStatusSource } from "@/features/sales/services/sales-list.service";
 import { matchesSalesListSearch } from "@/features/sales/utils/sales-list-search";
 import {
   loadSalesAtrCodesByCode,
@@ -12,7 +14,6 @@ import {
   resolveToFollowStatusCode,
   type SaleStatusCodeRef,
 } from "@/features/sales/utils/resolve-line-status";
-import type { SalesLineStatusSource } from "@/features/sales/services/sales-list.service";
 import type { KpiStatusCount } from "@/lib/kpi-cards";
 
 const SALE_STATUS_FALLBACK: Record<string, string> = {
@@ -28,9 +29,89 @@ const SALES_ATR_CARD_ORDER = [
   "service_replaced",
 ] as const;
 
+export interface SalesKpiStatusCount extends KpiStatusCount {
+  /** Peso of this status's lines dated in the current Manila month. */
+  monthAmount: number;
+}
+
 export interface SalesKpis {
   totalLines: number;
-  statuses: KpiStatusCount[];
+  /** Peso of the counted lines dated in the current Manila month. */
+  monthAmount: number;
+  statuses: SalesKpiStatusCount[];
+}
+
+type StoredMoney = { toString(): string } | number | null;
+
+/** A counted sale line, after search, with the amount and date the cards need. */
+export interface SalesKpiAmountLine {
+  status: SaleStatusCodeRef | null;
+  saleAmount: StoredMoney;
+  amount: StoredMoney;
+  transactionDate: Date | null;
+  /** Date the sale was recorded. Used when the transaction date is blank. */
+  recordedAt: Date | null;
+}
+
+function pesoFromStored(value: StoredMoney): number | null {
+  if (value == null) return null;
+  const raw = typeof value === "number" ? String(value) : value.toString();
+  if (typeof raw !== "string" || raw.trim() === "") return null;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** Line peso already stored on the sale: sale amount, otherwise amount. */
+export function salesLineStoredPeso(line: {
+  saleAmount: StoredMoney;
+  amount: StoredMoney;
+}): number {
+  return pesoFromStored(line.saleAmount) ?? pesoFromStored(line.amount) ?? 0;
+}
+
+/** Transaction date when it is set; otherwise the date the sale was recorded. */
+export function salesLineInManilaMonth(
+  line: { transactionDate: Date | null; recordedAt: Date | null },
+  window: ManilaMonthWindow,
+): boolean {
+  const dated = line.transactionDate ?? line.recordedAt;
+  if (!dated) return false;
+  const time = dated.getTime();
+  return time >= window.start.getTime() && time < window.endExclusive.getTime();
+}
+
+/**
+ * Card counts stay every matching line. Peso under each card is only the
+ * current Asia/Manila month. A status with nothing this month is 0.
+ */
+export function buildSalesKpiSnapshot(
+  inventoryCodes: Array<{ code: string; name: string; color: string | null }>,
+  lines: SalesKpiAmountLine[],
+  at: Date = new Date(),
+): SalesKpis {
+  const window = manilaMonthWindow(at);
+  const monthByCode = new Map<string, number>();
+  let monthAmount = 0;
+  for (const line of lines) {
+    if (!salesLineInManilaMonth(line, window)) continue;
+    const peso = salesLineStoredPeso(line);
+    monthAmount += peso;
+    if (!line.status) continue;
+    const code = canonicalSalesListStatusCode(line.status.code);
+    monthByCode.set(code, (monthByCode.get(code) ?? 0) + peso);
+  }
+
+  return {
+    totalLines: lines.length,
+    monthAmount,
+    statuses: assembleSalesKpiStatuses(
+      inventoryCodes,
+      lines.map((line) => line.status),
+    ).map((status) => ({
+      ...status,
+      monthAmount: monthByCode.get(status.code) ?? 0,
+    })),
+  };
 }
 
 function salesAtrCardRank(code: string): number {
@@ -100,10 +181,17 @@ export function assembleSalesKpiStatuses(
   return statuses;
 }
 
+type SalesKpiSource = SalesLineStatusSource & {
+  sale: SalesLineStatusSource["sale"] & {
+    transactionDate?: Date | null;
+    createdAt?: Date | null;
+  };
+};
+
 /** Status cards for any set of sale-line status sources (branch or service center). */
 export async function computeSalesKpis(
   tenantId: string,
-  sources: SalesLineStatusSource[],
+  sources: SalesKpiSource[],
   q?: string,
 ): Promise<SalesKpis> {
   const query = q?.trim() ?? "";
@@ -113,8 +201,7 @@ export async function computeSalesKpis(
     loadSalesAtrCodesByCode(tenantId),
   ]);
 
-  const resolvedLines: Array<SaleStatusCodeRef | null> = [];
-  let totalLines = 0;
+  const counted: SalesKpiAmountLine[] = [];
   for (const source of sources) {
     const status = resolveListedLineStatus(
       source,
@@ -122,15 +209,18 @@ export async function computeSalesKpis(
       toFollowStatus,
       salesAtrCodes,
     );
+    // Search limits the line count and this month's peso together.
     if (query && !matchesSalesListSearch(query, source, status)) continue;
-    totalLines += 1;
-    resolvedLines.push(status);
+    counted.push({
+      status,
+      saleAmount: source.saleAmount,
+      amount: source.amount,
+      transactionDate: source.sale.transactionDate ?? null,
+      recordedAt: source.sale.createdAt ?? null,
+    });
   }
 
-  return {
-    totalLines,
-    statuses: assembleSalesKpiStatuses(inventoryCodes, resolvedLines),
-  };
+  return buildSalesKpiSnapshot(inventoryCodes, counted);
 }
 
 export const salesKpiService = {

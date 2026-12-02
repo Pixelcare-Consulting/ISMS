@@ -336,7 +336,8 @@ export function worksheetFiguresForBrand(input: {
   });
 }
 
-function quotaQuantity(
+/** Current-month quota quantity for one brand, or every brand when none is selected. */
+export function quotaQuantity(
   quotas: readonly OrderWorksheetBrandQuota[],
   brandId: string | null,
 ): number | null {

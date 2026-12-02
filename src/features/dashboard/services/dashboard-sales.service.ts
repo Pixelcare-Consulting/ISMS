@@ -28,6 +28,7 @@ const RETURN_PIPELINE_ORDER: ReturnRequestStatus[] = [
   "pending_sc",
   "awaiting_stock",
   "rejected",
+  "cancelled",
   "completed",
 ];
 
@@ -41,6 +42,7 @@ const ATR_RETURN_LABELS: Record<string, string> = {
   pending_sc: "Pending SC",
   awaiting_stock: "Awaiting Stock",
   rejected: "Rejected",
+  cancelled: "Cancelled",
   completed: "Completed",
 };
 

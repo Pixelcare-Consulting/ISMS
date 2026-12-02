@@ -395,6 +395,7 @@ export const appModules: AppModule[] = [
     actions: [
       ...permissionActions("view", "create"),
       { value: "approve_sp", label: "Supply Planning approval" },
+      { value: "edit_pending", label: "Edit while Pending SP" },
       { value: "view_all", label: "See everyone's orders" },
       { value: "view_queue", label: "See every pending step" },
       { value: "force_cancel", label: "Cancel any pending order" },
@@ -413,6 +414,7 @@ export const appModules: AppModule[] = [
       ...permissionActions("view", "create"),
       { value: "approve_tl", label: "Team Leader review" },
       { value: "approve_sp", label: "Supply Planning approval" },
+      { value: "edit_pending", label: "Edit while Pending SP" },
       { value: "view_queue", label: "See every pending step" },
       { value: "force_cancel", label: "Cancel any pending order" },
     ],
@@ -489,6 +491,7 @@ export const appModules: AppModule[] = [
       { value: "evaluate", label: "Evaluate" },
       { value: "approve", label: "Approve" },
       { value: "complete", label: "Complete" },
+      { value: "cancel", label: "Cancel (any step before Complete)" },
     ],
   },
   {

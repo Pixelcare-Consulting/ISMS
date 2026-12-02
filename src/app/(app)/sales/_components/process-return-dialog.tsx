@@ -126,6 +126,8 @@ export function ProcessReturnDialog({
   const showReplacementAction = isReplacementDocumentTypeName(
     selectedDocType?.name,
   );
+  // Service docs pick the model inside the service box; other replacements pick it here.
+  const showReplacementModel = showReplacementAction && !showServiceExtras;
 
   const filteredProblems = useMemo(() => {
     const q = problemQuery.trim().toLowerCase();
@@ -223,7 +225,8 @@ export function ProcessReturnDialog({
       serviceCenterId:
         showServiceExtras && !sellerFinishes ? serviceCenterId || null : null,
       classification: showServiceExtras ? classification || null : null,
-      serviceModelId: showServiceExtras ? serviceModelId || null : null,
+      serviceModelId:
+        showServiceExtras || showReplacementModel ? serviceModelId || null : null,
       customerDealerBranch: showServiceExtras
         ? customerDealerBranch || null
         : null,
@@ -328,6 +331,28 @@ export function ProcessReturnDialog({
                   ))}
                 </div>
               </div>
+
+              {showReplacementModel ? (
+                <div className="space-y-1.5">
+                  <SearchableSelect
+                    label="Replacement Model"
+                    options={models.map((m) => ({
+                      id: m.id,
+                      label: m.name,
+                    }))}
+                    value={serviceModelId}
+                    onChange={setServiceModelId}
+                    placeholder="Same as the sold model"
+                    allowClear
+                    disabled={pending}
+                    popoverClassName="z-70"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Replace Stock starts on this model. Leave empty to use the
+                    sold model.
+                  </p>
+                </div>
+              ) : null}
 
               {showServiceExtras ? (
                 <div className="space-y-3 rounded-md border border-dashed p-3">

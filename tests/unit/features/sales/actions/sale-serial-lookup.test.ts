@@ -83,7 +83,10 @@ jest.mock("@/features/sales/services/sales-kpi.service", () => ({
 
 import { aorService } from "@/features/aors/services/aor.service";
 import { SERIAL_SOLD_OR_RESERVED_AFTER_LOOKUP } from "@/features/inventory/services/inventory-serial-moves";
-import { TO_FOLLOW_SERIAL_ID } from "@/features/sales/constants/to-follow-serial";
+import {
+  RESERVED_SALE_NEEDS_REAL_SERIAL,
+  TO_FOLLOW_SERIAL_ID,
+} from "@/features/sales/constants/to-follow-serial";
 import {
   completeReplacementSameInvoiceAction,
   createSaleAction,
@@ -346,6 +349,55 @@ describe("createSaleAction required header", () => {
 });
 
 describe("createSaleAction serial guards", () => {
+  it("rejects a reserved sale that still has TO-FOLLOW", async () => {
+    const result = await createSaleAction({
+      ...saleInput([line(TO_FOLLOW_SERIAL_ID)]),
+      reserved: true,
+    });
+
+    expect(result).toEqual({ error: RESERVED_SALE_NEEDS_REAL_SERIAL });
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it("rejects turning a sale reserved while a line is still TO-FOLLOW", async () => {
+    (prisma.branchSalesTransaction.findFirst as jest.Mock).mockResolvedValue({
+      id: "sale-1",
+      branchId: "branch-1",
+      alternateBranchId: "branch-1",
+      transactionNo: "TRN-1001",
+      transactionDate: new Date("2026-11-24T00:00:00.000Z"),
+      details: [
+        {
+          id: "detail-1",
+          serialNumberId: null,
+          statusCode: { id: "FW-id", code: "FW" },
+        },
+        {
+          id: "detail-2",
+          serialNumberId: "sn-1",
+          statusCode: { id: "SLD-id", code: "SLD" },
+        },
+      ],
+    });
+
+    const result = await updateSaleHeaderAction({
+      saleId: "sale-1",
+      transactionNo: "TRN-1001",
+      branchId: "branch-1",
+      alternateBranchId: "branch-1",
+      customerName: "Ada",
+      contactNo: "09171234567",
+      transactionDate: "2026-11-24",
+      paymentTypeId: "pay-1",
+      saleTypeId: "type-1",
+      customerDeliveryMethodId: "cdm-1",
+      reserved: true,
+    });
+
+    expect(result).toEqual({ error: RESERVED_SALE_NEEDS_REAL_SERIAL });
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
   it("rejects duplicate serials in one sale before moving stock", async () => {
     const result = await createSaleAction(
       saleInput([line("sn-1"), line("sn-1")]),
@@ -461,6 +513,32 @@ describe("createSaleAction serial guards", () => {
 });
 
 describe("updateSaleSerialAction", () => {
+  it("rejects setting a reserved line back to TO-FOLLOW", async () => {
+    (prisma.branchSalesTransaction.findFirst as jest.Mock).mockResolvedValue({
+      ...toFollowSale(),
+      details: [
+        {
+          id: "detail-1",
+          modelId: "model-1",
+          brandId: "brand-1",
+          serialNumberId: "sn-1",
+          deliveryNo: null,
+          deliveryDate: null,
+          statusCode: { code: "RSV" },
+        },
+      ],
+    });
+
+    const result = await updateSaleSerialAction({
+      saleId: "sale-1",
+      detailId: "detail-1",
+      serialNumberId: TO_FOLLOW_SERIAL_ID,
+    });
+
+    expect(result).toEqual({ error: RESERVED_SALE_NEEDS_REAL_SERIAL });
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
   it("edits only a TO-FOLLOW line", async () => {
     (prisma.branchSalesTransaction.findFirst as jest.Mock).mockResolvedValue({
       ...toFollowSale(),

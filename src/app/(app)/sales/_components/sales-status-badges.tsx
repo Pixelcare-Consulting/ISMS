@@ -13,6 +13,7 @@ const RETURN_STATUS_FALLBACK: Record<string, SaleStatusCodeRef> = {
   pending_tl: { code: "pending_tl", name: "Pending TL", color: "amber" },
   approved: { code: "approved", name: "Approved", color: "emerald" },
   rejected: { code: "rejected", name: "Rejected", color: "rose" },
+  cancelled: { code: "cancelled", name: "Cancelled", color: "rose" },
   completed: { code: "completed", name: "Completed", color: "emerald" },
 };
 
