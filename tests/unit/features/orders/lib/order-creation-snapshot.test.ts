@@ -2,6 +2,7 @@ import {
   mergeOrderCreationSnapshot,
   modelIdsMissingFromSnapshot,
   readOrderCreationSnapshot,
+  replaceOrderCreationSnapshot,
   snapshotBrandSalesQty,
   snapshotPlanningFigures,
   worksheetLineFromSnapshot,
@@ -100,6 +101,7 @@ function payload(lines: OrderWorksheetLine[]): OrderWorksheetPayload {
 
 const CREATED = new Date("2026-12-01T02:00:00.000Z");
 const EDITED = new Date("2026-12-02T02:00:00.000Z");
+const APPROVED = new Date("2026-12-02T06:00:00.000Z");
 
 describe("mergeOrderCreationSnapshot", () => {
   it("saves only order lines, but brand totals over every worksheet model", () => {
@@ -157,6 +159,94 @@ describe("mergeOrderCreationSnapshot", () => {
       capturedAt: CREATED,
     });
     expect(snapshot.brands[0]).toMatchObject({ salesAmount: null, salesQty: null });
+  });
+});
+
+describe("replaceOrderCreationSnapshot", () => {
+  it("replaces a saved line's on-hand, and the brand inventory amount follows that replacement", () => {
+    const saved = mergeOrderCreationSnapshot({
+      existing: null,
+      payload: payload([
+        line("a", { onHandQty: 5, srp: 100, salesQty: 2, sugQty: 5 }),
+        line("b", { onHandQty: 3, srp: 100 }),
+        line("c", { brandId: "lg", brandName: "LG", onHandQty: 2, srp: 50 }),
+      ]),
+      modelIds: ["a"],
+      capturedAt: CREATED,
+    });
+    expect(saved.lines[0]?.inventory.onHandQty).toBe(5);
+    expect(saved.brands).toEqual([
+      { brandId: "sony", brandName: "Sony", inventoryAmount: 800, salesAmount: 400, salesQty: 4 },
+      { brandId: "lg", brandName: "LG", inventoryAmount: 100, salesAmount: 200, salesQty: 2 },
+    ]);
+
+    const replaced = replaceOrderCreationSnapshot({
+      payload: payload([
+        line("a", { onHandQty: 1, srp: 80, salesQty: 9, salesAmount: 720, sugQty: 4 }),
+        line("b", { onHandQty: 4, srp: 100 }),
+        line("c", { brandId: "lg", brandName: "LG", onHandQty: 8, srp: 50 }),
+      ]),
+      modelIds: ["a"],
+      capturedAt: APPROVED,
+    });
+
+    expect(replaced.approvalRecord).toBe(true);
+    expect(replaced.capturedAt).toBe(APPROVED.toISOString());
+    expect(replaced.lines).toHaveLength(1);
+    expect(replaced.lines[0]).toMatchObject({
+      modelId: "a",
+      srp: 80,
+      salesQty: 9,
+      sugQty: 4,
+      capturedAt: APPROVED.toISOString(),
+    });
+    // The count from the first save does not survive approval.
+    expect(replaced.lines[0]?.inventory.onHandQty).toBe(1);
+    expect(replaced.lines[0]?.inventory.onHandQty).not.toBe(saved.lines[0]?.inventory.onHandQty);
+    // Brand inventory is on-hand times price for every model at the branch, including ones not ordered.
+    expect(replaced.brands).toEqual([
+      { brandId: "sony", brandName: "Sony", inventoryAmount: 480, salesAmount: 920, salesQty: 11 },
+      { brandId: "lg", brandName: "LG", inventoryAmount: 400, salesAmount: 200, salesQty: 2 },
+    ]);
+    expect(readOrderCreationSnapshot(JSON.parse(JSON.stringify(replaced)))).toEqual(replaced);
+  });
+
+  it("sets total inventory amount to inventory amount plus the approved amount", () => {
+    const snapshot = replaceOrderCreationSnapshot({
+      payload: payload([
+        line("a", { onHandQty: 1, srp: 80 }),
+        line("b", { onHandQty: 4, srp: 100 }),
+        line("c", { brandId: "lg", brandName: "LG", onHandQty: 8, srp: 50 }),
+      ]),
+      modelIds: ["a", "c"],
+      capturedAt: APPROVED,
+    });
+    const figures = snapshotPlanningFigures({
+      snapshot,
+      rows: [
+        { brandId: "sony", srp: 80, cbm: 0.5, requestedQty: 2, approvedQty: 3 },
+        { brandId: "lg", srp: 50, cbm: 1, requestedQty: 1, approvedQty: 2 },
+      ],
+      brandId: "",
+    });
+
+    expect(figures.inventoryAmount).toBe(880);
+    expect(figures.approvedOrderAmount).toBe(3 * 80 + 2 * 50);
+    expect(figures.totalInventoryAmount).toBe(
+      figures.inventoryAmount + figures.approvedOrderAmount,
+    );
+  });
+
+  it("does not mark a first save as an approval record", () => {
+    const saved = mergeOrderCreationSnapshot({
+      existing: null,
+      payload: payload([line("a")]),
+      modelIds: ["a"],
+      capturedAt: CREATED,
+    });
+    const read = readOrderCreationSnapshot(JSON.parse(JSON.stringify(saved)));
+    expect(read?.approvalRecord).toBeUndefined();
+    expect(saved.approvalRecord).toBeUndefined();
   });
 });
 

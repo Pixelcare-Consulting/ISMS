@@ -68,6 +68,27 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.98.2",
+    date: "2026-12-02",
+    releasedAt: "2026-12-02T11:00:00+08:00",
+    title: "Approved orders keep their stock",
+    highlights: [
+      "Order History keeps the stock from Supply Planning’s approval, and View shows each model’s approved quantity and amount plus the inventory total after that approval.",
+    ],
+    changes: [
+      {
+        type: "improvement",
+        description:
+          "View on an approved order opens the full review sheet. Each model shows its approved quantity and approved amount, and the inventory total includes the stock at approval plus that approved order. Progress and the shorter record stay available from the same switch.",
+      },
+      {
+        type: "fix",
+        description:
+          "After Supply Planning approves an order, its stock, prices, and suggestions stay as they were at that approval. Later changes to stock no longer change what that order shows.",
+      },
+    ],
+  },
+  {
     version: "0.98.1",
     date: "2026-11-25",
     releasedAt: "2026-11-25T17:30:00+08:00",

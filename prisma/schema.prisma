@@ -446,6 +446,7 @@ model User {
   branchPulloutLinesRejected         BranchPulloutLine[]           @relation("BranchPulloutLineRejectedBy")
   branchPulloutLinesSapDocLinked     BranchPulloutLine[]           @relation("BranchPulloutLineSapDocLinkedBy")
   branchPulloutAttachmentsUploaded   BranchPulloutAttachment[]     @relation("BranchPulloutAttachmentUploadedBy")
+  branchTransferAttachmentsUploaded  BranchTransferAttachment[]    @relation("BranchTransferAttachmentUploadedBy")
   branchOrderAttachmentsUploaded     BranchOrderAttachment[]       @relation("BranchOrderAttachmentUploadedBy")
   branchPulloutsCreated              BranchPullout[]               @relation("BranchPulloutCreatedBy")
   serialNumbersCreated               SerialNumber[]                @relation("SerialNumberCreatedBy")
@@ -2565,12 +2566,32 @@ model BranchTransfer {
   scheduledBy    User?                         @relation("BranchTransferScheduledBy", fields: [scheduledById], references: [id], onDelete: SetNull)
   lines          BranchTransferLine[]
   approvalLevels BranchTransferApprovalLevel[]
+  attachments    BranchTransferAttachment[]
 
   @@unique([tenantId, transferNo])
   @@index([tenantId, statusCodeId])
   @@index([createdById])
   @@index([scheduledById])
   @@map("branch_transfers")
+}
+
+/// File the requester attached to a branch transfer, such as a photo or a signed form.
+model BranchTransferAttachment {
+  id           String   @id @default(cuid())
+  transferId   String   @map("transfer_id")
+  fileName     String   @map("file_name")
+  storagePath  String   @map("storage_path")
+  mimeType     String   @map("mime_type")
+  sizeBytes    Int      @map("size_bytes")
+  uploadedById String   @map("uploaded_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  transfer   BranchTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  uploadedBy User           @relation("BranchTransferAttachmentUploadedBy", fields: [uploadedById], references: [id])
+
+  @@index([transferId])
+  @@index([uploadedById])
+  @@map("branch_transfer_attachments")
 }
 
 model BranchTransferLine {

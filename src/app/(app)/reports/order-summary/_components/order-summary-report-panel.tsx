@@ -2,19 +2,16 @@
 
 import { useState } from "react";
 
+import { ReportDateRangeFieldset } from "@/app/(app)/reports/_components/report-date-range-fieldset";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   ORDER_SUMMARY_STATUS_GROUPS,
   ORDER_SUMMARY_STATUS_LABELS,
   type OrderSummaryStatusGroup,
 } from "@/features/reports/constants/order-summary";
 import {
-  ORDER_SUMMARY_RANGE_LABELS,
-  ORDER_SUMMARY_RANGE_PRESETS,
-  orderSummaryRange,
+  resolveReportRange,
   type OrderSummaryRangePreset,
 } from "@/features/reports/lib/order-summary-range";
 import { ReportPreview } from "@/features/reporting/components/report-preview";
@@ -38,13 +35,6 @@ export function OrderSummaryReportPanel() {
   const [previewParams, setPreviewParams] = useState<DatasetParams | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  function range(): { from: string; to: string } | null {
-    if (preset !== "CUSTOM") return orderSummaryRange(preset);
-    if (!customFrom) return null;
-    const to = customTo || customFrom;
-    return to < customFrom ? null : { from: customFrom, to };
-  }
-
   function toggleStatus(group: OrderSummaryStatusGroup, checked: boolean) {
     setStatuses((current) =>
       checked ? [...current, group] : current.filter((value) => value !== group),
@@ -52,7 +42,7 @@ export function OrderSummaryReportPanel() {
   }
 
   function preview() {
-    const dates = range();
+    const dates = resolveReportRange(preset, customFrom, customTo);
     if (!dates) {
       setError("Pick a start date, and an end date on or after it.");
       return;
@@ -77,51 +67,15 @@ export function OrderSummaryReportPanel() {
           quantities, amounts, and CBM. Print or export from the preview. Limited to your assigned branches.
         </p>
 
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">Dates</legend>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Date range">
-            {ORDER_SUMMARY_RANGE_PRESETS.map((value) => (
-              <Button
-                key={value}
-                type="button"
-                size="sm"
-                variant={preset === value ? "default" : "outline"}
-                aria-pressed={preset === value}
-                className="max-sm:h-11"
-                onClick={() => setPreset(value)}
-              >
-                {ORDER_SUMMARY_RANGE_LABELS[value]}
-              </Button>
-            ))}
-          </div>
-          {preset === "CUSTOM" ? (
-            <div className="grid gap-4 pt-2 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="order-summary-from">From</Label>
-                <Input
-                  id="order-summary-from"
-                  type="date"
-                  value={customFrom}
-                  onChange={(event) => setCustomFrom(event.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="order-summary-to">To</Label>
-                <Input
-                  id="order-summary-to"
-                  type="date"
-                  value={customTo}
-                  min={customFrom || undefined}
-                  onChange={(event) => setCustomTo(event.target.value)}
-                />
-              </div>
-            </div>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              {describeDateRange(orderSummaryRange(preset).from, orderSummaryRange(preset).to)}
-            </p>
-          )}
-        </fieldset>
+        <ReportDateRangeFieldset
+          idPrefix="order-summary"
+          preset={preset}
+          customFrom={customFrom}
+          customTo={customTo}
+          onPresetChange={setPreset}
+          onCustomFromChange={setCustomFrom}
+          onCustomToChange={setCustomTo}
+        />
 
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">Status</legend>

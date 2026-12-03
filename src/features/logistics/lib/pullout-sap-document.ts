@@ -169,6 +169,8 @@ export interface PulloutSapCheckResult {
   redeliveries: { deliveryNo: string; drNo: string; unitCount: number }[];
   /** Units SAP has not shown on an IT/Return yet. */
   waitingCount: number;
+  /** True when this check moved the header In transit → Pulled out. */
+  headerPulledOut: boolean;
   /** Things a person should know: cancelled documents, DRs that could not be applied. */
   notes: string[];
 }

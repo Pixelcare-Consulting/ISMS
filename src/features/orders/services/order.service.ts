@@ -1276,8 +1276,14 @@ export const orderService = {
       });
       await orderRepository.updateStatus(tenantId, orderId, nextStatus);
     }
-    // Models Supply Planning approved without a request join the order here.
-    if (isFinal) await captureOrderCreationSnapshot(tenantId, orderId);
+    // Supply Planning's final approval overwrites the saved figures with the approval record.
+    // Models approved without a request are on the order by now, so that copy includes them.
+    // Any other final step only fills lines the snapshot does not cover yet.
+    if (isFinal && isSupplyPlanningApprovalStep(order.status, order.orderType)) {
+      await captureOrderCreationSnapshot(tenantId, orderId, { replace: true });
+    } else if (isFinal) {
+      await captureOrderCreationSnapshot(tenantId, orderId);
+    }
 
     await auditService.log({
       tenantId,

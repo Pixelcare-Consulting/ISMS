@@ -1,8 +1,10 @@
 /**
- * Copy of the review figures for each order line, saved when the line joins the order.
- * Stock, sales, price, MIL, suggestion, quota and DII stay as they were then. Quantities,
- * remarks and approvals stay on the order lines, and CBM follows the model, so neither is
- * copied here. Pure functions only: the service loads the worksheet and saves the result.
+ * Copy of the review figures for each order line. Submit and edit save a line the first
+ * time it joins the order and do not refresh it. Supply Planning's final approval replaces
+ * that copy with the worksheet used to approve, and marks it as the approval record.
+ * Quantities, remarks and approvals stay on the order lines, and CBM follows the model,
+ * so neither is copied here. Pure functions only: the service loads the worksheet and saves
+ * the result.
  */
 
 import type { SkuStatus } from "@prisma/client";
@@ -48,6 +50,12 @@ export interface OrderCreationSnapshot {
   kind: typeof ORDER_CREATION_SNAPSHOT_KIND;
   version: 1;
   capturedAt: string;
+  /**
+   * True only when Supply Planning's final approval replaced this copy.
+   * Absent on the first save, and on orders approved before that replacement existed.
+   * Those keep the copy they have; nothing here rebuilds an approval after the fact.
+   */
+  approvalRecord?: boolean;
   inventoryAsOf: string;
   salesPeriodLabel: string;
   daysElapsed: number;
@@ -177,6 +185,37 @@ export function mergeOrderCreationSnapshot(input: {
   };
 }
 
+/**
+ * Approval record. Replaces the saved lines and the brand totals with the worksheet
+ * loaded at approval. Inventory amount is on-hand times price for every model on that
+ * worksheet, not only the ordered lines. An older on-hand, price, sale or suggestion
+ * on an order line does not carry forward.
+ */
+export function replaceOrderCreationSnapshot(input: {
+  payload: OrderWorksheetPayload;
+  modelIds: readonly string[];
+  capturedAt: Date;
+}): OrderCreationSnapshot {
+  const capturedAt = input.capturedAt.toISOString();
+  const wanted = new Set(input.modelIds);
+  const lines = input.payload.lines
+    .filter((line) => wanted.has(line.modelId))
+    .map((line) => snapshotLine(line, capturedAt));
+  return {
+    kind: ORDER_CREATION_SNAPSHOT_KIND,
+    version: 1,
+    capturedAt,
+    approvalRecord: true,
+    inventoryAsOf: input.payload.summary.inventoryAsOf,
+    salesPeriodLabel: input.payload.summary.salesPeriodLabel,
+    daysElapsed: input.payload.summary.daysElapsed,
+    deliveryFrequencyCode: input.payload.deliveryFrequencyCode,
+    brandQuotas: input.payload.brandQuotas,
+    brands: brandTotals(input.payload),
+    lines,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Reading: the column is JSON, so every field is checked before it reaches the UI.
 // ---------------------------------------------------------------------------
@@ -298,6 +337,7 @@ export function readOrderCreationSnapshot(value: unknown): OrderCreationSnapshot
     kind: ORDER_CREATION_SNAPSHOT_KIND,
     version: 1,
     capturedAt: value.capturedAt,
+    ...(value.approvalRecord === true ? { approvalRecord: true as const } : {}),
     inventoryAsOf: typeof value.inventoryAsOf === "string" ? value.inventoryAsOf : value.capturedAt,
     salesPeriodLabel: typeof value.salesPeriodLabel === "string" ? value.salesPeriodLabel : "",
     daysElapsed: finiteOr(value.daysElapsed, 1),

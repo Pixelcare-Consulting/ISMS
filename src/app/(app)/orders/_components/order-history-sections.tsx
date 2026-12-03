@@ -36,7 +36,10 @@ import { worksheetOrderTotals } from "@/features/orders/lib/order-worksheet-filt
 import { formatWorksheetCbm, worksheetLineCbm } from "@/features/orders/lib/order-worksheet-metrics";
 import type { OrderTrackerNode } from "@/features/orders/lib/order-history-tracker";
 import type { ApprovalTimelineSource } from "@/features/orders/lib/order-approval-timeline";
-import type { OrderCreationSnapshot } from "@/features/orders/lib/order-creation-snapshot";
+import {
+  snapshotPlanningFigures,
+  type OrderCreationSnapshot,
+} from "@/features/orders/lib/order-creation-snapshot";
 import type { OrderSapDocumentFields } from "@/features/orders/constants/order-sap-doc-type";
 import type {
   OrderWorksheetLine,
@@ -128,7 +131,10 @@ export function OrderRecordPage({
   reviewLayout?: OrderRecordReviewLayout | null;
 }) {
   const reviewToggleId = useId();
-  const [showReviewLayout, setShowReviewLayout] = useState(false);
+  // An approved order opens on the review sheet. The switch still reaches Progress and the short record.
+  const [showReviewLayout, setShowReviewLayout] = useState(
+    status === "approved" && reviewLayout != null,
+  );
   const modelIds = useMemo(() => lines.map((line) => line.modelId), [lines]);
   const worksheet = useOrderWorksheet({
     enabled: branchId.length > 0,
@@ -142,16 +148,32 @@ export function OrderRecordPage({
     for (const line of worksheet.payload?.lines ?? []) map.set(line.modelId, line);
     return map;
   }, [worksheet.payload]);
+  const creationSnapshot = reviewLayout?.creationSnapshot ?? null;
+  const showApproval = status === "approved";
+  const savedByModel = useMemo(() => {
+    const map = new Map<string, OrderCreationSnapshot["lines"][number]>();
+    for (const line of creationSnapshot?.lines ?? []) map.set(line.modelId, line);
+    return map;
+  }, [creationSnapshot]);
   const tableLines = useMemo(
     () =>
-      lines.map((line) => ({
-        id: line.id,
-        skuCode: line.skuCode,
-        name: line.name,
-        quantity: line.quantity,
-        amount: line.amount,
-      })),
-    [lines],
+      lines.map((line) => {
+        const saved = savedByModel.get(line.modelId);
+        const approvedQty = line.approvedQty ?? null;
+        return {
+          id: line.id,
+          skuCode: line.skuCode,
+          name: line.name,
+          quantity: line.quantity,
+          amount: line.amount,
+          approvedQty: showApproval ? approvedQty : null,
+          approvedAmount:
+            showApproval && approvedQty != null && saved
+              ? approvedQty * (Number.isFinite(saved.srp) ? saved.srp : 0)
+              : null,
+        };
+      }),
+    [lines, savedByModel, showApproval],
   );
   const figures = orderFigures({
     status,
@@ -159,6 +181,7 @@ export function OrderRecordPage({
     summary: worksheet.payload?.summary ?? null,
     lines,
     sheetByModel,
+    creationSnapshot,
   });
   const nextApprover = getCurrentApproverLabel(status, orderType).trim() || "—";
   const note = notes?.trim() ?? "";
@@ -280,7 +303,7 @@ export function OrderRecordPage({
             description="Models and quantities on this order."
             divided
           >
-            <OrderHistoryLinesTable lines={tableLines} />
+            <OrderHistoryLinesTable lines={tableLines} showApproval={showApproval} />
           </RecordSection>
           <RecordSection title="Approval history" divided>
             <LogisticsHistoryBody groupByLabel={false} items={history} />
@@ -297,10 +320,12 @@ function orderFigures(input: {
   summary: OrderWorksheetSummary | null;
   lines: readonly OrderRecordLine[];
   sheetByModel: ReadonlyMap<string, OrderWorksheetLine>;
+  creationSnapshot: OrderCreationSnapshot | null;
 }): OrderFigure[] {
   const choice = worksheetSummaryMode(input.status, input.reviewSnapshot);
+  const approval = approvalRecordFigures(input.status, input.creationSnapshot, input.lines);
   if (choice.mode === "snapshot" && choice.snapshot) {
-    return snapshotFigures(choice.snapshot);
+    return mergeApprovalFigures(approval, snapshotFigures(choice.snapshot));
   }
 
   const priced = pricedTotals(input.lines, input.sheetByModel);
@@ -324,7 +349,52 @@ function orderFigures(input: {
   if (priced.cbm != null) {
     figures.push({ label: "Total CBM", value: formatWorksheetCbm(priced.cbm), hint: null });
   }
-  return figures;
+  return mergeApprovalFigures(approval, figures);
+}
+
+/** Inventory, approved order, and total from the saved copy. Empty unless the order is approved and a copy exists. */
+function approvalRecordFigures(
+  status: BranchOrderStatus,
+  snapshot: OrderCreationSnapshot | null,
+  lines: readonly OrderRecordLine[],
+): OrderFigure[] {
+  if (status !== "approved" || !snapshot) return [];
+  const saved = new Map(snapshot.lines.map((line) => [line.modelId, line]));
+  const rows = [];
+  for (const line of lines) {
+    const savedLine = saved.get(line.modelId);
+    if (!savedLine || line.approvedQty == null) continue;
+    rows.push({
+      brandId: savedLine.brandId,
+      srp: savedLine.srp,
+      cbm: line.unitCbm ?? 0,
+      requestedQty: line.quantity,
+      approvedQty: line.approvedQty,
+    });
+  }
+  const planning = snapshotPlanningFigures({ snapshot, rows, brandId: "" });
+  const hint = snapshot.approvalRecord
+    ? "From Supply Planning's approval"
+    : "From when this order was saved";
+  return [
+    { label: "Inventory amount", value: formatPeso(planning.inventoryAmount), hint },
+    {
+      label: "Approved order amount",
+      value: formatPeso(planning.approvedOrderAmount),
+      hint: null,
+    },
+    {
+      label: "Total inventory amount",
+      value: formatPeso(planning.totalInventoryAmount),
+      hint: null,
+    },
+  ];
+}
+
+/** Puts the three approval amounts first and drops the live stock figure so it is not shown twice. */
+function mergeApprovalFigures(approval: OrderFigure[], figures: OrderFigure[]): OrderFigure[] {
+  if (approval.length === 0) return figures;
+  return [...approval, ...figures.filter((figure) => figure.label !== "Stock value")];
 }
 
 function snapshotFigures(snapshot: OrderReviewSnapshot): OrderFigure[] {

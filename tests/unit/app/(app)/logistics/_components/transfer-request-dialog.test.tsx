@@ -7,9 +7,10 @@ import { TransferForm } from "@/app/(app)/logistics/_components/transfer-form";
 import { TransferRequestDialog } from "@/app/(app)/logistics/_components/transfer-request-dialog";
 import {
   getTransferDetailAction,
-  listBranchesForLogisticsAction,
+  listTransferBranchesAction,
   listTransferModelsAction,
   listTransferSerialsAction,
+  uploadTransferAttachmentAction,
 } from "@/features/logistics/actions/logistics.actions";
 import type { LogisticsActionCapabilities } from "@/features/logistics/constants/logistics-permissions";
 import type { TransferDetail } from "@/features/logistics/services/transfer-posting.service";
@@ -25,18 +26,20 @@ jest.mock("@/features/logistics/actions/logistics.actions", () => ({
   approveTransferAction: jest.fn(),
   executeTransferAction: jest.fn(),
   getTransferDetailAction: jest.fn(),
-  listBranchesForLogisticsAction: jest.fn(),
+  listTransferBranchesAction: jest.fn(),
   listTransferModelsAction: jest.fn(),
   listTransferSerialsAction: jest.fn(),
   receiveTransferAction: jest.fn(),
   rejectTransferAction: jest.fn(),
   rejectTransferSerialAction: jest.fn(),
+  uploadTransferAttachmentAction: jest.fn(),
 }));
 
-const listBranches = jest.mocked(listBranchesForLogisticsAction);
+const listBranches = jest.mocked(listTransferBranchesAction);
 const listModels = jest.mocked(listTransferModelsAction);
 const listSerials = jest.mocked(listTransferSerialsAction);
 const getDetail = jest.mocked(getTransferDetailAction);
+const uploadAttachment = jest.mocked(uploadTransferAttachmentAction);
 
 const STOCK = { code: "STK", name: "Stock", color: "emerald" };
 
@@ -79,6 +82,7 @@ function detail(overrides: Partial<TransferDetail> = {}): TransferDetail {
     drNo: null,
     fromBranch: { id: "branch-a", name: "Branch A" },
     toBranch: { id: "branch-b", name: "Branch B" },
+    models: [{ id: "model-1", skuCode: "SKU-1", name: "Model One" }],
     lines: [
       {
         serialNumberId: "s1",
@@ -97,6 +101,7 @@ function detail(overrides: Partial<TransferDetail> = {}): TransferDetail {
         requestRemarks: "For the mall display",
       },
     ],
+    attachments: [],
     history: [],
     ...overrides,
   } as TransferDetail;
@@ -119,9 +124,10 @@ beforeAll(() => {
 beforeEach(() => {
   listBranches.mockReset();
   listBranches.mockResolvedValue([
-    { id: "branch-a", name: "Branch A", dealerId: "dealer-1" },
-    { id: "branch-b", name: "Branch B", dealerId: "dealer-1" },
-  ] as Awaited<ReturnType<typeof listBranchesForLogisticsAction>>);
+    { id: "branch-a", name: "Branch A", dealerId: "dealer-1", releasable: true },
+    { id: "branch-b", name: "Branch B", dealerId: "dealer-1", releasable: true },
+    { id: "branch-c", name: "Branch C", dealerId: "dealer-1", releasable: false },
+  ] as Awaited<ReturnType<typeof listTransferBranchesAction>>);
   listModels.mockReset();
   listModels.mockResolvedValue({
     success: true,
@@ -146,6 +152,16 @@ describe("new transfer request form", () => {
       .getAllByRole("columnheader")
       .map((cell) => cell.textContent);
     expect(headers).toEqual(["#", "", "Model", "Serial number", "Status", "Remarks", "Action"]);
+  });
+
+  it("lists every branch under Branch Receive but only AOR branches under Branch Release", async () => {
+    renderCreate();
+    await choose("Branch Receive", "Branch C");
+    expect(screen.getByRole("combobox", { name: "Branch Receive" })).toHaveTextContent("Branch C");
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Branch Release" }));
+    expect(await screen.findByRole("option", { name: "Branch A" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Branch C" })).not.toBeInTheDocument();
   });
 
   it("takes remarks per serial instead of one remark for the whole request", async () => {
@@ -178,6 +194,83 @@ describe("new transfer request form", () => {
         serialNumberIds: ["s1"],
         lineRemarks: { s1: "For the mall display" },
       }),
+    );
+  });
+
+  it("uploads picked files to the new transfer after it is created", async () => {
+    uploadAttachment.mockResolvedValue({ success: true });
+    const { onSubmit } = renderCreate();
+    onSubmit.mockResolvedValue({ id: "xfr-1", transferNo: "XFR-1" } as never);
+    await choose("Model for row 1", "SKU-1 — Model One");
+    await choose("Serial for row 1", /SN-1/);
+    const file = new File(["%PDF"], "signed-form.pdf", { type: "application/pdf" });
+    fireEvent.change(screen.getByLabelText("Attachments"), { target: { files: [file] } });
+    expect(await screen.findByText("signed-form.pdf")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Submit" })).toBeEnabled());
+
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await act(async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "Yes" }));
+    });
+
+    await waitFor(() => expect(uploadAttachment).toHaveBeenCalledTimes(1));
+    const formData = uploadAttachment.mock.calls[0][0];
+    expect(formData.get("transferId")).toBe("xfr-1");
+    expect((formData.get("file") as File).name).toBe("signed-form.pdf");
+  });
+
+  it("lists the attached files on an existing transfer", async () => {
+    getDetail.mockResolvedValue({
+      success: true,
+      detail: detail({ attachments: [{ id: "att-1", fileName: "photo.jpg" }] }),
+    } as Awaited<ReturnType<typeof getTransferDetailAction>>);
+    render(
+      <TransferRequestDialog
+        open
+        onOpenChange={jest.fn()}
+        onSubmit={jest.fn()}
+        onCreated={jest.fn()}
+        transferId="transfer-1"
+      />,
+    );
+    const link = await screen.findByRole("link", { name: "photo.jpg" });
+    expect(link).toHaveAttribute("href", "/api/logistics/transfer-attachments/att-1");
+  });
+
+  it("submits serials of different models on one request", async () => {
+    listModels.mockResolvedValue({
+      success: true,
+      models: [
+        { id: "model-1", skuCode: "SKU-1", name: "Model One" },
+        { id: "model-2", skuCode: "SKU-2", name: "Model Two" },
+      ],
+    } as Awaited<ReturnType<typeof listTransferModelsAction>>);
+    listSerials.mockImplementation(async (_branchId: string, modelId: string) => ({
+      success: true,
+      serials:
+        modelId === "model-2"
+          ? [{ serialNumberId: "s3", serialNo: "SN-3", inventoryCode: "STK", inventoryStatus: STOCK }]
+          : [{ serialNumberId: "s1", serialNo: "SN-1", inventoryCode: "STK", inventoryStatus: STOCK }],
+    }) as Awaited<ReturnType<typeof listTransferSerialsAction>>);
+    const { onSubmit } = renderCreate();
+
+    await choose("Model for row 1", "SKU-1 — Model One");
+    await choose("Serial for row 1", /SN-1/);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add serial" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Add serial" }));
+    await choose("Model for row 2", "SKU-2 — Model Two");
+    await choose("Serial for row 2", /SN-3/);
+    expect(listSerials).toHaveBeenCalledWith("branch-a", "model-2");
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Submit" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await act(async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "Yes" }));
+    });
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ serialNumberIds: ["s1", "s3"], quantity: 2 }),
     );
   });
 });

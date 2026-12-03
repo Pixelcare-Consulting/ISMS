@@ -12,6 +12,7 @@ export const REPORT_TEMPLATES: Record<ReportKey, () => TemplateModule> = {
   "order-summary": () => import("./reports/order-summary.mrt.json"),
   "daily-stock": () => import("./reports/daily-stock.mrt.json"),
   transfers: () => import("./reports/transfers.mrt.json"),
+  pullouts: () => import("./reports/pullouts.mrt.json"),
   sales: () => import("./reports/sales.mrt.json"),
   inventory: () => import("./reports/inventory.mrt.json"),
   pcount: () => import("./reports/pcount.mrt.json"),

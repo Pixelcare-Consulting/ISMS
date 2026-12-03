@@ -552,6 +552,7 @@ function LogisticsSection({
                 onChange={(event) => onActualDate(event.target.value)}
               />
             </Field>
+            {legacyWarehouse}
           </>
         ) : (
           <>
@@ -684,6 +685,7 @@ function ExtraSerialsTable({
 
 type PulloutSaveConfirm =
   | { kind: "save-list" }
+  | { kind: "save-delivery" }
   | { kind: "send" }
   | { kind: "approve-all" }
   | { kind: "reject" }
@@ -696,6 +698,11 @@ function pulloutSaveConfirmCopy(confirm: PulloutSaveConfirm): { question: string
       return {
         question: "Are you sure you want to save this list?",
         detail: "The waybill, courier, schedule, and units on this list are saved.",
+      };
+    case "save-delivery":
+      return {
+        question: "Are you sure you want to save the delivery details?",
+        detail: "The waybill, courier, schedule, and actual pull-out date are updated. The units stay in transit.",
       };
     case "send":
       return {
@@ -801,6 +808,12 @@ export function PulloutDetailView({
       detail.status.code === PULLOUT_WORKFLOW_CODE.pending_logistics) &&
     capabilities.canManage &&
     inScope(placeScope, detail.place.id);
+  // After Send only the delivery details stay editable, not the units (Keanu, 2026-12-02).
+  const canEditDelivery =
+    detail.status.code === PULLOUT_WORKFLOW_CODE.in_transit &&
+    capabilities.canManage &&
+    inScope(placeScope, detail.place.id);
+  const canEditShipment = canEditList || canEditDelivery;
   const [extraSerials, setExtraSerials] = useState<ExtraSerial[]>([]);
   const [waybillNo, setWaybillNo] = useState(detail.waybillNo ?? "");
   const [courierName, setCourierName] = useState(detail.courierName ?? "");
@@ -913,11 +926,13 @@ export function PulloutDetailView({
     inScope(placeScope, detail.place.id) &&
     PULLOUT_ATTACHMENT_OPEN_CODES.includes(detail.status.code) &&
     detail.attachments.length < PULLOUT_ATTACHMENT_MAX_FILES;
-  const listDirty =
+  const deliveryDirty =
     waybillNo !== (detail.waybillNo ?? "") ||
     courierName !== (detail.courierName ?? "") ||
     scheduledAt !== manilaDateTimeInputValue(detail.scheduledAt) ||
-    actualDate !== scheduleDateInputValue(detail.actualScheduledDate) ||
+    actualDate !== scheduleDateInputValue(detail.actualScheduledDate);
+  const listDirty =
+    deliveryDirty ||
     !sameIds(
       selected,
       detail.lines.map((line) => line.serialNumberId),
@@ -952,6 +967,24 @@ export function PulloutDetailView({
     );
   }
 
+  function saveDelivery() {
+    run(
+      () =>
+        actions.updateDelivery(detail.id, {
+          waybillNo,
+          courierName,
+          scheduledAt,
+          actualPulloutDate: actualDate,
+        }),
+      "Delivery details saved",
+    );
+  }
+
+  function requestSaveDelivery() {
+    if (!canEditDelivery || pending || !deliveryDirty) return;
+    setSaveConfirm({ kind: "save-delivery" });
+  }
+
   function requestSaveList() {
     if (!canEditList || pending || !canSaveList) return;
     if (detail.status.code === PULLOUT_WORKFLOW_CODE.pending_logistics && !listDirty) return;
@@ -960,7 +993,8 @@ export function PulloutDetailView({
 
   function submitList(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    requestSaveList();
+    if (canEditDelivery) requestSaveDelivery();
+    else requestSaveList();
   }
 
   function requestSend() {
@@ -1015,6 +1049,9 @@ export function PulloutDetailView({
     switch (next.kind) {
       case "save-list":
         saveList();
+        return;
+      case "save-delivery":
+        saveDelivery();
         return;
       case "send":
         run(() => actions.release(detail.id), "Pull-out is in transit");
@@ -1190,6 +1227,13 @@ export function PulloutDetailView({
         </>
       );
     }
+    if (canEditDelivery) {
+      return deliveryDirty ? (
+        <Button type="submit" form={PULLOUT_LIST_FORM_ID} disabled={pending}>
+          Save details
+        </Button>
+      ) : null;
+    }
     if (!canEditList) return null;
     if (detail.status.code === PULLOUT_WORKFLOW_CODE.for_pullout) {
       return (
@@ -1242,7 +1286,7 @@ export function PulloutDetailView({
       />
       <LogisticsSection
         detail={detail}
-        canEdit={canEditList}
+        canEdit={canEditShipment}
         pending={pending}
         waybillNo={waybillNo}
         courierName={courierName}
@@ -1372,7 +1416,7 @@ export function PulloutDetailView({
           </>
         }
       />
-      {canEditList ? (
+      {canEditShipment ? (
         <form id={PULLOUT_LIST_FORM_ID} onSubmit={submitList}>
           {sheet}
         </form>

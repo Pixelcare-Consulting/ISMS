@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import type { LogisticsKpis } from "@/features/logistics/actions/logistics.actions";
-import { parseManilaDateTime, parseScheduleDate } from "@/features/logistics/lib/shipment";
 import {
-  optionalFormDate,
+  parsePulloutDeliveryForm,
+  PULLOUT_DELIVERY_DATE_ERROR,
+  pulloutDeliverySchema,
   pulloutLineSchema,
   pulloutListSchema,
 } from "@/features/logistics/schemas/pullout.schema";
@@ -28,7 +29,10 @@ import {
   type ScPulloutListSort,
 } from "@/features/service-center-ops/repositories/sc-ops.repository";
 import { scPulloutPostingService } from "@/features/service-center-ops/services/sc-pullout-posting.service";
-import { checkScPulloutInSap } from "@/features/service-center-ops/services/sc-pullout-sap-check.service";
+import {
+  checkInTransitScPulloutsInSap,
+  checkScPulloutInSap,
+} from "@/features/service-center-ops/services/sc-pullout-sap-check.service";
 import { resolveScIdsForUser } from "@/features/service-center-ops/services/sc-scope";
 import { parseTablePageSize } from "@/components/data-table/table-page-size";
 import { requireAnyPermission, requirePermission } from "@/lib/auth/permissions";
@@ -251,18 +255,12 @@ export async function updateScPulloutListAction(id: string, input: unknown): Pro
   const session = await requirePermission(SC_LOGISTICS_MANAGE);
   const parsed = pulloutListSchema.safeParse(input);
   if (!parsed.success) return { error: "Choose the serials on this list" };
-  const scheduledAt = optionalFormDate(parsed.data.scheduledAt, parseManilaDateTime);
-  const actualScheduledDate = optionalFormDate(parsed.data.actualPulloutDate, parseScheduleDate);
-  if (scheduledAt === "invalid" || actualScheduledDate === "invalid") {
-    return { error: "Enter a valid schedule and actual pull-out date" };
-  }
+  const delivery = parsePulloutDeliveryForm(parsed.data);
+  if (!delivery) return { error: PULLOUT_DELIVERY_DATE_ERROR };
   try {
     await scPulloutPostingService.updateList(actor(session), {
       pulloutId: id,
-      waybillNo: parsed.data.waybillNo,
-      courierName: parsed.data.courierName,
-      scheduledAt,
-      actualScheduledDate,
+      ...delivery,
       notes: parsed.data.notes,
       serialNumberIds: parsed.data.serialNumberIds,
       addedLines: parsed.data.addedLines,
@@ -271,6 +269,22 @@ export async function updateScPulloutListAction(id: string, input: unknown): Pro
     return { success: true as const };
   } catch (error) {
     return actionError(error, "Failed to save the pull-out list");
+  }
+}
+
+/** In-transit pull-outs: saves only the waybill, courier, schedule and actual date. */
+export async function updateScPulloutDeliveryAction(id: string, input: unknown): Promise<ActionResult> {
+  const session = await requirePermission(SC_LOGISTICS_MANAGE);
+  const parsed = pulloutDeliverySchema.safeParse(input);
+  if (!parsed.success) return { error: "Check the delivery details" };
+  const delivery = parsePulloutDeliveryForm(parsed.data);
+  if (!delivery) return { error: PULLOUT_DELIVERY_DATE_ERROR };
+  try {
+    await scPulloutPostingService.updateDelivery(actor(session), { pulloutId: id, ...delivery });
+    revalidateScPullout(id);
+    return { success: true as const };
+  } catch (error) {
+    return actionError(error, "Failed to save the delivery details");
   }
 }
 
@@ -296,6 +310,19 @@ export async function checkScPulloutSapAction(id: string) {
     const result = await checkScPulloutInSap(actor(session), id);
     revalidateScPullout(id);
     if (result.redeliveries.length > 0) revalidatePath("/service-centers/deliveries");
+    return { success: true as const, result };
+  } catch (error) {
+    return actionError(error, "Failed to check SAP");
+  }
+}
+
+/** List-level Check SAP: follows every In transit SC pull-out in the person's scope. */
+export async function checkInTransitScPulloutsSapAction() {
+  const session = await requirePermission(SC_LOGISTICS_MANAGE);
+  try {
+    const result = await checkInTransitScPulloutsInSap(actor(session));
+    revalidateScPullout();
+    if (result.redeliveries > 0) revalidatePath("/service-centers/deliveries");
     return { success: true as const, result };
   } catch (error) {
     return actionError(error, "Failed to check SAP");

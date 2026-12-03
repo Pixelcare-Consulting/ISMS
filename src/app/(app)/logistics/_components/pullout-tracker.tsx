@@ -29,6 +29,7 @@ type PulloutAuditAction =
   | "pullout.attachment_added"
   | "pullout.rejected"
   | "pullout.list_saved"
+  | "pullout.delivery_updated"
   | "pullout.finalized"
   | "pullout.received"
   | "pullout.line_rejected"
@@ -59,6 +60,7 @@ function asPulloutAuditAction(action: string): PulloutAuditAction | null {
     case "pullout.attachment_added":
     case "pullout.rejected":
     case "pullout.list_saved":
+    case "pullout.delivery_updated":
     case "pullout.finalized":
     case "pullout.received":
     case "pullout.line_rejected":
@@ -92,6 +94,8 @@ export function pulloutAuditLabel(action: string): string {
       return "Rejected";
     case "pullout.list_saved":
       return "Logistics list saved";
+    case "pullout.delivery_updated":
+      return "Delivery details updated";
     case "pullout.finalized":
       return "Sent — in transit";
     case "pullout.received":

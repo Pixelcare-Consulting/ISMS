@@ -95,6 +95,7 @@ const WORKSHEET_COLUMN_HELP = {
   requested: "Quantity the branch asked for. Zero means the row is not part of the order.",
   approved:
     "Quantity Supply Planning is allowing. It can be 0, lower, or higher than the request, and any model on the sheet can be approved.",
+  approvedAmount: "Approved quantity times the price saved for this order.",
   note: "Remark from the person who created the order.",
   spNote:
     "Remark from Supply Planning for this line. Only filled while Supply Planning is reviewing.",
@@ -127,6 +128,8 @@ export interface OrderWorksheetProps {
   snapshot?: OrderReviewSnapshot | null;
   snapshotAtLabel?: string | null;
   showApprovedQty: boolean;
+  /** History review sheet: approved quantity times the price saved on the order. */
+  showApprovedAmount?: boolean;
   approvedQtyEditable: boolean;
   showSpRemarks: boolean;
   spRemarksEditable: boolean;
@@ -170,6 +173,7 @@ export function OrderWorksheet({
   snapshot = null,
   snapshotAtLabel = null,
   showApprovedQty,
+  showApprovedAmount = false,
   approvedQtyEditable,
   showSpRemarks,
   spRemarksEditable,
@@ -273,10 +277,11 @@ export function OrderWorksheet({
         mode,
         orderType,
         showApprovedQty,
+        showApprovedAmount,
         showSpRemarks,
         columnSet,
       }),
-    [columnSet, mode, orderType, showApprovedQty, showSpRemarks],
+    [columnSet, mode, orderType, showApprovedAmount, showApprovedQty, showSpRemarks],
   );
 
   if (mode === "create") {
@@ -1102,6 +1107,7 @@ interface WorksheetColumnInput {
   mode: OrderWorksheetProps["mode"];
   orderType: BranchOrderType;
   showApprovedQty: boolean;
+  showApprovedAmount: boolean;
   showSpRemarks: boolean;
   columnSet: OrderWorksheetColumnSet;
 }
@@ -1190,7 +1196,7 @@ function worksheetColumns(input: WorksheetColumnInput): DataTableColumn<Projecte
 
 /** Approved is left out when `showApprovedQty` is off, e.g. a history order not yet approved. */
 function supplyPlanningColumns(
-  input: Pick<WorksheetColumnInput, "orderType" | "showApprovedQty">,
+  input: Pick<WorksheetColumnInput, "orderType" | "showApprovedQty" | "showApprovedAmount">,
 ): DataTableColumn<ProjectedWorksheetLine>[] {
   const { orderType } = input;
   const columns: DataTableColumn<ProjectedWorksheetLine>[] = [
@@ -1275,6 +1281,20 @@ function supplyPlanningColumns(
       ),
       meta: fitColumn("5.5rem", "end"),
       cell: ApprovedColumnCell,
+    });
+  }
+  if (input.showApprovedQty && input.showApprovedAmount) {
+    columns.push({
+      id: "approvedAmount",
+      header: () => (
+        <WorksheetHeader
+          label="Approved amount"
+          help={WORKSHEET_COLUMN_HELP.approvedAmount}
+          alignEnd
+        />
+      ),
+      meta: fitColumn("7.5rem", "end"),
+      cell: ApprovedAmountColumnCell,
     });
   }
   columns.push({
@@ -1545,6 +1565,14 @@ function ApprovedColumnCell({ row }: WorksheetBodyCellProps) {
       onApprovedQtyChange={onApprovedQtyChange}
     />
   );
+}
+
+function ApprovedAmountColumnCell({ row }: WorksheetBodyCellProps) {
+  const qty = row.original.approvedQty;
+  const price = row.original.srp;
+  if (qty == null || !Number.isFinite(qty)) return <span>—</span>;
+  const amount = qty * (Number.isFinite(price) ? price : 0);
+  return <span>{formatPeso(amount)}</span>;
 }
 
 function RemarksColumnCell({ row }: WorksheetBodyCellProps) {

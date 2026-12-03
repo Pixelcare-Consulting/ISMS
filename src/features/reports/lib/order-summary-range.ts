@@ -1,6 +1,6 @@
 import { manilaTodayIso } from "@/features/orders/utils/manila-calendar";
 
-/** Quick date ranges on the Order summary report. Today is the default. */
+/** Quick date ranges on the Order summary and Pull-outs reports. Today is the default. */
 export const ORDER_SUMMARY_RANGE_PRESETS = ["TODAY", "YESTERDAY", "THIS_WEEK", "THIS_MONTH", "CUSTOM"] as const;
 
 export type OrderSummaryRangePreset = (typeof ORDER_SUMMARY_RANGE_PRESETS)[number];
@@ -52,4 +52,16 @@ export function orderSummaryRange(
       return _exhaustive;
     }
   }
+}
+
+/** The preset's range, or the picked dates for CUSTOM; null when no start or the end is before it. */
+export function resolveReportRange(
+  preset: OrderSummaryRangePreset,
+  customFrom: string,
+  customTo: string,
+): { from: string; to: string } | null {
+  if (preset !== "CUSTOM") return orderSummaryRange(preset);
+  if (!customFrom) return null;
+  const to = customTo || customFrom;
+  return to < customFrom ? null : { from: customFrom, to };
 }

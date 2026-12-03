@@ -80,7 +80,6 @@ describe("transfer posting planner", () => {
     const created = planTransferCreate({
       fromBranchId: "branch-a",
       toBranchId: "branch-b",
-      modelId: "model-1",
       quantity: 1,
       serials: [serial()],
     });
@@ -196,11 +195,28 @@ describe("transfer posting planner", () => {
     expect(plan.restores).toEqual([{ serialNumberId: "s1", restoreCode: "STK" }]);
   });
 
+  it("holds serials of different models on one request", () => {
+    const created = planTransferCreate({
+      fromBranchId: "branch-a",
+      toBranchId: "branch-b",
+      quantity: 2,
+      serials: [
+        serial({ serialNumberId: "s1", modelId: "model-1" }),
+        serial({ serialNumberId: "s2", modelId: "model-2", inventoryCode: "DEF" }),
+      ],
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.holds).toEqual([
+      { serialNumberId: "s1", priorCode: "STK", nextCode: "RSV" },
+      { serialNumberId: "s2", priorCode: "DEF", nextCode: "RSV" },
+    ]);
+  });
+
   it("refuses a second submit once the serial is reserved or already on a request", () => {
     const reserved = planTransferCreate({
       fromBranchId: "branch-a",
       toBranchId: "branch-b",
-      modelId: "model-1",
       quantity: 1,
       serials: [serial({ inventoryCode: "RSV" })],
     });
@@ -209,7 +225,6 @@ describe("transfer posting planner", () => {
     const racing = planTransferCreate({
       fromBranchId: "branch-a",
       toBranchId: "branch-b",
-      modelId: "model-1",
       quantity: 1,
       serials: [serial({ openDocumentIds: ["other-transfer"] })],
     });
@@ -220,7 +235,6 @@ describe("transfer posting planner", () => {
     const created = planTransferCreate({
       fromBranchId: "branch-a",
       toBranchId: "branch-b",
-      modelId: "model-1",
       quantity: 1,
       serials: [serial({ inventoryCode: "DEF" })],
     });

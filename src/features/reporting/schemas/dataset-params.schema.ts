@@ -1,6 +1,11 @@
 import { z } from "zod";
 
 import { ORDER_SUMMARY_STATUS_GROUPS } from "@/features/reports/constants/order-summary";
+import {
+  PULLOUT_REPORT_CONDITIONS,
+  PULLOUT_REPORT_SAP_STATUSES,
+  PULLOUT_REPORT_STATUS_GROUPS,
+} from "@/features/reports/constants/pullout-report";
 
 const isoDate = z
   .string()
@@ -23,6 +28,14 @@ export const datasetParamsSchema = z.object({
   branchId: z.string().min(1).max(64).optional(),
   /** Order summary status groups. Omitted or empty → every non-draft status. */
   orderStatuses: z.array(z.enum(ORDER_SUMMARY_STATUS_GROUPS)).max(ORDER_SUMMARY_STATUS_GROUPS.length).optional(),
+  /** Pull-out report status groups. Omitted or empty → every status but drafts. */
+  pulloutStatuses: z.array(z.enum(PULLOUT_REPORT_STATUS_GROUPS)).max(PULLOUT_REPORT_STATUS_GROUPS.length).optional(),
+  /** Pull-out report unit condition. Omitted or empty → both. */
+  pulloutConditions: z.array(z.enum(PULLOUT_REPORT_CONDITIONS)).max(PULLOUT_REPORT_CONDITIONS.length).optional(),
+  /** Pull-out reason code ids. Omitted or empty → every reason. */
+  pulloutReasonIds: z.array(z.string().min(1).max(64)).max(50).optional(),
+  /** Pull-out report: units Check SAP found, or not yet. Omitted → both. */
+  pulloutSapStatus: z.enum(PULLOUT_REPORT_SAP_STATUSES).optional(),
 });
 
 export type DatasetParams = z.infer<typeof datasetParamsSchema>;

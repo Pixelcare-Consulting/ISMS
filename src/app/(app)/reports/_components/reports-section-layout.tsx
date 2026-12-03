@@ -51,7 +51,7 @@ function resolveReportsDescription(pathname: string): string {
     return "Days in inventory (DII) by branch, stock age, and serial number details.";
   }
   if (pathname.startsWith("/reports/pull-outs")) {
-    return "Branch pull-outs from branch to warehouse with status and reason details.";
+    return "Branch pull-outs by status and date, each with its units, reasons and SAP documents.";
   }
   if (pathname.startsWith("/reports/branch-returns")) {
     return "Branch return and replacement requests with status and service details.";

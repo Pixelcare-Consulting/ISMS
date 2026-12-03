@@ -37,6 +37,8 @@ export interface ReportSectionSpec {
   columns: readonly ReportColumnSpec[];
   /** Groups rows under a header per distinct value of this column. */
   groupBy?: string;
+  /** Column printed in the group header instead of the `groupBy` value (one per group). */
+  groupLabel?: string;
   /** Starts the section on a new page (multi-section reports). */
   newPage?: boolean;
 }
@@ -121,6 +123,30 @@ export const REPORT_DEFINITIONS = {
           { header: "Total CBM", name: "totalCbm", weight: 5, total: true },
           { header: "Created By", name: "createdBy", weight: 7 },
           { header: "SAP Document", name: "sapDocument", weight: 7 },
+        ],
+      },
+    ],
+  },
+  // Each pull-out's line, then its units under it (Keanu, 2026-12-02).
+  pullouts: {
+    title: "Pull-outs",
+    orientation: "LANDSCAPE",
+    fontSize: 7,
+    filters: ["dateRange"],
+    sections: [
+      {
+        datasetKey: "pullouts",
+        groupBy: "pulloutNo",
+        groupLabel: "pulloutLabel",
+        columns: [
+          { header: "Serial No", name: "serialNo", weight: 12 },
+          { header: "SKU", name: "skuCode", weight: 10 },
+          { header: "Model", name: "model", weight: 16 },
+          { header: "Condition", name: "condition", weight: 6 },
+          { header: "Reason", name: "reason", weight: 10 },
+          { header: "Problem Description", name: "problemDescription", weight: 16 },
+          { header: "Remarks", name: "remarks", weight: 12 },
+          { header: "SAP Document", name: "sapDocument", weight: 10 },
         ],
       },
     ],

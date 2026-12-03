@@ -27,7 +27,8 @@ type TransferAuditAction =
   | "transfer.rejected"
   | "transfer.released"
   | "transfer.received"
-  | "transfer.shipment_saved";
+  | "transfer.shipment_saved"
+  | "transfer.attachment_added";
 
 const TRANSFER_ICONS: Readonly<Record<string, ProgressStageIcon>> = {
   [TRANSFER_WORKFLOW_CODE.requested]: "approval",
@@ -47,6 +48,7 @@ function asTransferAuditAction(action: string): TransferAuditAction | null {
     case "transfer.released":
     case "transfer.received":
     case "transfer.shipment_saved":
+    case "transfer.attachment_added":
       return action;
     default:
       return null;
@@ -69,6 +71,8 @@ export function transferAuditLabel(action: string): string {
       return "Units received";
     case "transfer.shipment_saved":
       return "Waybill and schedule saved";
+    case "transfer.attachment_added":
+      return "File attached";
     default: {
       const unreachable: never = known;
       return unreachable;

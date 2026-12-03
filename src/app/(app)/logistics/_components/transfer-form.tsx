@@ -13,17 +13,19 @@ import {
   CompactModelCell,
   type CompactLineColumn,
 } from "@/components/compact-line-table";
+import { DocumentAttachmentPicker } from "@/components/document-attachment-picker";
 import { RecordFieldGrid, RecordReadout, RecordSection, RecordSheet } from "@/components/record-section";
 
 import {
   approveTransferAction,
   executeTransferAction,
-  listBranchesForLogisticsAction,
+  listTransferBranchesAction,
   listTransferModelsAction,
   listTransferSerialsAction,
   receiveTransferAction,
   rejectTransferAction,
   rejectTransferSerialAction,
+  uploadTransferAttachmentAction,
 } from "@/features/logistics/actions/logistics.actions";
 import type { LogisticsActionCapabilities } from "@/features/logistics/constants/logistics-permissions";
 import {
@@ -67,7 +69,6 @@ import { Textarea } from "@/components/ui/textarea";
 export interface TransferCreateInput {
   fromBranchId: string;
   toBranchId: string;
-  modelId: string;
   quantity: number;
   serialNumberIds: string[];
   lineRemarks?: TransferLineRemarks;
@@ -104,7 +105,7 @@ interface TransferFormProps {
   detail?: TransferDetail | null;
   onSubmit?: (
     input: TransferCreateInput,
-  ) => Promise<{ error?: string; transferNo?: string }>;
+  ) => Promise<{ error?: string; id?: string; transferNo?: string }>;
   onCreated?: () => void;
   onUpdated?: () => void;
   onCreateStateChange?: (state: TransferCreateState) => void;
@@ -134,6 +135,14 @@ interface FreeSerial {
   inventoryCode: string;
   inventoryStatus: TransferInventoryStatus;
 }
+
+/** Free serials per model, loaded on demand for the releasing branch a row's model is chosen on. */
+interface SerialCache {
+  branchId: string;
+  byModel: Record<string, FreeSerial[]>;
+}
+
+const NO_SERIALS: FreeSerial[] = [];
 
 type PendingConfirm =
   | { type: "approve" }
@@ -244,6 +253,10 @@ function successMessage(confirm: PendingConfirm): string {
 function modelLabel(model: { skuCode: string; name: string } | null | undefined): string {
   if (!model) return "—";
   return `${model.skuCode} — ${model.name}`;
+}
+
+function modelsLabel(models: readonly { skuCode: string; name: string }[]): string {
+  return models.length > 0 ? models.map(modelLabel).join(", ") : "—";
 }
 
 type TransferLineRow = TransferDetail["lines"][number];
@@ -447,7 +460,7 @@ function transferWorkspaceKind(code: string): TransferWorkspaceKind {
 function workspaceDescription(kind: TransferWorkspaceKind): string {
   switch (kind) {
     case "waiting":
-      return "Review the releasing branch, receiving branch, model, and serials.";
+      return "Review the releasing branch, receiving branch, models, and serials.";
     case "release":
       return "These units are approved and ready to leave the releasing branch.";
     case "transit":
@@ -455,9 +468,9 @@ function workspaceDescription(kind: TransferWorkspaceKind): string {
     case "accepted":
       return "These units were accepted at the receiving branch.";
     case "stopped":
-      return "This transfer is closed. The branches, model, and serials stay here for reference.";
+      return "This transfer is closed. The branches, models, and serials stay here for reference.";
     case "recorded":
-      return "Releasing branch, receiving branch, model, and serials.";
+      return "Releasing branch, receiving branch, models, and serials.";
     default: {
       const unreachable: never = kind;
       return unreachable;
@@ -525,6 +538,42 @@ function onTheWayLine(count: number): string {
   return `${count} serials are still on the way.`;
 }
 
+function transferAttachmentHref(attachmentId: string): string {
+  return `/api/logistics/transfer-attachments/${encodeURIComponent(attachmentId)}`;
+}
+
+/** Uploads one file at a time after the transfer exists. Returns the first failure, if any. */
+async function uploadTransferAttachments(transferId: string, files: readonly File[]): Promise<string | null> {
+  for (const file of files) {
+    const formData = new FormData();
+    formData.set("transferId", transferId);
+    formData.set("file", file);
+    const result = await uploadTransferAttachmentAction(formData);
+    if ("error" in result) return `${file.name}: ${result.error}`;
+  }
+  return null;
+}
+
+function TransferAttachmentLinks({ attachments }: { attachments: TransferDetail["attachments"] }) {
+  if (attachments.length === 0) return <span className="text-muted-foreground">No files attached.</span>;
+  return (
+    <ul className="space-y-1">
+      {attachments.map((attachment) => (
+        <li key={attachment.id}>
+          <a
+            href={transferAttachmentHref(attachment.id)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="break-all underline underline-offset-2 hover:text-primary"
+          >
+            {attachment.fileName}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function TransferPageWorkspace({
   detail,
   canReceive,
@@ -564,12 +613,23 @@ function TransferPageWorkspace({
             <RecordReadout label="Releasing branch" value={detail.fromBranch.name} />
             <RecordReadout label="Receiving branch" value={detail.toBranch.name} />
             {showsModel(kind) ? (
-              <RecordReadout label="Model" value={modelLabel(detail.model)} wide />
+              <RecordReadout
+                label={detail.models.length > 1 ? "Models" : "Model"}
+                value={modelsLabel(detail.models)}
+                wide
+              />
             ) : null}
             {remarks ? <RecordReadout label="Remarks" value={remarks} wide multiline /> : null}
           </RecordFieldGrid>
         ) : remarks ? (
           <RecordReadout label="Remarks" value={remarks} wide multiline />
+        ) : null}
+        {detail.attachments.length > 0 ? (
+          <RecordReadout
+            label="Attachments"
+            value={<TransferAttachmentLinks attachments={detail.attachments} />}
+            wide
+          />
         ) : null}
         {showsOnTheWay(kind) ? (
           <p className="text-sm">{onTheWayLine(serialsStillOnTheWay(detail))}</p>
@@ -627,16 +687,15 @@ export const TransferForm = forwardRef<TransferFormHandle, TransferFormProps>(
     ref,
   ) {
   const [pending, startTransition] = useTransition();
-  const [branches, setBranches] = useState<{ id: string; name: string; dealerId: string | null }[]>([]);
+  const [branches, setBranches] = useState<
+    { id: string; name: string; dealerId: string | null; releasable: boolean }[]
+  >([]);
   const [rejectRemarks, setRejectRemarks] = useState("");
   const [modelSnapshot, setModelSnapshot] = useState<{ source: string; models: ModelOption[] }>({
     source: "",
     models: [],
   });
-  const [serialSnapshot, setSerialSnapshot] = useState<{ source: string; serials: FreeSerial[] }>({
-    source: "",
-    serials: [],
-  });
+  const [serialCache, setSerialCache] = useState<SerialCache>({ branchId: "", byModel: {} });
   const [fromBranchId, setFromBranchId] = useState("");
   const [toBranchId, setToBranchId] = useState("");
   const [rows, setRows] = useState<DraftRow[]>(() => [emptyDraftRow()]);
@@ -645,22 +704,31 @@ export const TransferForm = forwardRef<TransferFormHandle, TransferFormProps>(
   const [draftTransferNo] = useState(() => (mode === "create" ? nextTransferNo() : ""));
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
   const [submitConfirmOpen, setSubmitConfirmOpen] = useState(false);
+  const [files, setFiles] = useState<File[]>([]);
 
-  const lockedModelId = rows[0]?.modelId ?? "";
-  const serialSource =
-    mode === "create" && fromBranchId && lockedModelId ? `${fromBranchId}:${lockedModelId}` : "";
   const models = modelSnapshot.source === fromBranchId ? modelSnapshot.models : [];
   const modelsLoading = mode === "create" && Boolean(fromBranchId) && modelSnapshot.source !== fromBranchId;
-  const serials = serialSnapshot.source === serialSource ? serialSnapshot.serials : [];
-  const serialsLoading = Boolean(serialSource) && serialSnapshot.source !== serialSource;
+  const serialsByModel = serialCache.branchId === fromBranchId ? serialCache.byModel : {};
+  const isModelLoaded = (modelId: string) => Object.hasOwn(serialsByModel, modelId);
+  const serialsFor = (modelId: string) => serialsByModel[modelId] ?? NO_SERIALS;
+  // Sorted, comma-joined so the fetch effect re-runs only when the set of unloaded models changes.
+  const unloadedModelKey =
+    mode === "create" && fromBranchId
+      ? [...new Set(rows.map((row) => row.modelId).filter((id) => id && !isModelLoaded(id)))]
+          .sort()
+          .join(",")
+      : "";
+  const serialsLoading = unloadedModelKey !== "";
 
   useEffect(() => {
     if (mode !== "create") return;
     let cancelled = false;
-    void listBranchesForLogisticsAction().then((branchRows) => {
+    void listTransferBranchesAction().then((branchRows) => {
       if (cancelled) return;
       setBranches(branchRows);
-      const preferredFrom = branchRows.find((branch) => inScope(branchScope, branch.id));
+      const preferredFrom = branchRows.find(
+        (branch) => branch.releasable && inScope(branchScope, branch.id),
+      );
       const sameDealer = branchRows.find(
         (branch) =>
           branch.id !== preferredFrom?.id &&
@@ -694,31 +762,40 @@ export const TransferForm = forwardRef<TransferFormHandle, TransferFormProps>(
   }, [mode, fromBranchId]);
 
   useEffect(() => {
-    if (mode !== "create" || !fromBranchId || !lockedModelId) return;
-    const source = `${fromBranchId}:${lockedModelId}`;
+    if (!unloadedModelKey) return;
+    const branchId = fromBranchId;
     let cancelled = false;
-    void listTransferSerialsAction(fromBranchId, lockedModelId).then((result) => {
-      if (cancelled) return;
-      if ("error" in result && result.error) {
-        setSerialSnapshot({ source, serials: [] });
-        toast.error(result.error);
-        return;
-      }
-      if (!("serials" in result)) return;
-      const nextSerials = result.serials;
-      setSerialSnapshot({ source, serials: nextSerials });
+    const store = (modelId: string, serials: FreeSerial[]) => {
+      setSerialCache((current) => ({
+        branchId,
+        byModel: { ...(current.branchId === branchId ? current.byModel : {}), [modelId]: serials },
+      }));
       setRows((current) =>
         current.map((row) =>
-          nextSerials.some((serial) => serial.serialNumberId === row.serialNumberId)
-            ? row
-            : { ...row, serialNumberId: "" },
+          row.modelId === modelId &&
+          row.serialNumberId &&
+          !serials.some((serial) => serial.serialNumberId === row.serialNumberId)
+            ? { ...row, serialNumberId: "" }
+            : row,
         ),
       );
-    });
+    };
+    for (const modelId of unloadedModelKey.split(",")) {
+      void listTransferSerialsAction(branchId, modelId).then((result) => {
+        if (cancelled) return;
+        if ("error" in result && result.error) {
+          store(modelId, []);
+          toast.error(result.error);
+          return;
+        }
+        if (!("serials" in result)) return;
+        store(modelId, result.serials);
+      });
+    }
     return () => {
       cancelled = true;
     };
-  }, [mode, fromBranchId, lockedModelId]);
+  }, [fromBranchId, unloadedModelKey]);
 
   const hasLines = Boolean(detail && detail.lines.length > 0);
   const waiting =
@@ -771,21 +848,22 @@ export const TransferForm = forwardRef<TransferFormHandle, TransferFormProps>(
   const ready =
     mode === "create" &&
     Boolean(onSubmit) &&
-    Boolean(lockedModelId) &&
     Boolean(fromBranchId) &&
     Boolean(toBranchId) &&
     fromBranchId !== toBranchId &&
     dealersMatch &&
     rows.length > 0 &&
-    rows.every((row) => row.serialNumberId) &&
+    rows.every((row) => row.modelId && row.serialNumberId) &&
     new Set(selectedIds).size === selectedIds.length &&
     !serialsLoading;
   const canAddRow =
     mode === "create" &&
-    Boolean(lockedModelId) &&
+    models.length > 0 &&
     !serialsLoading &&
-    rows.every((row) => row.serialNumberId) &&
-    selectedIds.length < serials.length;
+    rows.every((row) => row.serialNumberId);
+  const emptyModelChosen = rows.some(
+    (row) => row.modelId && isModelLoaded(row.modelId) && serialsFor(row.modelId).length === 0,
+  );
 
   function warnIfDifferentDealer(fromId: string, toId: string) {
     const from = branches.find((branch) => branch.id === fromId);
@@ -799,7 +877,7 @@ export const TransferForm = forwardRef<TransferFormHandle, TransferFormProps>(
   function resetDraft(nextFrom = "") {
     setFromBranchId(nextFrom);
     setModelSnapshot({ source: "", models: [] });
-    setSerialSnapshot({ source: "", serials: [] });
+    setSerialCache({ branchId: "", byModel: {} });
     setRows([emptyDraftRow()]);
     setSelectedKeys(new Set());
     warnIfDifferentDealer(nextFrom, toBranchId);
@@ -810,8 +888,12 @@ export const TransferForm = forwardRef<TransferFormHandle, TransferFormProps>(
     warnIfDifferentDealer(fromBranchId, nextTo);
   }
 
-  function setFirstModel(modelId: string) {
-    setRows((current) => current.map((row) => ({ ...row, modelId, serialNumberId: "" })));
+  function setRowModel(key: string, modelId: string) {
+    setRows((current) =>
+      current.map((row) =>
+        row.key === key && row.modelId !== modelId ? { ...row, modelId, serialNumberId: "" } : row,
+      ),
+    );
   }
 
   function setRowSerial(key: string, serialNumberId: string) {
@@ -826,7 +908,13 @@ export const TransferForm = forwardRef<TransferFormHandle, TransferFormProps>(
 
   function addRow() {
     if (!canAddRow) return;
-    setRows((current) => [...current, emptyDraftRow(current[0]?.modelId ?? "")]);
+    setRows((current) => {
+      // Carry the last row's model while it still has a free serial, since most requests repeat one.
+      const lastModelId = current[current.length - 1]?.modelId ?? "";
+      const taken = new Set(current.map((row) => row.serialNumberId));
+      const hasFree = serialsFor(lastModelId).some((serial) => !taken.has(serial.serialNumberId));
+      return [...current, emptyDraftRow(hasFree ? lastModelId : "")];
+    });
   }
 
   function toggleAll(on: boolean) {
@@ -851,9 +939,7 @@ export const TransferForm = forwardRef<TransferFormHandle, TransferFormProps>(
     });
     setRows((current) => {
       const next = current.filter((row) => !keys.has(row.key));
-      if (next.length === 0) return [emptyDraftRow()];
-      const modelId = next[0]?.modelId ?? "";
-      return next.map((row) => ({ ...row, modelId }));
+      return next.length === 0 ? [emptyDraftRow()] : next;
     });
   }
 
@@ -881,7 +967,6 @@ export const TransferForm = forwardRef<TransferFormHandle, TransferFormProps>(
       const result = await onSubmit({
         fromBranchId,
         toBranchId,
-        modelId: lockedModelId,
         quantity: rows.length,
         serialNumberIds,
         lineRemarks,
@@ -894,6 +979,10 @@ export const TransferForm = forwardRef<TransferFormHandle, TransferFormProps>(
       toast.success(
         result.transferNo ? `Transfer ${result.transferNo} submitted` : "Transfer submitted",
       );
+      const attachError = result.id ? await uploadTransferAttachments(result.id, files) : null;
+      if (attachError) {
+        toast.error(`The transfer was saved, but a file was not attached. ${attachError}`);
+      }
       onCreated?.();
     });
   }
@@ -982,7 +1071,7 @@ export const TransferForm = forwardRef<TransferFormHandle, TransferFormProps>(
             <SearchableSelect
               id="transfer-from-branch"
               options={branches
-                .filter((branch) => inScope(branchScope, branch.id))
+                .filter((branch) => branch.releasable && inScope(branchScope, branch.id))
                 .map((branch) => ({ id: branch.id, label: branch.name }))}
               value={fromBranchId}
               onChange={(next) => resetDraft(next)}
@@ -1048,6 +1137,28 @@ export const TransferForm = forwardRef<TransferFormHandle, TransferFormProps>(
           </dd>
         </div>
       )}
+      {mode === "create" ? (
+        <div className="min-w-0 sm:col-span-2">
+          <dt className="text-xs text-muted-foreground">
+            <label htmlFor="transfer-attachments">Attachments</label>
+          </dt>
+          <dd className="mt-1 text-sm">
+            <DocumentAttachmentPicker
+              id="transfer-attachments"
+              files={files}
+              onFilesChange={setFiles}
+              disabled={pending}
+            />
+          </dd>
+        </div>
+      ) : detail ? (
+        <div className="min-w-0 sm:col-span-2">
+          <dt className="text-xs text-muted-foreground">Attachments</dt>
+          <dd className="mt-1 text-sm">
+            <TransferAttachmentLinks attachments={detail.attachments} />
+          </dd>
+        </div>
+      ) : null}
     </dl>
   );
 
@@ -1182,12 +1293,14 @@ export const TransferForm = forwardRef<TransferFormHandle, TransferFormProps>(
             </thead>
             <tbody>
             {rows.map((row, index) => {
+                  const rowSerials = serialsFor(row.modelId);
+                  const rowSerialsLoading = Boolean(row.modelId) && !isModelLoaded(row.modelId);
                   const taken = new Set(
                     rows
                       .filter((other) => other.key !== row.key && other.serialNumberId)
                       .map((other) => other.serialNumberId),
                   );
-                  const serialOptions = serials
+                  const serialOptions = rowSerials
                     .filter(
                       (serial) =>
                         serial.serialNumberId === row.serialNumberId ||
@@ -1218,12 +1331,12 @@ export const TransferForm = forwardRef<TransferFormHandle, TransferFormProps>(
                             label: modelLabel(model),
                           }))}
                           ariaLabel={`Model for row ${index + 1}`}
-                          value={index === 0 ? row.modelId : lockedModelId}
-                          onChange={index === 0 ? setFirstModel : () => undefined}
+                          value={row.modelId}
+                          onChange={(next) => setRowModel(row.key, next)}
                           placeholder={modelsLoading ? "Loading models…" : "Select model…"}
                           searchPlaceholder="Search models…"
                           emptyMessage="No free serials for a model at this branch."
-                          disabled={pending || index > 0 || modelsLoading || models.length === 0}
+                          disabled={pending || modelsLoading || models.length === 0}
                           popoverClassName={POPOVER_CLASS}
                         />
                       </td>
@@ -1234,22 +1347,24 @@ export const TransferForm = forwardRef<TransferFormHandle, TransferFormProps>(
                           value={row.serialNumberId}
                           onChange={(next) => setRowSerial(row.key, next)}
                           placeholder={
-                            !lockedModelId
+                            !row.modelId
                               ? "Select a model first…"
-                              : serialsLoading
+                              : rowSerialsLoading
                                 ? "Loading serials…"
                                 : "Select serial…"
                           }
                           searchPlaceholder="Search serials…"
                           emptyMessage="No stock or defective serials are free for this model."
-                          disabled={pending || !lockedModelId || serialsLoading || serials.length === 0}
+                          disabled={
+                            pending || !row.modelId || rowSerialsLoading || rowSerials.length === 0
+                          }
                           popoverClassName={SERIAL_POPOVER_CLASS}
                         />
                       </td>
                       <td className="px-2 py-2 align-middle">
                         <InventoryStatusCell
                           status={
-                            serials.find((serial) => serial.serialNumberId === row.serialNumberId)
+                            rowSerials.find((serial) => serial.serialNumberId === row.serialNumberId)
                               ?.inventoryStatus
                           }
                         />
@@ -1304,12 +1419,12 @@ export const TransferForm = forwardRef<TransferFormHandle, TransferFormProps>(
             No stock or defective serials are free at this branch.
           </p>
         ) : null}
-        {mode === "create" && lockedModelId && !serialsLoading && serials.length === 0 ? (
+        {mode === "create" && emptyModelChosen ? (
           <p
             role="status"
             className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950"
           >
-            No stock or defective serials are free for this model.
+            No stock or defective serials are free for a chosen model.
           </p>
         ) : null}
         {!pageLayout && detail?.notes?.trim() ? (

@@ -35,7 +35,7 @@ const EMPTY_DOCUMENT_ACTIONS: TransferDocumentActions = {
 interface TransferRequestDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSubmit: (input: TransferCreateInput) => Promise<{ error?: string; transferNo?: string }>;
+  onSubmit: (input: TransferCreateInput) => Promise<{ error?: string; id?: string; transferNo?: string }>;
   onCreated: () => void;
   currentUserName?: string;
   capabilities?: LogisticsActionCapabilities;

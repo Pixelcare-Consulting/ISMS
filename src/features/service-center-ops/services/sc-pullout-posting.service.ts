@@ -49,9 +49,13 @@ import {
   planPulloutLineDelete,
   planPulloutReject,
   planPulloutUpdateList,
+  pulloutDeliveryData,
+  PULLOUT_DELIVERY_EDIT_ERROR,
+  PULLOUT_DELIVERY_EDITABLE,
   PULLOUT_LINE_DECISION,
   pulloutCondition,
   type PulloutDecisionLineView,
+  type PulloutDeliveryInput,
   type PulloutStatus,
 } from "@/features/logistics/services/pullout-posting.planner";
 import {
@@ -1118,18 +1122,8 @@ export const scPulloutPostingService = {
         await tx.serviceCenterPullout.update({
           where: { id: fresh.id },
           data: {
-            waybillNo: input.waybillNo === undefined ? fresh.waybillNo : input.waybillNo?.trim() || null,
-            courierName:
-              input.courierName === undefined ? fresh.courierName : input.courierName?.trim() || null,
+            ...pulloutDeliveryData(fresh, input, actor.userId),
             notes: input.notes === undefined ? fresh.notes : input.notes?.trim() || null,
-            ...(input.actualScheduledDate === undefined
-              ? {}
-              : { actualScheduledDate: input.actualScheduledDate }),
-            // Scheduled by follows the schedule, not whoever saved an unrelated edit.
-            ...(input.scheduledAt === undefined ||
-            input.scheduledAt?.getTime() === fresh.scheduledAt?.getTime()
-              ? {}
-              : { scheduledAt: input.scheduledAt, scheduledById: input.scheduledAt ? actor.userId : null }),
           },
         });
         await writePulloutHistory(tx, {
@@ -1147,6 +1141,30 @@ export const scPulloutPostingService = {
       });
     } catch (error) {
       throw postingError(error, "Failed to save the pull-out list");
+    }
+    return { id: current.id };
+  },
+
+  /** In transit only: changes the waybill, courier, schedule and actual date, nothing else. */
+  async updateDelivery(actor: PostingActor, input: PulloutDeliveryInput & { pulloutId: string }) {
+    const current = await requirePullout(prisma, actor.tenantId, input.pulloutId);
+    await authorizeScPullout(actor, "updateList", current.serviceCenterId);
+    if (!PULLOUT_DELIVERY_EDITABLE.includes(current.status)) {
+      throw new Error(PULLOUT_DELIVERY_EDIT_ERROR);
+    }
+
+    try {
+      await prisma.$transaction(async (tx) => {
+        // Status in the filter: a pull-out cancelled or pulled out meanwhile is not touched.
+        const saved = await tx.serviceCenterPullout.updateMany({
+          where: { id: current.id, tenantId: actor.tenantId, statusCodeId: current.statusCodeId },
+          data: pulloutDeliveryData(current, input, actor.userId),
+        });
+        assertExclusiveClaim(saved.count, 1, UPDATED_ELSEWHERE);
+        await audit(tx, actor, current.id, "pullout.delivery_updated", { pulloutNo: current.pulloutNo });
+      });
+    } catch (error) {
+      throw postingError(error, "Failed to save the delivery details");
     }
     return { id: current.id };
   },

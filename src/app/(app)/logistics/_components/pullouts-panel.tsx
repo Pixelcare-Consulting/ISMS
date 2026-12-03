@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { PulloutsCheckSapButton } from "@/app/(app)/logistics/_components/pullouts-check-sap-button";
 import { PulloutRequestDialog } from "@/app/(app)/logistics/_components/pullout-request-dialog";
 import { usePulloutSource } from "@/app/(app)/logistics/_components/pullout-source";
 import type { PulloutActionCapabilities } from "@/features/logistics/constants/logistics-permissions";
@@ -263,6 +264,7 @@ export function PulloutsPanel({
       toolbarActions={
         <>
         <LogisticsListViewSwitch />
+        {capabilities.canManage ? <PulloutsCheckSapButton /> : null}
         {capabilities.canCreate ? (
           <Button
             size="sm"

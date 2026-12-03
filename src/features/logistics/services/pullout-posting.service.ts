@@ -22,6 +22,7 @@ import {
 import { settlePulloutCancelInSap } from "@/features/logistics/services/pullout-cancel.runner";
 import type { PulloutSapDocType } from "@/features/logistics/lib/pullout-sap-document";
 import { recordedProblemsBySerial } from "@/features/logistics/services/pullout-recorded-problems";
+import { assertExclusiveClaim } from "@/features/logistics/services/delivery-posting.planner";
 import type { AllocatableSerial } from "@/features/logistics/services/posting-planner-types";
 import {
   assertActiveChecklist,
@@ -46,7 +47,11 @@ import {
   planPulloutLineDelete,
   planPulloutReject,
   planPulloutUpdateList,
+  pulloutDeliveryData,
+  PULLOUT_DELIVERY_EDIT_ERROR,
+  PULLOUT_DELIVERY_EDITABLE,
   PULLOUT_LINE_DECISION,
+  type PulloutDeliveryInput,
   pulloutCondition,
   type PulloutConditionView,
   type PulloutDecisionLineView,
@@ -1268,21 +1273,8 @@ export const pulloutPostingService = {
         await tx.branchPullout.update({
           where: { id: fresh.id },
           data: {
-            waybillNo: input.waybillNo === undefined ? fresh.waybillNo : input.waybillNo?.trim() || null,
-            courierName:
-              input.courierName === undefined ? fresh.courierName : input.courierName?.trim() || null,
+            ...pulloutDeliveryData(fresh, input, actor.userId),
             notes: input.notes === undefined ? fresh.notes : input.notes?.trim() || null,
-            ...(input.actualScheduledDate === undefined
-              ? {}
-              : { actualScheduledDate: input.actualScheduledDate }),
-            // Scheduled by follows the schedule, not whoever saved an unrelated edit.
-            ...(input.scheduledAt === undefined ||
-            input.scheduledAt?.getTime() === fresh.scheduledAt?.getTime()
-              ? {}
-              : {
-                  scheduledAt: input.scheduledAt,
-                  scheduledById: input.scheduledAt ? actor.userId : null,
-                }),
           },
         });
         await writePulloutHistory(tx, {
@@ -1306,6 +1298,41 @@ export const pulloutPostingService = {
       });
     } catch (error) {
       throw postingError(error, "Failed to save the pull-out list");
+    }
+
+    return { id: current.id, pulloutNo: current.pulloutNo };
+  },
+
+  /** In transit only: changes the waybill, courier, schedule and actual date, nothing else. */
+  async updateDelivery(actor: PostingActor, input: PulloutDeliveryInput & { pulloutId: string }) {
+    const current = await loadPullout(prisma, actor.tenantId, input.pulloutId);
+    if (!current) throw new Error("Pull-out not found");
+    await authorizePosting(actor, "pullout.updateList", current.branchId);
+    if (!PULLOUT_DELIVERY_EDITABLE.includes(current.status)) {
+      throw new Error(PULLOUT_DELIVERY_EDIT_ERROR);
+    }
+
+    try {
+      await prisma.$transaction(async (tx) => {
+        // Status in the filter: a pull-out cancelled or pulled out meanwhile is not touched.
+        const saved = await tx.branchPullout.updateMany({
+          where: { id: current.id, tenantId: actor.tenantId, statusCodeId: current.statusCodeId },
+          data: pulloutDeliveryData(current, input, actor.userId),
+        });
+        assertExclusiveClaim(saved.count, 1, "This pull-out was updated by someone else");
+        await tx.auditLog.create({
+          data: {
+            tenantId: actor.tenantId,
+            userId: actor.userId,
+            action: "pullout.delivery_updated",
+            entityType: "BranchPullout",
+            entityId: current.id,
+            metadata: { pulloutNo: current.pulloutNo },
+          },
+        });
+      });
+    } catch (error) {
+      throw postingError(error, "Failed to save the delivery details");
     }
 
     return { id: current.id, pulloutNo: current.pulloutNo };

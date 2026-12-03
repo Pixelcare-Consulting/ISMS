@@ -521,12 +521,8 @@ export const appNavigation: NavEntry[] = [
             href: "/reports/pull-outs",
             label: "Pull-outs",
             icon: ArrowUpToLine,
-            anyPermissions: [
-              "reports.view",
-              "logistics.view",
-              "logistics.create",
-              "logistics.manage",
-            ],
+            // Same list as PULLOUT_REPORT_ACCESS.
+            anyPermissions: ["reports.view", "pullouts.view"],
           },
         ],
       },

@@ -14,6 +14,7 @@ import {
 } from "@/features/reports/lib/report-branch-scope";
 import {
   INVENTORY_REPORT_ACCESS,
+  PULLOUT_REPORT_ACCESS,
   REPORT_ACCESS,
   SALES_REPORT_ACCESS,
   TRANSFER_REPORT_ACCESS,
@@ -21,6 +22,8 @@ import {
 import { dailyStockReportService } from "@/features/reports/services/daily-stock-report.service";
 import { orderSummaryStatuses } from "@/features/reports/constants/order-summary";
 import { orderSummaryReportService } from "@/features/reports/services/order-summary-report.service";
+import { pulloutReportGroups } from "@/features/reports/constants/pullout-report";
+import { pulloutReportService } from "@/features/reports/services/pullout-report.service";
 import { manilaDayWindow, manilaTodayIso } from "@/features/orders/utils/manila-calendar";
 import { buildInventoryReportRows } from "@/features/reports/services/inventory-report.service";
 import { processedOrdersReportService } from "@/features/reports/services/processed-orders-report.service";
@@ -99,6 +102,14 @@ function dateRange(params: DatasetParams) {
   };
 }
 
+/** From/To as Manila day windows; defaults to today, and a missing end to the start's day. */
+function manilaRange(params: DatasetParams) {
+  return {
+    from: manilaDayWindow(params.from ?? manilaTodayIso()),
+    to: manilaDayWindow(params.to ?? params.from ?? manilaTodayIso()),
+  };
+}
+
 /** Maps positional rows (inventory workbook shape) onto catalog column names. */
 function rowsFromCells(key: DatasetKey, cells: (string | number | null | undefined)[][]): DatasetRow[] {
   const columns = DATASET_CATALOG[key].columns;
@@ -165,8 +176,7 @@ const DATASETS: Record<DatasetKey, DatasetDefinition> = {
     canAccess: anyOf(REPORT_ACCESS),
     load: async (ctx, params) => {
       // Manila days, so "today" means the branch's today. A missing end runs to the start's day.
-      const from = manilaDayWindow(params.from ?? manilaTodayIso());
-      const to = manilaDayWindow(params.to ?? params.from ?? manilaTodayIso());
+      const { from, to } = manilaRange(params);
       if (!from || !to) return [];
       return asRows(
         await orderSummaryReportService.listRows(ctx.tenantId, {
@@ -174,6 +184,25 @@ const DATASETS: Record<DatasetKey, DatasetDefinition> = {
           to: to.end,
           statuses: orderSummaryStatuses(params.orderStatuses),
           branchIds: await scopedBranchIds(ctx, params),
+        }),
+      );
+    },
+  },
+  pullouts: {
+    canAccess: anyOf(PULLOUT_REPORT_ACCESS),
+    load: async (ctx, params) => {
+      // Manila days, as on Order summary. A missing end runs to the start's day.
+      const { from, to } = manilaRange(params);
+      if (!from || !to) return [];
+      return asRows(
+        await pulloutReportService.listRows(ctx.tenantId, {
+          from: from.start,
+          to: to.end,
+          statusGroups: pulloutReportGroups(params.pulloutStatuses),
+          branchIds: await scopedBranchIds(ctx, params),
+          conditions: params.pulloutConditions,
+          reasonCodeIds: params.pulloutReasonIds,
+          sapStatus: params.pulloutSapStatus,
         }),
       );
     },

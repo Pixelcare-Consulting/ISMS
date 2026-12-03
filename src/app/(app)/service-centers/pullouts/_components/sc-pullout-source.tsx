@@ -10,6 +10,7 @@ import {
   approveScPulloutAction,
   approveScPulloutLineAction,
   cancelScPulloutAction,
+  checkInTransitScPulloutsSapAction,
   checkScPulloutSapAction,
   createScPulloutAction,
   deleteScPulloutLineAction,
@@ -18,6 +19,7 @@ import {
   listScPulloutSerialsAction,
   rejectScPulloutAction,
   releaseScPulloutAction,
+  updateScPulloutDeliveryAction,
   updateScPulloutListAction,
   uploadScPulloutAttachmentAction,
 } from "@/features/service-center-ops/actions/sc-pullouts.actions";
@@ -60,8 +62,10 @@ const SC_PULLOUT_SOURCE: PulloutSource = {
     approve: (pulloutId) => approveScPulloutAction(pulloutId),
     reject: (pulloutId) => rejectScPulloutAction(pulloutId),
     updateList: (pulloutId, input) => updateScPulloutListAction(pulloutId, input),
+    updateDelivery: (pulloutId, input) => updateScPulloutDeliveryAction(pulloutId, input),
     release: (pulloutId) => releaseScPulloutAction(pulloutId),
     checkSap: (pulloutId) => checkScPulloutSapAction(pulloutId),
+    checkSapAll: () => checkInTransitScPulloutsSapAction(),
     cancel: (pulloutId) => cancelScPulloutAction(pulloutId),
   },
 };

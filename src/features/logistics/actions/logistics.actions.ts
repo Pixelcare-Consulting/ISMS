@@ -47,7 +47,10 @@ import {
   type PulloutChecklistOptions,
 } from "@/features/logistics/services/pullout-checklist-options";
 import { pulloutPostingService } from "@/features/logistics/services/pullout-posting.service";
-import { checkPulloutInSap } from "@/features/logistics/services/pullout-sap-check.service";
+import {
+  checkInTransitPulloutsInSap,
+  checkPulloutInSap,
+} from "@/features/logistics/services/pullout-sap-check.service";
 import { transferPostingService } from "@/features/logistics/services/transfer-posting.service";
 import {
   resolveCreateBranchScope,
@@ -67,10 +70,11 @@ import {
   resolveLogisticsBranchScope,
   transferListWhere,
 } from "@/features/logistics/lib/transfer-visibility";
-import { parseManilaDateTime, parseScheduleDate } from "@/features/logistics/lib/shipment";
 import {
-  optionalFormDate,
+  parsePulloutDeliveryForm,
   PULLOUT_CREATE_INPUT_ERROR,
+  PULLOUT_DELIVERY_DATE_ERROR,
+  pulloutDeliverySchema,
   pulloutListSchema,
   pulloutSchema,
 } from "@/features/logistics/schemas/pullout.schema";
@@ -135,7 +139,6 @@ const deliverySchema = z.object({ branchId: z.string().min(1) });
 const transferSchema = z.object({
   fromBranchId: z.string().min(1),
   toBranchId: z.string().min(1),
-  modelId: z.string().min(1),
   quantity: z.number().int().positive(),
   serialNumberIds: z.array(z.string().min(1)).min(1),
   lineRemarks: transferLineRemarksSchema,
@@ -449,9 +452,9 @@ function revalidateTransfer(id: string) {
   revalidatePath("/inventory");
 }
 
-function revalidatePullout(id: string) {
+function revalidatePullout(id?: string) {
   revalidateLogisticsPaths();
-  revalidatePath(`/logistics/pickups/${id}`);
+  if (id) revalidatePath(`/logistics/pickups/${id}`);
   revalidatePath("/operations");
   revalidatePath("/inventory");
 }
@@ -489,13 +492,28 @@ export async function listTransferSerialsAction(branchId: string, modelId: strin
 export async function createTransferAction(input: unknown) {
   const session = await requireAnyPermission([...TRANSFER_PAGE_CREATE_PERMISSIONS]);
   const parsed = transferSchema.safeParse(input);
-  if (!parsed.success) return { error: "Choose branches, a model, and the serials to transfer" };
+  if (!parsed.success) return { error: "Choose branches and the serials to transfer" };
   try {
     const row = await transferPostingService.create(postingActor(session), parsed.data);
     revalidateTransfer(row.id);
     return { success: true as const, id: row.id, transferNo: row.transferNo };
   } catch (error) {
     return actionError(error, "Failed to create transfer");
+  }
+}
+
+export async function uploadTransferAttachmentAction(formData: FormData) {
+  const session = await requireAnyPermission([...TRANSFER_PAGE_CREATE_PERMISSIONS]);
+  const transferId = formData.get("transferId");
+  const file = formData.get("file");
+  if (typeof transferId !== "string" || !transferId) return { error: "Missing transfer reference" };
+  if (!(file instanceof File)) return { error: "No file selected" };
+  try {
+    await transferPostingService.addAttachment(postingActor(session), transferId, file);
+    revalidateTransfer(transferId);
+    return { success: true as const };
+  } catch (error) {
+    return actionError(error, "Failed to attach the file");
   }
 }
 
@@ -720,18 +738,12 @@ export async function updatePulloutListAction(id: string, input: unknown) {
   const session = await requireAnyPermission([...PULLOUT_MANAGE_GATES]);
   const parsed = pulloutListSchema.safeParse(input);
   if (!parsed.success) return { error: "Choose the serials on this list" };
-  const scheduledAt = optionalFormDate(parsed.data.scheduledAt, parseManilaDateTime);
-  const actualScheduledDate = optionalFormDate(parsed.data.actualPulloutDate, parseScheduleDate);
-  if (scheduledAt === "invalid" || actualScheduledDate === "invalid") {
-    return { error: "Enter a valid schedule and actual pull-out date" };
-  }
+  const delivery = parsePulloutDeliveryForm(parsed.data);
+  if (!delivery) return { error: PULLOUT_DELIVERY_DATE_ERROR };
   try {
     await pulloutPostingService.updateList(postingActor(session), {
       pulloutId: id,
-      waybillNo: parsed.data.waybillNo,
-      courierName: parsed.data.courierName,
-      scheduledAt,
-      actualScheduledDate,
+      ...delivery,
       notes: parsed.data.notes,
       serialNumberIds: parsed.data.serialNumberIds,
       addedLines: parsed.data.addedLines,
@@ -740,6 +752,22 @@ export async function updatePulloutListAction(id: string, input: unknown) {
     return { success: true as const };
   } catch (error) {
     return actionError(error, "Failed to save the pull-out list");
+  }
+}
+
+/** In-transit pull-outs: saves only the waybill, courier, schedule and actual date. */
+export async function updatePulloutDeliveryAction(id: string, input: unknown) {
+  const session = await requireAnyPermission([...PULLOUT_MANAGE_GATES]);
+  const parsed = pulloutDeliverySchema.safeParse(input);
+  if (!parsed.success) return { error: "Check the delivery details" };
+  const delivery = parsePulloutDeliveryForm(parsed.data);
+  if (!delivery) return { error: PULLOUT_DELIVERY_DATE_ERROR };
+  try {
+    await pulloutPostingService.updateDelivery(postingActor(session), { pulloutId: id, ...delivery });
+    revalidatePullout(id);
+    return { success: true as const };
+  } catch (error) {
+    return actionError(error, "Failed to save the delivery details");
   }
 }
 
@@ -765,6 +793,18 @@ export async function checkPulloutSapAction(id: string) {
     const result = await checkPulloutInSap(postingActor(session), id);
     revalidatePullout(id);
     if (result.redeliveries.length > 0) revalidatePath("/logistics/deliveries");
+    return { success: true as const, result };
+  } catch (error) {
+    return actionError(error, "Failed to check SAP");
+  }
+}
+
+/** List-level Check SAP: follows every In transit pull-out in the person's scope. */
+export async function checkInTransitPulloutsSapAction() {
+  const session = await requireAnyPermission([...PULLOUT_MANAGE_GATES]);
+  try {
+    const result = await checkInTransitPulloutsInSap(postingActor(session));
+    revalidatePullout();
     return { success: true as const, result };
   } catch (error) {
     return actionError(error, "Failed to check SAP");
@@ -803,6 +843,26 @@ export async function listBranchesForLogisticsAction() {
     orderBy: { name: "asc" },
     select: { id: true, name: true, dealerId: true },
   });
+}
+
+/**
+ * Branches for the transfer create form: every branch, flagged `releasable` when it is in the
+ * person's area of responsibility. Releasing stays AOR-scoped; any branch may receive (client, 2026-12-02).
+ */
+export async function listTransferBranchesAction() {
+  const session = await requireAnyPermission([...TRANSFER_PAGE_CREATE_PERMISSIONS]);
+  const [scope, branches] = await Promise.all([
+    resolveCreateBranchScope(session.user.tenantId, session.user.id),
+    prisma.branch.findMany({
+      where: { tenantId: session.user.tenantId, deletedAt: null },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, dealerId: true },
+    }),
+  ]);
+  return branches.map((branch) => ({
+    ...branch,
+    releasable: scope === null || scope.includes(branch.id),
+  }));
 }
 
 export async function listWarehousesForLogisticsAction() {

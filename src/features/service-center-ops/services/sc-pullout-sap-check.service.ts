@@ -9,6 +9,7 @@ import {
   type PulloutLinkPlan,
   type PulloutSapCheckResult,
 } from "@/features/logistics/lib/pullout-sap-document";
+import type { PulloutSapCheckAllResult } from "@/features/logistics/lib/pullout-sap-check-all";
 import type { PostingActor } from "@/features/logistics/services/posting-support";
 import { pulloutWorkflowId } from "@/features/logistics/services/pullout-line-checklist";
 import { writePulloutHistory } from "@/features/logistics/services/pullout-posting.service";
@@ -16,10 +17,12 @@ import {
   PULLOUT_SAP_CHECK_CLAIM_LOST as CLAIM_LOST,
   pulloutSapCheckCodeIds,
   runPulloutSapCheck,
+  runPulloutSapCheckAll,
   type PulloutRedeliveryApplied,
   type PulloutRedeliveryTarget,
 } from "@/features/logistics/services/pullout-sap-check.runner";
 import { reasonStatusService } from "@/features/reason-status/services/reason-status.service";
+import { resolveScIdsForUser } from "@/features/service-center-ops/services/sc-scope";
 import { scDeliveryNoForDr } from "@/features/service-center-ordering/lib/sc-order-sap-check";
 import {
   authorizeScPullout,
@@ -346,4 +349,20 @@ export async function checkScPulloutInSap(
       applyRedelivery: (redelivery) => applyRedelivery(actor, pullout, redelivery, codes, deliveryCodes),
     },
   );
+}
+
+/** List-level Check SAP: every In transit SC pull-out in the actor's area of responsibility. */
+export async function checkInTransitScPulloutsInSap(actor: PostingActor): Promise<PulloutSapCheckAllResult> {
+  await authorizeScPullout(actor, "checkSap", null);
+  const scope = await resolveScIdsForUser(actor.tenantId, actor.userId, actor.permissions);
+  const pullouts = await prisma.serviceCenterPullout.findMany({
+    where: {
+      tenantId: actor.tenantId,
+      statusCode: { code: PULLOUT_WORKFLOW_CODE.in_transit },
+      ...(scope === null ? {} : { serviceCenterId: { in: scope } }),
+    },
+    select: { id: true, pulloutNo: true },
+    orderBy: { createdAt: "asc" },
+  });
+  return runPulloutSapCheckAll(actor.tenantId, pullouts, (id) => checkScPulloutInSap(actor, id));
 }

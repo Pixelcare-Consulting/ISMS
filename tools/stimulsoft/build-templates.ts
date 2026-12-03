@@ -222,16 +222,19 @@ function addSection(
     group.name = `${prefix}Group`;
     group.height = ROW_HEIGHT + 0.1;
     group.condition = `{${key}.${section.groupBy}}`;
+    if (section.groupLabel) columnMeta(key, section.groupLabel);
     group.components.add(
       textCell(sti, {
         name: `${prefix}GroupText`,
-        text: `{${key}.${section.groupBy}}`,
+        text: `{${key}.${section.groupLabel ?? section.groupBy}}`,
         left: 0,
         width: usableWidth,
         height: ROW_HEIGHT + 0.1,
         bold: true,
         size: fontSize,
         fill: COLORS.groupFill,
+        // A label carries several fields and may need a second line.
+        wrap: Boolean(section.groupLabel),
       }),
     );
     page.components.add(group);

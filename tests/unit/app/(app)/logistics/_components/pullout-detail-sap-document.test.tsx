@@ -32,6 +32,7 @@ function result(overrides: Record<string, unknown> = {}) {
       pulledOutCount: 0,
       redeliveries: [],
       waitingCount: 0,
+      headerPulledOut: false,
       notes: [],
       ...overrides,
     },

@@ -5,6 +5,7 @@ import {
   BRANCH_ORDER_STATUS_LABELS,
   BRANCH_ORDER_TYPE_LABELS,
 } from "@/features/orders/constants/order-status";
+import { manilaDateTime } from "@/features/orders/utils/manila-calendar";
 import { prisma } from "@/lib/database/client";
 
 export interface OrderSummaryReportFilters {
@@ -41,22 +42,6 @@ export interface OrderSummaryReportRow {
   createdBy: string;
   /** "SO 97580" / "ITR 12345", or blank before SAP has the document. */
   sapDocument: string;
-}
-
-const MANILA_DATE_TIME = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Asia/Manila",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
-function manilaDateTime(value: Date): { date: string; dateTime: string } {
-  const parts = Object.fromEntries(MANILA_DATE_TIME.formatToParts(value).map((p) => [p.type, p.value]));
-  const date = `${parts.year}-${parts.month}-${parts.day}`;
-  return { date, dateTime: `${date} ${parts.hour}:${parts.minute}` };
 }
 
 function toNumber(value: { toString(): string } | null | undefined): number {

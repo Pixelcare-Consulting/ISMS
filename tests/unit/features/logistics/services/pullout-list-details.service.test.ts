@@ -182,3 +182,67 @@ describe("pulloutPostingService.updateList added serials", () => {
     expect(mockTx.auditLog.create).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("pulloutPostingService.updateDelivery", () => {
+  const scheduledAt = new Date("2026-12-03T01:00:00.000Z");
+  const inTransit = (overrides: Record<string, unknown> = {}) =>
+    mockTx.branchPullout.findFirst.mockResolvedValue({
+      id: "p1",
+      pulloutNo: "PLT-1",
+      branchId: "b1",
+      warehouseId: null,
+      waybillNo: "WB-1",
+      courierName: "LBC",
+      scheduledAt: null,
+      notes: null,
+      statusCodeId: "pullout_workflow-in_transit",
+      statusCode: { code: "in_transit" },
+      lines: [],
+      ...overrides,
+    });
+
+  it("saves only the delivery fields on an in-transit pull-out", async () => {
+    inTransit();
+
+    await pulloutPostingService.updateDelivery(actor, {
+      pulloutId: "p1",
+      waybillNo: " WB-2 ",
+      courierName: "",
+      scheduledAt,
+      actualScheduledDate: null,
+    });
+
+    expect(mockTx.branchPullout.updateMany).toHaveBeenCalledWith({
+      where: { id: "p1", tenantId: "t1", statusCodeId: "pullout_workflow-in_transit" },
+      data: {
+        waybillNo: "WB-2",
+        courierName: null,
+        actualScheduledDate: null,
+        scheduledAt,
+        scheduledById: "u1",
+      },
+    });
+    expect(mockTx.branchPullout.update).not.toHaveBeenCalled();
+    expect(mockTx.branchInventory.updateMany).not.toHaveBeenCalled();
+    expect(mockTx.auditLog.create.mock.calls[0]?.[0].data.action).toBe("pullout.delivery_updated");
+  });
+
+  it("refuses a pull-out that is not in transit", async () => {
+    inTransit({ statusCodeId: "pullout_workflow-pulled_out", statusCode: { code: "pulled_out" } });
+
+    await expect(
+      pulloutPostingService.updateDelivery(actor, { pulloutId: "p1", waybillNo: "WB-2" }),
+    ).rejects.toThrow("Delivery details can be changed only while the pull-out is in transit");
+    expect(mockTx.branchPullout.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("refuses when the pull-out moved on meanwhile", async () => {
+    inTransit();
+    mockTx.branchPullout.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(
+      pulloutPostingService.updateDelivery(actor, { pulloutId: "p1", waybillNo: "WB-2" }),
+    ).rejects.toThrow("This pull-out was updated by someone else");
+    expect(mockTx.auditLog.create).not.toHaveBeenCalled();
+  });
+});

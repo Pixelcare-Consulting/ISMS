@@ -102,7 +102,6 @@ function missingPrior(serialNumberId: string): PlanFailure {
 export function planTransferCreate(input: {
   fromBranchId: string;
   toBranchId: string;
-  modelId: string;
   quantity: number;
   serials: readonly AllocatableSerial[];
 }): TransferCreatePlan | PlanFailure {
@@ -111,9 +110,6 @@ export function planTransferCreate(input: {
   }
   if (input.fromBranchId === input.toBranchId) {
     return { ok: false, error: "Source and receiving branch must differ" };
-  }
-  if (!input.modelId) {
-    return { ok: false, error: "Choose a model" };
   }
   if (!Number.isInteger(input.quantity) || input.quantity < 1) {
     return { ok: false, error: "Quantity must be at least 1" };
@@ -132,9 +128,6 @@ export function planTransferCreate(input: {
 
   const holds: TransferCreatePlan["holds"] = [];
   for (const serial of input.serials) {
-    if (serial.modelId !== input.modelId) {
-      return { ok: false, error: "Every serial must be the model on this request" };
-    }
     const allocation = classifyAllocation(serial);
     if (!allocation.ok) return allocation;
     holds.push({

@@ -118,7 +118,7 @@ export const SC_PULLOUTS_PAGE_TUTORIAL: PageTutorialContent = {
         "Team Lead approves or deletes each unit, or approves them all.",
         "After approval, Logistics enters the waybill and schedule and saves the list.",
         "Send puts every unit in transit (DIT). Sent units no longer count in Service Center Inventory.",
-        "In SAP, put the pull-out no. in the \"Pull Out Number Generated in ISMS\" row field of the IT or Return, then select Check SAP on the pull-out: the units it lists become Pulled out (PO).",
+        "In SAP, put the pull-out no. in the \"Pull Out Number Generated in ISMS\" row field of the IT or Return, then select Check SAP on the pull-out (or Check SAP above the list for every pull-out in transit): the units it lists become Pulled out (PO).",
         "A DR copied from that Return back to the service center becomes a delivery under Deliveries the next time you select Check SAP; accept it there.",
       ],
     },

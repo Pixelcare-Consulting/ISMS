@@ -74,3 +74,20 @@ export function manilaTodayIso(at: Date = new Date()): string {
   const { year, month, day } = manilaDateParts(at);
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
+
+const MANILA_DATE_TIME = new Intl.DateTimeFormat("en-CA", {
+  timeZone: MANILA_TZ,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** An instant as Manila YYYY-MM-DD and YYYY-MM-DD HH:mm, for report rows. */
+export function manilaDateTime(value: Date): { date: string; dateTime: string } {
+  const parts = Object.fromEntries(MANILA_DATE_TIME.formatToParts(value).map((p) => [p.type, p.value]));
+  const date = `${parts.year}-${parts.month}-${parts.day}`;
+  return { date, dateTime: `${date} ${parts.hour}:${parts.minute}` };
+}

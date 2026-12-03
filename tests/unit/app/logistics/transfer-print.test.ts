@@ -25,6 +25,7 @@ const detail = (overrides: Partial<TransferDetail> = {}) =>
     fromBranch: { id: "b1", name: "Branch A" },
     toBranch: { id: "b2", name: "Branch B" },
     lines: [line()],
+    attachments: [],
     // 1 AM on Nov 6 in Manila.
     history: [{ id: "h1", action: "transfer.approved", at: "2026-11-05T17:00:00.000Z", userName: "TL" }],
     ...overrides,

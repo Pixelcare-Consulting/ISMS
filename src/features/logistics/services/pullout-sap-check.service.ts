@@ -16,6 +16,7 @@ import {
   authorizePosting,
   claimHeader,
   claimInventory,
+  resolvePostingBranchScope,
   type PostingActor,
 } from "@/features/logistics/services/posting-support";
 import { writePulloutHistory } from "@/features/logistics/services/pullout-posting.service";
@@ -23,9 +24,11 @@ import {
   PULLOUT_SAP_CHECK_CLAIM_LOST as CLAIM_LOST,
   pulloutSapCheckCodeIds,
   runPulloutSapCheck,
+  runPulloutSapCheckAll,
   type PulloutRedeliveryTarget,
   type PulloutSapCheckLedger,
 } from "@/features/logistics/services/pullout-sap-check.runner";
+import type { PulloutSapCheckAllResult } from "@/features/logistics/lib/pullout-sap-check-all";
 import { SAP_FOLLOW_STATUS } from "@/features/logistics/services/sap-copy-to-follow.planner";
 import { reasonStatusService } from "@/features/reason-status/services/reason-status.service";
 import { prisma } from "@/lib/database/client";
@@ -331,4 +334,20 @@ export async function checkPulloutInSap(
     },
     ledger,
   );
+}
+
+/** List-level Check SAP: every In transit branch pull-out in the actor's area of responsibility. */
+export async function checkInTransitPulloutsInSap(actor: PostingActor): Promise<PulloutSapCheckAllResult> {
+  await authorizePosting(actor, "pullout.checkSap", null);
+  const scope = await resolvePostingBranchScope(actor);
+  const pullouts = await prisma.branchPullout.findMany({
+    where: {
+      tenantId: actor.tenantId,
+      statusCode: { code: PULLOUT_WORKFLOW_CODE.in_transit },
+      ...(scope === null ? {} : { branchId: { in: scope } }),
+    },
+    select: { id: true, pulloutNo: true },
+    orderBy: { createdAt: "asc" },
+  });
+  return runPulloutSapCheckAll(actor.tenantId, pullouts, (id) => checkPulloutInSap(actor, id));
 }

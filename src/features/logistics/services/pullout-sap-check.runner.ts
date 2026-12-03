@@ -1,4 +1,5 @@
 import { PULLOUT_WORKFLOW_CODE } from "@/features/logistics/constants/workflow-codes";
+import type { PulloutSapCheckAllResult } from "@/features/logistics/lib/pullout-sap-check-all";
 import {
   formatPulloutSapDoc,
   planPulloutLinks,
@@ -148,6 +149,54 @@ export async function runPulloutSapCheck(
     pulledOutCount: linkPlan.pullOutIds.length,
     redeliveries: made,
     waitingCount: linkPlan.waitingSerialNos.length,
+    headerPulledOut: finishHeader,
     notes,
   };
+}
+
+/** Leaves room under the server action timeout for the response. */
+const CHECK_ALL_BUDGET_MS = 45_000;
+
+/**
+ * List-level "Check SAP": runs the per-pull-out check on each In transit pull-out, oldest
+ * first, one at a time (one Service Layer session). One pull-out failing does not stop the
+ * rest; stops starting new ones once the time budget is spent and reports how many are left.
+ */
+export async function runPulloutSapCheckAll(
+  tenantId: string,
+  pullouts: readonly { id: string; pulloutNo: string }[],
+  checkOne: (pulloutId: string) => Promise<PulloutSapCheckResult>,
+  options?: { budgetMs?: number },
+): Promise<PulloutSapCheckAllResult> {
+  const result: PulloutSapCheckAllResult = {
+    total: pullouts.length,
+    checked: 0,
+    pulledOutPullouts: 0,
+    pulledOutUnits: 0,
+    redeliveries: 0,
+    waitingUnits: 0,
+    failures: [],
+    notes: [],
+  };
+  if (pullouts.length === 0) return result;
+  if (!(await sapServiceLayerService.getCredentials(tenantId))) throw new Error(NOT_CONNECTED);
+
+  const deadline = Date.now() + (options?.budgetMs ?? CHECK_ALL_BUDGET_MS);
+  for (const pullout of pullouts) {
+    if (Date.now() >= deadline) break;
+    result.checked += 1;
+    try {
+      const one = await checkOne(pullout.id);
+      result.pulledOutUnits += one.pulledOutCount;
+      result.redeliveries += one.redeliveries.length;
+      result.waitingUnits += one.waitingCount;
+      if (one.headerPulledOut) result.pulledOutPullouts += 1;
+      result.notes.push(...one.notes.map((note) => `${pullout.pulloutNo}: ${note}`));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unknown error";
+      logger.warn({ tenantId, pulloutId: pullout.id, err: message }, "pullout sap check all: pull-out not checked");
+      result.failures.push(`${pullout.pulloutNo}: ${message}`);
+    }
+  }
+  return result;
 }

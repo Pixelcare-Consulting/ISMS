@@ -4,6 +4,7 @@ import { branchService } from "@/features/branches/services/branch.service";
 import { manilaDayWindow } from "@/features/orders/utils/manila-calendar";
 import {
   INVENTORY_REPORT_ACCESS,
+  PULLOUT_REPORT_ACCESS,
   REPORT_ACCESS,
   SALES_REPORT_ACCESS,
   TRANSFER_REPORT_ACCESS,
@@ -159,6 +160,22 @@ export async function listInventoryReportStatusOptionsAction() {
     code: c.code,
     name: c.name,
   }));
+}
+
+/** Pull-outs report filter choices: the branches the report covers for this person, and pull-out reasons. */
+export async function listPulloutReportFilterOptionsAction() {
+  const session = await requireAnyPermission([...PULLOUT_REPORT_ACCESS]);
+  const [scope, branches, reasons] = await Promise.all([
+    resolveReportBranchIds(session),
+    branchService.listBranches(session.user.tenantId),
+    reasonStatusService.listActiveCodes(session.user.tenantId, "pullout_reason"),
+  ]);
+  return {
+    branches: branches
+      .filter((branch) => scope === undefined || scope.includes(branch.id))
+      .map((branch) => ({ id: branch.id, name: branch.name })),
+    reasons: reasons.map((reason) => ({ id: reason.id, code: reason.code, name: reason.name })),
+  };
 }
 
 export async function exportInventoryReportXlsxAction(input?: unknown) {

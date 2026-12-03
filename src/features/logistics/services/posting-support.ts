@@ -47,11 +47,15 @@ export async function authorizePosting(
   await authorizeBranchScope(actor, branchId);
 }
 
+/** Branches the actor may post on: `null` means every branch. */
+export async function resolvePostingBranchScope(actor: PostingActor): Promise<string[] | null> {
+  if (isBranchScopeUnrestricted(actor.permissions)) return null;
+  return getUserBranchIds(actor.tenantId, actor.userId);
+}
+
 /** Throws when the branch is outside the actor's area of responsibility. */
 export async function authorizeBranchScope(actor: PostingActor, branchId: string): Promise<void> {
-  const scope = isBranchScopeUnrestricted(actor.permissions)
-    ? null
-    : await getUserBranchIds(actor.tenantId, actor.userId);
+  const scope = await resolvePostingBranchScope(actor);
   const outside = branchScopeError(scope, branchId);
   if (outside) throw new Error(outside);
 }

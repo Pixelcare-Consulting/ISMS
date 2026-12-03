@@ -7,6 +7,7 @@ import {
   approvePulloutLineAction,
   approvePulloutTlAction,
   cancelPulloutAction,
+  checkInTransitPulloutsSapAction,
   checkPulloutSapAction,
   createPulloutAction,
   deletePulloutLineAction,
@@ -15,6 +16,7 @@ import {
   listPulloutSerialsAction,
   rejectPulloutAction,
   releasePulloutAction,
+  updatePulloutDeliveryAction,
   updatePulloutListAction,
   uploadPulloutAttachmentAction,
   type PulloutChecklistOptions,
@@ -81,9 +83,13 @@ export interface PulloutSource {
     approve: (pulloutId: string) => Promise<ActionResult>;
     reject: (pulloutId: string) => Promise<ActionResult>;
     updateList: (pulloutId: string, input: unknown) => Promise<ActionResult>;
+    /** In transit only: waybill, courier, schedule and actual date. */
+    updateDelivery: (pulloutId: string, input: unknown) => Promise<ActionResult>;
     release: (pulloutId: string) => Promise<ActionResult>;
     /** Null where the pull-out ends at Send with no SAP follow-up. */
     checkSap: ((pulloutId: string) => ReturnType<typeof checkPulloutSapAction>) | null;
+    /** List-level Check SAP on every In transit pull-out in scope. Null with no SAP follow-up. */
+    checkSapAll: (() => ReturnType<typeof checkInTransitPulloutsSapAction>) | null;
     /** After Team Lead approval. When sent: closes linked Returns and cancels linked ITs in SAP. */
     cancel: (pulloutId: string) => ReturnType<typeof cancelPulloutAction>;
   };
@@ -122,8 +128,10 @@ export const BRANCH_PULLOUT_SOURCE: PulloutSource = {
     approve: (pulloutId) => approvePulloutTlAction(pulloutId),
     reject: (pulloutId) => rejectPulloutAction(pulloutId),
     updateList: (pulloutId, input) => updatePulloutListAction(pulloutId, input),
+    updateDelivery: (pulloutId, input) => updatePulloutDeliveryAction(pulloutId, input),
     release: (pulloutId) => releasePulloutAction(pulloutId),
     checkSap: checkPulloutSapAction,
+    checkSapAll: checkInTransitPulloutsSapAction,
     cancel: cancelPulloutAction,
   },
 };

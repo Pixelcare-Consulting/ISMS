@@ -93,6 +93,7 @@ export function OrderHistoryDetailView({ order }: { order: OrderHistoryDetail })
 
   return (
     <OrderRecordPage
+      key={order.id}
       backHref={`${ORDER_TYPE_ROUTE[order.orderType]}?tab=history`}
       backLabel="Back to order history"
       context={BRANCH_ORDER_TYPE_LABELS[order.orderType]}

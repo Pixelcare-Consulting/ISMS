@@ -21,7 +21,7 @@ export const PULLOUTS_PAGE_TUTORIAL: PageTutorialContent = {
         "Team Lead approves or deletes each unit, or approves them all.",
         "After approval, Logistics enters the waybill and schedule and saves the list.",
         "Send puts every unit in transit (DIT). Sent units no longer count in Branch Inventory.",
-        "In SAP, put the pull-out number in the IT or Return row field \"Pull Out Number Generated in ISMS\". Then Check SAP on the pull-out marks those units Pulled out (PO). When every unit is in SAP, the pull-out is Pulled out.",
+        "In SAP, put the pull-out number in the IT or Return row field \"Pull Out Number Generated in ISMS\". Then Check SAP on the pull-out marks those units Pulled out (PO), or Check SAP above the list does it for every pull-out in transit. When every unit is in SAP, the pull-out is Pulled out.",
         "A DR copied from that Return (or carrying the pull-out number) is found by the same Check SAP: its units become DIT on a new delivery for the branch to accept.",
       ],
     },

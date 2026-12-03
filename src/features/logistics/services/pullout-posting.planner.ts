@@ -88,6 +88,35 @@ export interface PulloutFinalizePlan {
 const REJECTABLE: readonly PulloutStatus[] = ["pending_tl", "requested"];
 const LISTABLE: readonly PulloutStatus[] = ["for_pullout", "pending_logistics"];
 
+/** Waybill, courier, schedule and actual date stay editable after Send (Keanu, 2026-12-02). */
+export const PULLOUT_DELIVERY_EDITABLE: readonly PulloutStatus[] = ["in_transit"];
+export const PULLOUT_DELIVERY_EDIT_ERROR = "Delivery details can be changed only while the pull-out is in transit";
+
+/** Delivery fields a save may change. `undefined` keeps the stored value, `null` or blank clears it. */
+export interface PulloutDeliveryInput {
+  waybillNo?: string | null;
+  courierName?: string | null;
+  scheduledAt?: Date | null;
+  actualScheduledDate?: Date | null;
+}
+
+/** Header update for the delivery fields, shared by the list save and the in-transit edit. */
+export function pulloutDeliveryData(
+  current: { waybillNo: string | null; courierName: string | null; scheduledAt: Date | null },
+  input: PulloutDeliveryInput,
+  userId: string,
+) {
+  return {
+    waybillNo: input.waybillNo === undefined ? current.waybillNo : input.waybillNo?.trim() || null,
+    courierName: input.courierName === undefined ? current.courierName : input.courierName?.trim() || null,
+    ...(input.actualScheduledDate === undefined ? {} : { actualScheduledDate: input.actualScheduledDate }),
+    // Scheduled by follows the schedule, not whoever saved an unrelated edit.
+    ...(input.scheduledAt === undefined || input.scheduledAt?.getTime() === current.scheduledAt?.getTime()
+      ? {}
+      : { scheduledAt: input.scheduledAt, scheduledById: input.scheduledAt ? userId : null }),
+  };
+}
+
 function missingPrior(serialNumberId: string): PlanFailure {
   return {
     ok: false,

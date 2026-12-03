@@ -49,9 +49,10 @@ interface SheetLines {
 }
 
 /**
- * Read-only Supply Planning review layout for Order History. Order lines show the figures
- * saved when each line joined the order; lines without a saved copy (older orders) fall back
- * to the current worksheet. Quantities, remarks and approvals come from the order lines.
+ * Read-only Supply Planning review layout for Order History. An approval record shows the
+ * figures from Supply Planning's approval. Older copies stay as saved when each line joined
+ * the order. Lines without a saved copy fall back to the current worksheet. Quantities,
+ * remarks and approvals come from the order lines.
  */
 export function OrderReviewLayout({
   orderNumber,
@@ -181,6 +182,7 @@ export function OrderReviewLayout({
             brandId={brandId}
             brandSalesQty={brandSalesQty}
             showApprovedQty={hasApproval}
+            showApprovedAmount={hasApproval}
             approvedQtyEditable={false}
             showSpRemarks
             spRemarksEditable={false}
@@ -226,7 +228,12 @@ function figuresNotice(snapshot: OrderCreationSnapshot | null, liveCount: number
   if (!snapshot) {
     return "This order was saved before review figures were kept, so stock, sales, prices and quota below are current figures.";
   }
-  const saved = `Stock, sales, prices, suggestions and quota as saved on ${formatRequestAt(snapshot.capturedAt)}. CBM uses each model's current CBM.`;
+  const when = formatRequestAt(snapshot.capturedAt);
+  // Orders approved before the approval record existed keep the copy they have.
+  // This note must keep saying those figures are from when they were saved.
+  const saved = snapshot.approvalRecord
+    ? `Stock, sales, prices, and suggestions from Supply Planning's approval on ${when}. CBM uses each model's current CBM.`
+    : `Stock, sales, prices, suggestions and quota as saved on ${when}. CBM uses each model's current CBM.`;
   if (liveCount === 0) return saved;
   const lineWord = liveCount === 1 ? "line has" : "lines have";
   return `${saved} ${liveCount} ${lineWord} no saved copy and show${liveCount === 1 ? "s" : ""} current figures.`;

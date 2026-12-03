@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { parseManilaDateTime, parseScheduleDate } from "@/features/logistics/lib/shipment";
 import { PULLOUT_LINE_REMARKS_MAX } from "@/features/logistics/services/pullout-posting.planner";
 
 const checklistIdList = z.array(z.string().min(1));
@@ -25,16 +26,30 @@ export const pulloutSchema = z.object({
 
 export const PULLOUT_CREATE_INPUT_ERROR = "Choose a branch and the details for each serial";
 
-/** Logistics list save, on branch and service center pull-outs. Dates are form strings. */
-export const pulloutListSchema = z.object({
+/** Delivery details on branch and service center pull-outs. Dates are form strings. */
+export const pulloutDeliverySchema = z.object({
   waybillNo: z.string().optional(),
   courierName: z.string().trim().max(120).optional(),
   scheduledAt: z.string().optional(),
   actualPulloutDate: z.string().optional(),
+});
+
+/** Logistics list save, on branch and service center pull-outs. */
+export const pulloutListSchema = pulloutDeliverySchema.extend({
   notes: z.string().optional(),
   serialNumberIds: z.array(z.string().min(1)).min(1),
   addedLines: z.array(pulloutLineSchema).optional(),
 });
+
+export const PULLOUT_DELIVERY_DATE_ERROR = "Enter a valid schedule and actual pull-out date";
+
+/** Parses the delivery fields of a list or delivery save; `null` when a date is invalid. */
+export function parsePulloutDeliveryForm(data: z.infer<typeof pulloutDeliverySchema>) {
+  const scheduledAt = optionalFormDate(data.scheduledAt, parseManilaDateTime);
+  const actualScheduledDate = optionalFormDate(data.actualPulloutDate, parseScheduleDate);
+  if (scheduledAt === "invalid" || actualScheduledDate === "invalid") return null;
+  return { waybillNo: data.waybillNo, courierName: data.courierName, scheduledAt, actualScheduledDate };
+}
 
 /** Not sent: leave as is. Blank: clear it. */
 export function optionalFormDate(

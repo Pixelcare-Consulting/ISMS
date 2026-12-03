@@ -14,6 +14,9 @@ jest.mock("@/features/reports/services/processed-orders-report.service", () => (
 jest.mock("@/features/reports/services/order-summary-report.service", () => ({
   orderSummaryReportService: { listRows: jest.fn() },
 }));
+jest.mock("@/features/reports/services/pullout-report.service", () => ({
+  pulloutReportService: { listRows: jest.fn() },
+}));
 jest.mock("@/features/reports/services/daily-stock-report.service", () => ({
   dailyStockReportService: { listRows: jest.fn() },
 }));
@@ -29,6 +32,7 @@ jest.mock("@/features/dashboard/services/dashboard-sales.service", () => ({ getD
 
 import { buildInventoryReportRows } from "@/features/reports/services/inventory-report.service";
 import { orderSummaryReportService } from "@/features/reports/services/order-summary-report.service";
+import { pulloutReportService } from "@/features/reports/services/pullout-report.service";
 import { transferReportService } from "@/features/reports/services/transfer-report.service";
 import {
   DatasetAccessError,
@@ -139,6 +143,51 @@ describe("Order summary dataset", () => {
       }),
     );
     expect(listOrderSummary.mock.calls[0][1].statuses).toHaveLength(7);
+  });
+});
+
+describe("pull-outs dataset", () => {
+  const listPullouts = pulloutReportService.listRows as jest.Mock;
+
+  it("opens with the reports or Pull-outs checkbox only", () => {
+    expect(canAccessDataset("pullouts", ["reports.view"])).toBe(true);
+    expect(canAccessDataset("pullouts", ["pullouts.view"])).toBe(true);
+    expect(canAccessDataset("pullouts", ["logistics.view"])).toBe(false);
+  });
+
+  it("passes Manila days and every filter through", async () => {
+    branchIds.mockResolvedValue(["b1", "b2"]);
+    listPullouts.mockResolvedValue([]);
+    await loadDataset("pullouts", ctx(["pullouts.view"]), {
+      from: "2026-12-02",
+      pulloutStatuses: ["IN_TRANSIT"],
+      branchId: "b2",
+      pulloutConditions: ["DEF"],
+      pulloutReasonIds: ["r1"],
+      pulloutSapStatus: "NOT_IN_SAP",
+    });
+    expect(listPullouts).toHaveBeenCalledWith("t1", {
+      from: new Date("2026-12-01T16:00:00.000Z"),
+      to: new Date("2026-12-02T15:59:59.999Z"),
+      statusGroups: ["IN_TRANSIT"],
+      branchIds: ["b2"],
+      conditions: ["DEF"],
+      reasonCodeIds: ["r1"],
+      sapStatus: "NOT_IN_SAP",
+    });
+  });
+
+  it("lists every status when none is picked", async () => {
+    branchIds.mockResolvedValue(["b1"]);
+    listPullouts.mockResolvedValue([]);
+    await loadDataset("pullouts", ctx(["reports.view"]), { from: "2026-12-02", to: "2026-12-02" });
+    expect(listPullouts.mock.calls[0][1].statusGroups).toEqual([
+      "PENDING_TL",
+      "FOR_PULLOUT",
+      "IN_TRANSIT",
+      "PULLED_OUT",
+      "CANCELLED",
+    ]);
   });
 });
 
