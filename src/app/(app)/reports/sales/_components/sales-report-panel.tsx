@@ -36,6 +36,10 @@ export function SalesReportPanel() {
   return (
     <div className="space-y-4">
       <div className="max-w-xl space-y-4 rounded-xl border bg-card p-4 shadow-sm sm:p-6">
+        <p className="text-sm text-muted-foreground">
+          One row per sale line, with customer, price, delivery receipt, and branch details.
+          The preview keeps the shorter columns. The CSV is the full sheet.
+        </p>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="sales-from">From date</Label>

@@ -188,9 +188,13 @@ export const logisticsRepository = {
     tenantId: string,
     pagination?: { page?: number; limit?: number },
     sort?: { field?: DeliveryListSort; dir?: LogisticsListSortDir },
+    status?: string,
   ) {
     const { limit, page, skip } = resolvePagination(pagination);
-    const where: Prisma.BranchDeliveryWhereInput = { tenantId };
+    const where: Prisma.BranchDeliveryWhereInput = {
+      tenantId,
+      ...(status ? { statusCode: { code: status } } : {}),
+    };
     const orderBy = sort?.field
       ? deliveryPrismaOrderBy(sort.field, sort.dir ?? "desc")
       : { createdAt: "desc" as const };
@@ -215,12 +219,17 @@ export const logisticsRepository = {
     sort?: { field?: TransferListSort; dir?: LogisticsListSortDir },
     extra?: Prisma.BranchTransferWhereInput,
     q?: string,
+    status?: string,
   ) {
     const { limit, page, skip } = resolvePagination(pagination);
     // AND keeps the branch-scope OR and the search OR from overwriting each other.
     const where: Prisma.BranchTransferWhereInput = {
       tenantId,
-      AND: [extra ?? {}, q ? transferSearchWhere(q) : {}],
+      AND: [
+        extra ?? {},
+        q ? transferSearchWhere(q) : {},
+        status ? { statusCode: { code: status } } : {},
+      ],
     };
     const orderBy = sort?.field
       ? transferPrismaOrderBy(sort.field, sort.dir ?? "desc")
@@ -245,11 +254,16 @@ export const logisticsRepository = {
     pagination?: { page?: number; limit?: number },
     sort?: { field?: PulloutListSort; dir?: LogisticsListSortDir },
     q?: string,
+    status?: string,
   ) {
     const { limit, page, skip } = resolvePagination(pagination);
-    const where: Prisma.BranchPulloutWhereInput = q
-      ? { tenantId, ...pulloutSearchWhere(q) }
-      : { tenantId };
+    const where: Prisma.BranchPulloutWhereInput = {
+      tenantId,
+      AND: [
+        q ? pulloutSearchWhere(q) : {},
+        status ? { statusCode: { code: status } } : {},
+      ],
+    };
     const orderBy = sort?.field
       ? pulloutPrismaOrderBy(sort.field, sort.dir ?? "desc")
       : { createdAt: "desc" as const };

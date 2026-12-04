@@ -1,5 +1,11 @@
+import { WORKBOOK_INVENTORY_DETAIL_HEADERS } from "@/features/reports/constants/report-headers";
 import { buildCsvContent, buildCsvRow } from "@/lib/shared/csv";
 
+/**
+ * Stimulsoft inventory preview columns. The Excel detail sheet and the
+ * sectioned CSV use {@link WORKBOOK_INVENTORY_DETAIL_HEADERS} instead.
+ * Do not point the preview dataset at the workbook list.
+ */
 export const INVENTORY_REPORT_DETAIL_HEADERS = [
   "DEALER NAME",
   "BRANCH NAME",
@@ -25,7 +31,7 @@ export const INVENTORY_REPORT_SUMMARY_HEADERS = [
   "QTY",
 ] as const;
 
-/** SUMMARY block then DETAIL serial rows (no DB). */
+/** SUMMARY block then DETAIL serial rows (no DB). Detail columns are the workbook's 26. */
 export function buildInventoryReportSectionedCsv(
   summaryRows: (string | number | null | undefined)[][],
   detailRows: (string | number | null | undefined)[][],
@@ -35,7 +41,7 @@ export function buildInventoryReportSectionedCsv(
     buildCsvRow([...INVENTORY_REPORT_SUMMARY_HEADERS]),
     ...summaryRows.map((row) => buildCsvRow(row)),
     "# DETAIL",
-    buildCsvContent([...INVENTORY_REPORT_DETAIL_HEADERS], detailRows),
+    buildCsvContent([...WORKBOOK_INVENTORY_DETAIL_HEADERS], detailRows),
   ];
   return lines.join("\r\n");
 }

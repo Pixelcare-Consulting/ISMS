@@ -43,6 +43,7 @@ import {
 } from "@/features/sales/lib/saleable-serial-query";
 import { salesRepository } from "@/features/sales/repositories/sales.repository";
 import { salesKpiService } from "@/features/sales/services/sales-kpi.service";
+import { parseReturnRequestStatus } from "@/features/returns/services/returns-kpi.service";
 import { toSaleDetailsPayload } from "@/features/sales/services/sale-details-payload";
 import {
   saleLineModelText,
@@ -65,6 +66,7 @@ import {
   TO_FOLLOW_SERIAL_LABEL,
 } from "@/features/sales/constants/to-follow-serial";
 import {
+  isAtrOdrfDownloadable,
   isDealerInitiatedDocumentTypeName,
   isServiceDocumentTypeName,
 } from "@/features/sales/constants/process-return";
@@ -383,6 +385,8 @@ export async function listSalesReturnsAction(input?: {
   sortDir?: string;
   statusIn?: Array<"pending_cs" | "pending_tl" | "approved" | "rejected" | "cancelled" | "completed">;
   documentTypeScope?: "branch" | "service" | "all";
+  /** Status KPI card filter (`?status=`). Narrows `statusIn`. */
+  status?: string;
 }) {
   const forApprovalsQueue = Boolean(input?.statusIn?.length);
   const requestedScope = input?.documentTypeScope ?? "branch";
@@ -408,6 +412,7 @@ export async function listSalesReturnsAction(input?: {
       {
         statusIn: input?.statusIn,
         documentTypeScope,
+        status: parseReturnRequestStatus(input?.status),
       },
     ),
     loadSalesAtrCodesByCode(session.user.tenantId),
@@ -481,7 +486,7 @@ export async function listSalesReturnsAction(input?: {
           ? row.actualDateReturned.toISOString()
           : null,
         atrOdrfPdfPath: row.atrOdrfPdfPath,
-        hasAtrOdrfPdf: Boolean(row.atrOdrfPdfPath),
+        hasAtrOdrfPdf: isAtrOdrfDownloadable(row),
         saleDetailId: row.saleDetailId,
         origModelLabel,
         origSerialNo: origSerialNo ?? origSerialNos[0] ?? null,

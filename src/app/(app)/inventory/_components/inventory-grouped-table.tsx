@@ -207,6 +207,7 @@ export function InventoryGroupedTable({
   const urlFilters = {
     branch: branchFilter || undefined,
     sku: skuFilter || undefined,
+    status: searchParams.get("status") || undefined,
   };
 
   const filtered = useMemo(

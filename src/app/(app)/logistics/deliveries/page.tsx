@@ -12,9 +12,21 @@ import { parseTablePageSize } from "@/components/data-table/table-page-size";
 import { requireAnyPermission } from "@/lib/auth/permissions";
 import { SectionPageLead } from "@/components/navigation/section-page-lead";
 import { DeliveriesPanel } from "@/app/(app)/logistics/_components/deliveries-panel";
+import {
+  LOGISTICS_DELIVERIES_PATH,
+  buildLogisticsPageHref,
+} from "@/app/(app)/logistics/_components/logistics-paths";
+import { parseKpiStatusParam } from "@/lib/kpi-cards";
+
 
 interface DeliveriesPageProps {
-  searchParams: Promise<{ page?: string; limit?: string; sort?: string; dir?: string }>;
+  searchParams: Promise<{
+    page?: string;
+    limit?: string;
+    sort?: string;
+    dir?: string;
+    status?: string;
+  }>;
 }
 
 export default async function DeliveriesPage({ searchParams }: DeliveriesPageProps) {
@@ -22,10 +34,11 @@ export default async function DeliveriesPage({ searchParams }: DeliveriesPagePro
   const params = await searchParams;
   const page = Number(params.page) || 1;
   const limit = parseTablePageSize(params.limit);
+  const status = parseKpiStatusParam(params.status);
   const capabilities = resolveLogisticsCapabilities(session.user.permissions);
   const canCheckSap = capabilities.canDispatch || capabilities.canManage;
   const [deliveries, kpis, workflowStatuses] = await Promise.all([
-    listDeliveriesAction({ page, limit, sort: params.sort, sortDir: params.dir }),
+    listDeliveriesAction({ page, limit, sort: params.sort, sortDir: params.dir, status }),
     getDeliveryKpisAction(),
     loadWorkflowCatalog(session.user.tenantId, "delivery_workflow"),
   ]);
@@ -35,7 +48,22 @@ export default async function DeliveriesPage({ searchParams }: DeliveriesPagePro
       <SectionPageLead>
         After Supply Planning approves, a delivery opens. Dispatch happens in SAP with Copy To (ITR to an Inventory Transfer, SO to a Delivery); ISMS picks it up within about 10 minutes and the branch accepts the units into stock.
       </SectionPageLead>
-      <DeliveryKpisStrip kpis={kpis} />
+      <DeliveryKpisStrip
+        kpis={kpis}
+        filter={{
+          selected: status,
+          hrefFor: (next) =>
+            buildLogisticsPageHref(
+              LOGISTICS_DELIVERIES_PATH,
+              1,
+              limit,
+              params.sort,
+              params.sort ? params.dir : undefined,
+              undefined,
+              next,
+            ),
+        }}
+      />
       <DeliveriesPanel
         deliveries={deliveries}
         workflowStatuses={workflowStatuses}

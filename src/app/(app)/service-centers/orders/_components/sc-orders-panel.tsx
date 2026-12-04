@@ -126,6 +126,7 @@ export function ScOrdersPanel({
   const [detailsOrderId, setDetailsOrderId] = useState<string | null>(null);
   const scSetup = useScOrderSetup(setupOpen);
   const detailsOrder = items.find((item) => item.id === detailsOrderId) ?? null;
+  const confirmOrder = items.find((item) => item.id === orderConfirm?.orderId) ?? null;
   const filtered = useMemo(
     () =>
       items.filter((row) =>
@@ -387,6 +388,18 @@ export function ScOrdersPanel({
               {DECISION_COPY[orderConfirm?.action ?? "approve"].description}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {confirmOrder?.atrOdrfUrl && orderConfirm?.action !== "cancel" ? (
+            <p className="text-sm">
+              Service Replacement order.{" "}
+              <a
+                href={confirmOrder.atrOdrfUrl}
+                className="font-medium text-primary underline-offset-4 hover:underline"
+              >
+                Download ATR / ODRF
+              </a>{" "}
+              to review it first.
+            </p>
+          ) : null}
           <AlertDialogFooter>
             <AlertDialogCancel>No</AlertDialogCancel>
             <AlertDialogAction

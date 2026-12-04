@@ -14,7 +14,10 @@ import {
   LogisticsListViewSwitch,
   useLogisticsListProgressView,
 } from "@/app/(app)/logistics/_components/logistics-list-view-switch";
-import { buildLogisticsPageHref } from "@/app/(app)/logistics/_components/logistics-paths";
+import {
+  SC_DELIVERIES_PATH,
+  buildLogisticsPageHref,
+} from "@/app/(app)/logistics/_components/logistics-paths";
 import { ScCheckSapNowButton } from "@/app/(app)/service-centers/deliveries/_components/sc-check-sap-now-button";
 import {
   parseTablePageSize,
@@ -38,7 +41,6 @@ import { matchesTableSearch } from "@/utils/match-table-search";
 type DeliveryList = Awaited<ReturnType<typeof listScDeliveriesAction>>;
 type DeliveryRow = DeliveryList["items"][number];
 
-export const SC_DELIVERIES_PATH = "/service-centers/deliveries";
 
 const deliveryColumn = createColumnHelper<DataTableFeatures, DeliveryRow>();
 
@@ -72,6 +74,7 @@ export function ScDeliveriesPanel({
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const statusFilter = searchParams.get("status");
   const [progressView] = useLogisticsListProgressView();
   const [query, setQuery] = useState("");
   const pageSize = parseTablePageSize(deliveries.limit);
@@ -85,6 +88,8 @@ export function ScDeliveriesPanel({
       limit,
       nextSort,
       nextSort ? nextDir : undefined,
+      undefined,
+      statusFilter,
     );
   }
 

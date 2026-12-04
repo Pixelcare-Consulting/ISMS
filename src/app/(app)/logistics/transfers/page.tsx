@@ -3,6 +3,12 @@ import { notFound, redirect } from "next/navigation";
 import { DeliveryTransfersPanel } from "@/app/(app)/logistics/_components/delivery-transfers-panel";
 import { TransfersPageTabs } from "@/app/(app)/logistics/_components/transfers-page-tabs";
 import { TransfersPanel } from "@/app/(app)/logistics/_components/transfers-panel";
+import {
+  LOGISTICS_TRANSFERS_PATH,
+  buildLogisticsPageHref,
+} from "@/app/(app)/logistics/_components/logistics-paths";
+import { parseKpiStatusParam } from "@/lib/kpi-cards";
+
 import { SectionPageLead } from "@/components/navigation/section-page-lead";
 import { parseTablePageSize } from "@/components/data-table/table-page-size";
 import { TransferKpisStrip } from "@/features/logistics/components/transfer-kpis";
@@ -35,6 +41,7 @@ interface TransfersPageProps {
     sort?: string;
     dir?: string;
     q?: string;
+    status?: string;
   }>;
 }
 
@@ -54,6 +61,7 @@ export default async function TransfersPage({ searchParams }: TransfersPageProps
   const params = await searchParams;
   const page = Number(params.page) || 1;
   const limit = parseTablePageSize(params.limit);
+  const status = parseKpiStatusParam(params.status);
   const tabs = visibleTabs(session.user.permissions);
   // Someone who could only see the (now hidden) Unit transfers tab has nothing here.
   if (tabs.length === 0) notFound();
@@ -71,7 +79,14 @@ export default async function TransfersPage({ searchParams }: TransfersPageProps
   const unrestricted = isBranchScopeUnrestricted(session.user.permissions);
   const [transfers, kpis, branchScope, unitTransfers, workflowStatuses] = await Promise.all([
     activeTab === "transfers"
-      ? listTransfersAction({ page, limit, sort: params.sort, sortDir: params.dir, q: params.q })
+      ? listTransfersAction({
+          page,
+          limit,
+          sort: params.sort,
+          sortDir: params.dir,
+          q: params.q,
+          status,
+        })
       : Promise.resolve(null),
     activeTab === "transfers" ? getTransferKpisAction() : Promise.resolve(null),
     activeTab === "transfers" && !unrestricted
@@ -96,7 +111,22 @@ export default async function TransfersPage({ searchParams }: TransfersPageProps
               <SectionPageLead>
                 Request a transfer, approve it, send it, then receive the units that arrived.
               </SectionPageLead>
-              <TransferKpisStrip kpis={kpis} />
+              <TransferKpisStrip
+                kpis={kpis}
+                filter={{
+                  selected: status,
+                  hrefFor: (next) =>
+                    buildLogisticsPageHref(
+                      LOGISTICS_TRANSFERS_PATH,
+                      1,
+                      limit,
+                      params.sort,
+                      params.sort ? params.dir : undefined,
+                      params.q,
+                      next,
+                    ),
+                }}
+              />
               <TransfersPanel
                 transfers={transfers}
                 capabilities={capabilities}

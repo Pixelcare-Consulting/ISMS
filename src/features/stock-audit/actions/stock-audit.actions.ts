@@ -1,5 +1,6 @@
 "use server";
 
+import { parseKpiStatusParam } from "@/lib/kpi-cards/status-filter";
 import {
   PCOUNT_REPORT_ACCESS,
   isPcountReportUnrestricted,
@@ -90,6 +91,8 @@ export async function listStockCountSessionsAction(input?: {
   limit?: number;
   sort?: string;
   sortDir?: string;
+  /** Status KPI card filter (`?status=`). */
+  status?: string;
 }) {
   const session = await requirePermission("inventory.view");
   const unrestricted = isPcountReportUnrestricted(session.user.permissions);
@@ -100,6 +103,7 @@ export async function listStockCountSessionsAction(input?: {
     unrestricted,
     { page: input?.page, limit },
     { field: parseStockCountSort(input?.sort), dir: parseStockCountSortDir(input?.sortDir) },
+    parseKpiStatusParam(input?.status),
   );
 }
 

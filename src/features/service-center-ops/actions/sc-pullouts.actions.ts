@@ -1,5 +1,6 @@
 "use server";
 
+import { parseKpiStatusParam } from "@/lib/kpi-cards/status-filter";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -93,6 +94,7 @@ export async function listScPulloutsAction(input?: {
   sort?: string;
   sortDir?: string;
   q?: string;
+  status?: string;
 }) {
   const session = await requireAnyPermission([...SC_LOGISTICS_ACCESS]);
   return scOpsRepository.listPullouts(
@@ -104,6 +106,7 @@ export async function listScPulloutsAction(input?: {
       dir: input?.sortDir === "asc" || input?.sortDir === "desc" ? input.sortDir : undefined,
     },
     parseListSearch(input?.q),
+    parseKpiStatusParam(input?.status),
   );
 }
 

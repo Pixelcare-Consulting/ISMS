@@ -5,6 +5,7 @@ import {
   saleAcceptsReturnRequest,
   saleReturnSummaryRef,
 } from "@/features/sales/constants/return-history-status";
+import { isAtrOdrfDownloadable } from "@/features/sales/constants/process-return";
 import { TO_FOLLOW_SERIAL_LABEL } from "@/features/sales/constants/to-follow-serial";
 import { isSaleReserved, toDateInputValue } from "@/features/sales/services/sale-encode";
 import { modelOptionLabel } from "@/features/sales/utils/model-option-label";
@@ -179,7 +180,7 @@ export async function toSaleDetailsPayload(tenantId: string, sale: SaleDetailsSo
           saleDetailId: request.saleDetailId,
           actionType: request.actionType ?? "return",
           stockStatusCode: request.stockStatusCode ?? "STK",
-          hasAtrOdrfPdf: Boolean(request.atrOdrfPdfPath),
+          hasAtrOdrfPdf: isAtrOdrfDownloadable(request),
           documentTypeName: request.documentType?.name ?? null,
           replacementModelId: request.serviceModelId ?? null,
           replacementModelLabel: request.serviceModel

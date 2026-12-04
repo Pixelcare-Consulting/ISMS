@@ -15,8 +15,8 @@ import { STOCK_COUNT_PERMISSION_MESSAGE } from "@/features/stock-audit/constants
 import {
   STOCK_COUNT_SESSION_LABELS,
 } from "@/features/stock-audit/constants/stock-count-workflow";
+import { buildStockCountHref } from "@/features/stock-audit/utils/stock-count-href";
 import {
-  DEFAULT_TABLE_PAGE_SIZE,
   parseTablePageSize,
   type TablePageSize,
 } from "@/components/data-table/table-page-size";
@@ -59,20 +59,6 @@ interface StockCountListPanelProps {
 type StockCountSortField = "session" | "branch" | "status" | "createdBy";
 type StockCountSortDir = "asc" | "desc";
 
-function buildStockCountHref(
-  page: number,
-  limit: number,
-  sort?: string,
-  sortDir?: string,
-): string {
-  const params = new URLSearchParams();
-  if (page > 1) params.set("page", String(page));
-  if (limit !== DEFAULT_TABLE_PAGE_SIZE) params.set("limit", String(limit));
-  if (sort) params.set("sort", sort);
-  if (sort && sortDir) params.set("dir", sortDir);
-  const query = params.toString();
-  return query ? `/inventory/stock-count?${query}` : "/inventory/stock-count";
-}
 
 export function StockCountListPanel({
   sessions,
@@ -81,6 +67,7 @@ export function StockCountListPanel({
 }: StockCountListPanelProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const statusFilter = searchParams.get("status");
   const [pending, startTransition] = useTransition();
   const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
   const [selectedBranchId, setSelectedBranchId] = useState("");
@@ -95,12 +82,12 @@ export function StockCountListPanel({
   ) as StockCountSortDir;
 
   function handlePageSizeChange(limit: TablePageSize) {
-    router.push(buildStockCountHref(1, limit, sort, sort ? sortDir : undefined));
+    router.push(buildStockCountHref(1, limit, sort, sort ? sortDir : undefined, statusFilter));
   }
 
   function toggleSort(field: StockCountSortField) {
     const next = nextTableSort(field, sort, sortDir);
-    router.push(buildStockCountHref(1, pageSize, next.sort, next.dir));
+    router.push(buildStockCountHref(1, pageSize, next.sort, next.dir, statusFilter));
   }
 
   async function loadBranches() {
@@ -254,7 +241,7 @@ export function StockCountListPanel({
         totalPages: sessions.totalPages,
         itemLabel: "session",
         buildHref: (page) =>
-          buildStockCountHref(page, pageSize, sort, sort ? sortDir : undefined),
+          buildStockCountHref(page, pageSize, sort, sort ? sortDir : undefined, statusFilter),
       }}
       pageSize={{ value: pageSize, onChange: handlePageSizeChange }}
       />

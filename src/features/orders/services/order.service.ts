@@ -450,6 +450,8 @@ export const orderService = {
       teamLeaderId?: string;
       /** Only orders with at least one line of this brand. */
       brandId?: string;
+      /** Status KPI card filter. Unknown codes are ignored. */
+      status?: string;
     },
     sort?: { field?: OrderListSort; dir?: OrderListSortDir },
   ) {
@@ -462,7 +464,8 @@ export const orderService = {
       const { limit, page } = resolvePagination(pagination);
       return toPaginatedResult([], 0, page, limit);
     }
-    return orderRepository.listForTenant(tenantId, branchIds, pagination, sort);
+    const status = ORDER_STATUS_ORDER.find((code) => code === pagination?.status);
+    return orderRepository.listForTenant(tenantId, branchIds, { ...pagination, status }, sort);
   },
 
   /** Every active Team Leader. Choosing one still limits orders to that person's branches. */

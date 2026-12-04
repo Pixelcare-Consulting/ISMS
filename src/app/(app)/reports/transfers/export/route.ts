@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { reportsService } from "@/features/reports/services/reports.service";
-import { requirePermission } from "@/lib/auth/permissions";
+
 import { resolveReportBranchScope } from "@/features/reports/lib/report-branch-scope";
+import { transferReportService } from "@/features/reports/services/transfer-report.service";
+import { requirePermission } from "@/lib/auth/permissions";
 
 export async function GET(request: Request) {
   const session = await requirePermission("reports.view");
@@ -13,9 +14,9 @@ export async function GET(request: Request) {
     "NO_BRANCHES",
   );
 
-  const csv = await reportsService.exportTransfersCsv(session.user.tenantId, {
+  const csv = await transferReportService.generateCsv(session.user.tenantId, {
     from: from ? new Date(from) : undefined,
-    to: to ? new Date(to) : undefined,
+    to: to ? new Date(`${to}T23:59:59.999Z`) : undefined,
     branchIds,
   });
 

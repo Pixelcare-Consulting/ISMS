@@ -14,6 +14,7 @@ import {
 import { parseTablePageSize } from "@/components/data-table/table-page-size";
 import { canSyncFromSap } from "@/features/sap/constants/sap-permissions";
 import { hasPermission, requirePermission } from "@/lib/auth/permissions";
+import { kpiFilterHref, type StatusKpiFilter } from "@/lib/kpi-cards";
 import { SerialNumberTable } from "@/app/(app)/inventory/serial-numbers/_components/serial-number-table";
 import { SerialNumberTableByModel } from "@/app/(app)/inventory/serial-numbers/_legacy/serial-number-table-by-model";
 
@@ -57,6 +58,10 @@ export default async function SerialNumbersPage({
     sort: byModel ? params.sort : flatSort,
     sortDir: byModel ? params.dir : flatSortDir,
   };
+  const statusFilter: StatusKpiFilter = {
+    selected: status,
+    hrefFor: (next) => kpiFilterHref("/inventory/serial-numbers", params, next),
+  };
   const modelOptionsPromise = canManage
     ? listSerialModelOptionsAction()
     : Promise.resolve([]);
@@ -77,8 +82,10 @@ export default async function SerialNumbersPage({
             below.
           </p>
         </div>
-        <SerialNumberKpisStrip kpis={kpis} mode="models" />
+        <SerialNumberKpisStrip kpis={kpis} mode="models" filter={statusFilter} />
         <SerialNumberTableByModel
+          // The status picker keeps its own state; remount it when a card changes the status.
+          key={status ?? "all"}
           result={result}
           modelOptions={modelOptions}
           canManage={canManage}
@@ -100,8 +107,9 @@ export default async function SerialNumbersPage({
 
   return (
     <div className="space-y-4">
-      <SerialNumberKpisStrip kpis={kpis} mode="serials" />
+      <SerialNumberKpisStrip kpis={kpis} mode="serials" filter={statusFilter} />
       <SerialNumberTable
+        key={status ?? "all"}
         result={result}
         modelOptions={modelOptions}
         canManage={canManage}

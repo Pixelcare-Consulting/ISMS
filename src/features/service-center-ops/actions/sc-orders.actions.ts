@@ -10,6 +10,8 @@ import {
   SC_ORDER_APPROVER_ONLY,
   SC_ORDERS_CREATE,
 } from "@/features/service-center-ops/constants/sc-permissions";
+import { isAtrOdrfDownloadable } from "@/features/sales/constants/process-return";
+import { scAtrOdrfDownloadUrl } from "@/features/service-center-ops/constants/sc-service-returns";
 import { scOpsRepository } from "@/features/service-center-ops/repositories/sc-ops.repository";
 import {
   SAP_CODE_MAX,
@@ -45,10 +47,21 @@ export async function listScOrdersAction(input?: {
     session.user.id,
     session.user.permissions,
   );
-  return scOpsRepository.listOrders(session.user.tenantId, scopedIds, {
+  const result = await scOpsRepository.listOrders(session.user.tenantId, scopedIds, {
     page: input?.page,
     limit: parseTablePageSize(input?.limit),
   });
+  return {
+    ...result,
+    // The storage path stays on the server; the client gets the download route only.
+    items: result.items.map(({ scReturnRequest, ...order }) => ({
+      ...order,
+      atrOdrfUrl:
+        scReturnRequest && isAtrOdrfDownloadable(scReturnRequest)
+          ? scAtrOdrfDownloadUrl(scReturnRequest.id)
+          : null,
+    })),
+  };
 }
 
 const createOrderSchema = z.object({

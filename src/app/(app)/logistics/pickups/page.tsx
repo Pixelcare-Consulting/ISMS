@@ -12,6 +12,12 @@ import { parseTablePageSize } from "@/components/data-table/table-page-size";
 import { requirePermission } from "@/lib/auth/permissions";
 import { SectionPageLead } from "@/components/navigation/section-page-lead";
 import { PulloutsPanel } from "@/app/(app)/logistics/_components/pullouts-panel";
+import {
+  LOGISTICS_PICKUPS_PATH,
+  buildLogisticsPageHref,
+} from "@/app/(app)/logistics/_components/logistics-paths";
+import { parseKpiStatusParam } from "@/lib/kpi-cards";
+
 
 interface PickupsPageProps {
   searchParams: Promise<{
@@ -20,6 +26,7 @@ interface PickupsPageProps {
     sort?: string;
     dir?: string;
     q?: string;
+    status?: string;
   }>;
 }
 
@@ -29,8 +36,16 @@ export default async function PickupsPage({ searchParams }: PickupsPageProps) {
   const params = await searchParams;
   const page = Number(params.page) || 1;
   const limit = parseTablePageSize(params.limit);
+  const status = parseKpiStatusParam(params.status);
   const [pullouts, kpis, workflowStatuses] = await Promise.all([
-    listPulloutsAction({ page, limit, sort: params.sort, sortDir: params.dir, q: params.q }),
+    listPulloutsAction({
+      page,
+      limit,
+      sort: params.sort,
+      sortDir: params.dir,
+      q: params.q,
+      status,
+    }),
     getPulloutKpisAction(),
     loadWorkflowCatalog(session.user.tenantId, "pullout_workflow"),
   ]);
@@ -41,7 +56,22 @@ export default async function PickupsPage({ searchParams }: PickupsPageProps) {
       <SectionPageLead>
         Request a pull-out, approve it, save the logistics list, then send it. Sending puts the units in transit and ends the pull-out.
       </SectionPageLead>
-      <PulloutKpisStrip kpis={kpis} />
+      <PulloutKpisStrip
+        kpis={kpis}
+        filter={{
+          selected: status,
+          hrefFor: (next) =>
+            buildLogisticsPageHref(
+              LOGISTICS_PICKUPS_PATH,
+              1,
+              limit,
+              params.sort,
+              params.sort ? params.dir : undefined,
+              params.q,
+              next,
+            ),
+        }}
+      />
       <PulloutsPanel
         pullouts={{
           ...pullouts,

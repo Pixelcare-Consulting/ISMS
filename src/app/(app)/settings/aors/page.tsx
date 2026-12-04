@@ -7,11 +7,21 @@ import { requirePermission } from "@/lib/auth/permissions";
 import { AORS_MODULE_GUIDE } from "@/content/module-guides/aors";
 import { AORS_PAGE_TUTORIAL } from "@/content/page-tutorials/aors";
 import { PageHeader } from "@/app/(app)/_components/page-header";
-import { AorsKpisStrip } from "@/app/(app)/settings/aors/_components/aors-kpis";
+import {
+  AOR_KPI_FILTERS,
+  AorsKpisStrip,
+  filterAorsByKpi,
+} from "@/app/(app)/settings/aors/_components/aors-kpis";
+import { parseKpiCardFilter } from "@/lib/kpi-cards";
 import { AorsTable } from "@/app/(app)/settings/aors/_components/aors-table";
 
-export default async function SettingsAorsPage() {
+interface SettingsAorsPageProps {
+  searchParams: Promise<{ status?: string }>;
+}
+
+export default async function SettingsAorsPage({ searchParams }: SettingsAorsPageProps) {
   await requirePermission("aors.manage");
+  const kpiFilter = parseKpiCardFilter((await searchParams).status, AOR_KPI_FILTERS);
   const [aors, options] = await Promise.all([
     listAorsAction(),
     listAorFormOptionsAction(),
@@ -67,9 +77,9 @@ export default async function SettingsAorsPage() {
         sticky={false}
       />
       <ModuleGuide {...AORS_MODULE_GUIDE} />
-      <AorsKpisStrip rows={mappedAors} />
+      <AorsKpisStrip rows={mappedAors} selected={kpiFilter} />
       <AorsTable
-        aors={mappedAors}
+        aors={filterAorsByKpi(mappedAors, kpiFilter)}
         users={options.users.map((u) => ({
           id: u.id,
           name: u.name,

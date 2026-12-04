@@ -1,16 +1,15 @@
 import ExcelJS from "exceljs";
 
-import {
-  INVENTORY_REPORT_DETAIL_HEADERS,
-  INVENTORY_REPORT_SUMMARY_HEADERS,
-} from "@/features/reports/utils/inventory-report-csv";
+import { WORKBOOK_INVENTORY_DETAIL_HEADERS } from "@/features/reports/constants/report-headers";
+import { INVENTORY_REPORT_SUMMARY_HEADERS } from "@/features/reports/utils/inventory-report-csv";
 
 const SUMMARY_HEADER_FILL = "FF1F4E79";
 const DETAIL_HEADER_FILL = "FF2E7D32";
 
 const SUMMARY_COLUMN_WIDTHS = [24, 16, 14, 8];
 const DETAIL_COLUMN_WIDTHS = [
-  22, 22, 14, 14, 14, 14, 14, 18, 14, 18, 12, 12, 12, 12, 24,
+  28, 28, 16, 18, 14, 16, 16, 14, 14, 16, 16, 12, 12, 16, 14, 16, 14, 22, 18, 14,
+  16, 10, 24, 16, 24, 16,
 ];
 
 export type InventoryReportCell = string | number | null | undefined;
@@ -42,8 +41,8 @@ function applyColumnWidths(sheet: ExcelJS.Worksheet, widths: number[]) {
 }
 
 /**
- * Build Inventory Report workbook with SUMMARY and DETAIL sheets
- * (colored frozen headers; no section marker rows).
+ * Inventory workbook: SUMMARY quantities, DETAIL one row per branch serial
+ * on the workbook's 26 columns. The Stimulsoft preview does not read this sheet.
  */
 export async function buildInventoryReportWorkbook(
   summaryRows: InventoryReportCell[][],
@@ -67,14 +66,14 @@ export async function buildInventoryReportWorkbook(
   summarySheet.views = [{ state: "frozen", ySplit: 1 }];
 
   const detailSheet = workbook.addWorksheet("DETAIL");
-  detailSheet.addRow([...INVENTORY_REPORT_DETAIL_HEADERS]);
+  detailSheet.addRow([...WORKBOOK_INVENTORY_DETAIL_HEADERS]);
   for (const row of detailRows) {
     detailSheet.addRow(row.map((cell) => cell ?? ""));
   }
   styleHeaderRow(
     detailSheet,
     DETAIL_HEADER_FILL,
-    INVENTORY_REPORT_DETAIL_HEADERS.length,
+    WORKBOOK_INVENTORY_DETAIL_HEADERS.length,
   );
   applyColumnWidths(detailSheet, DETAIL_COLUMN_WIDTHS);
   detailSheet.views = [{ state: "frozen", ySplit: 1 }];

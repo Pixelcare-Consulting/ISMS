@@ -59,16 +59,19 @@ export const stockAuditService = {
     isUnrestricted: boolean,
     pagination?: { page?: number; limit?: number },
     sort?: { field?: StockCountListSort; dir?: StockCountListSortDir },
+    /** Status KPI card filter. Unknown codes are ignored. */
+    statusFilter?: string,
   ) {
     const branchIds = isUnrestricted
       ? undefined
       : await aorService.getBranchIdsForUser(tenantId, userId);
+    const status = SESSION_STATUS_ORDER.find((code) => code === statusFilter);
 
     if (!isUnrestricted && (!branchIds || branchIds.length === 0)) {
-      return stockAuditRepository.listSessions(tenantId, [], pagination, sort);
+      return stockAuditRepository.listSessions(tenantId, [], pagination, sort, status);
     }
 
-    return stockAuditRepository.listSessions(tenantId, branchIds, pagination, sort);
+    return stockAuditRepository.listSessions(tenantId, branchIds, pagination, sort, status);
   },
 
   async getKpis(

@@ -12,7 +12,7 @@ import {
 } from "@/features/logistics/lib/pullout-sap-document";
 
 function docLine(overrides: Partial<SapDocLine> = {}): SapDocLine {
-  return { pulloutRef: "PLT-1", baseType: null, baseEntry: null, branchCode: "", serialNos: [], ...overrides };
+  return { lineNum: 0, udfs: {}, pulloutRef: "PLT-1", baseType: null, baseEntry: null, branchCode: "", serialNos: [], ...overrides };
 }
 
 function doc(overrides: Partial<PulloutSapDocument> = {}): PulloutSapDocument {
@@ -59,6 +59,7 @@ describe("parsing SAP documents", () => {
       DocDate: "2026-11-12T00:00:00Z",
       StockTransferLines: [
         {
+          LineNum: 0,
           U_ISMS_Pullout_Number: " PLT-1 ",
           BaseType: -1,
           SerialNumbers: [{ InternalSerialNumber: "SN-1" }, { InternalSerialNumber: "SN-1" }],
@@ -73,7 +74,17 @@ describe("parsing SAP documents", () => {
       docDate: "2026-11-12",
       cancelled: false,
       closed: false,
-      lines: [{ pulloutRef: "PLT-1", baseType: -1, baseEntry: null, branchCode: "", serialNos: ["SN-1"] }],
+      lines: [
+        {
+          lineNum: 0,
+          udfs: { U_ISMS_Pullout_Number: "PLT-1" },
+          pulloutRef: "PLT-1",
+          baseType: -1,
+          baseEntry: null,
+          branchCode: "",
+          serialNos: ["SN-1"],
+        },
+      ],
     });
   });
 

@@ -85,6 +85,7 @@ export function PulloutsPanel({
 }: PulloutsPanelProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const statusFilter = searchParams.get("status");
   const { listHref, detailHref, copy } = usePulloutSource();
   const [progressView] = useLogisticsListProgressView();
   const [query, setQuery] = useState(initialQuery);
@@ -105,13 +106,31 @@ export function PulloutsPanel({
 
   function handlePageSizeChange(limit: TablePageSize) {
     router.push(
-      buildLogisticsPageHref(listHref, 1, limit, sort, sort ? sortDir : undefined, query),
+      buildLogisticsPageHref(
+        listHref,
+        1,
+        limit,
+        sort,
+        sort ? sortDir : undefined,
+        query,
+        statusFilter,
+      ),
     );
   }
 
   function toggleSort(field: string) {
     const next = nextTableSort(field, sort, sortDir);
-    router.push(buildLogisticsPageHref(listHref, 1, pageSize, next.sort, next.dir, query));
+    router.push(
+      buildLogisticsPageHref(
+        listHref,
+        1,
+        pageSize,
+        next.sort,
+        next.dir,
+        query,
+        statusFilter,
+      ),
+    );
   }
 
   /** Searches every page on the server, so a serial number finds the pull-out it is on. */
@@ -120,7 +139,15 @@ export function PulloutsPanel({
     if (searchTimer.current) clearTimeout(searchTimer.current);
     searchTimer.current = setTimeout(() => {
       router.replace(
-        buildLogisticsPageHref(listHref, 1, pageSize, sort, sort ? sortDir : undefined, value),
+        buildLogisticsPageHref(
+          listHref,
+          1,
+          pageSize,
+          sort,
+          sort ? sortDir : undefined,
+          value,
+          statusFilter,
+        ),
       );
     }, SEARCH_DEBOUNCE_MS);
   }
@@ -289,6 +316,7 @@ export function PulloutsPanel({
             sort,
             sort ? sortDir : undefined,
             query,
+            statusFilter,
           ),
       }}
       pageSize={{ value: pageSize, onChange: handlePageSizeChange }}

@@ -14,6 +14,7 @@ jest.mock("@/lib/database/client", () => {
     mockTx: tx,
     prisma: {
       branchPullout: { findFirst: jest.fn() },
+      branchPulloutLine: { findMany: jest.fn() },
       branchInventory: { findMany: jest.fn() },
       branch: { findMany: jest.fn() },
       deliverySapDocument: { findMany: jest.fn() },
@@ -42,6 +43,9 @@ jest.mock("@/features/reason-status/services/reason-status.service", () => ({
 jest.mock("@/features/sap/services/sap-service-layer.service", () => ({
   sapServiceLayerService: { getCredentials: jest.fn() },
 }));
+jest.mock("@/features/sap/services/sap-service-layer-client", () => ({
+  sapServiceLayerClient: { request: jest.fn() },
+}));
 
 import * as dbClient from "@/lib/database/client";
 import { authorizePosting } from "@/features/logistics/services/posting-support";
@@ -51,6 +55,7 @@ import {
   findSapRedeliveries,
 } from "@/features/logistics/services/pullout-sap-document.service";
 import { sapServiceLayerService } from "@/features/sap/services/sap-service-layer.service";
+import { sapServiceLayerClient } from "@/features/sap/services/sap-service-layer-client";
 
 type Mock = jest.Mock;
 const { mockTx, prisma } = dbClient as unknown as {
@@ -60,6 +65,25 @@ const { mockTx, prisma } = dbClient as unknown as {
 const findDocs = jest.mocked(findPulloutSapDocuments);
 const findDrs = jest.mocked(findSapRedeliveries);
 const getCredentials = jest.mocked(sapServiceLayerService.getCredentials);
+const slRequest = jest.mocked(sapServiceLayerClient.request);
+
+function savedDetails(serialNumberId: string, remarks: string | null) {
+  return {
+    serialNumberId,
+    decision: "accepted",
+    remarks,
+    priorStatusCode: { code: "DEF" },
+    reasonCode: { name: "Defective" },
+    problemDescriptions: [{ problemDescription: { name: "No power" } }],
+    classifications: [],
+    packingConditions: [{ unitPackingCondition: { name: "Original box" } }],
+    accessoryCompletenesses: [
+      { accessoryCompleteness: { name: "Charger" } },
+      { accessoryCompleteness: { name: "Manual" } },
+    ],
+    serialNumber: { serialNo: serialNumberId.toUpperCase(), model: { skuCode: "SKU", name: "M", cbm: null } },
+  };
+}
 
 const actor = { tenantId: "t1", userId: "u1", roleSlugs: [], permissions: ["logistics.manage"] };
 
@@ -87,7 +111,7 @@ const returnDoc = {
   docDate: "2026-11-12",
   cancelled: false,
   closed: false,
-  lines: [{ pulloutRef: "PLT-1", baseType: null, baseEntry: null, branchCode: "", serialNos: ["S1", "S2"] }],
+  lines: [{ lineNum: 0, udfs: {}, pulloutRef: "PLT-1", baseType: null, baseEntry: null, branchCode: "", serialNos: ["S1", "S2"] }],
 };
 
 beforeEach(() => {
@@ -106,9 +130,60 @@ beforeEach(() => {
   mockTx.branchInventory.updateMany.mockResolvedValue({ count: 2 });
   mockTx.branchPullout.updateMany.mockResolvedValue({ count: 1 });
   mockTx.branchDelivery.create.mockResolvedValue({ id: "d1", deliveryNo: "DLV-NEW" });
+  prisma.branchPulloutLine.findMany.mockResolvedValue([]);
+  slRequest.mockResolvedValue({ statusCode: 204, rawBody: "", data: null } as never);
 });
 
 describe("Check SAP on a pull-out", () => {
+  it("writes each unit's pull-out details onto its SAP row", async () => {
+    findDocs.mockResolvedValue([
+      {
+        ...returnDoc,
+        lines: [
+          { ...returnDoc.lines[0], lineNum: 0, serialNos: ["S1"] },
+          { ...returnDoc.lines[0], lineNum: 1, serialNos: ["S2"] },
+        ],
+      },
+    ]);
+    prisma.branchPulloutLine.findMany.mockResolvedValue([savedDetails("s1", "Scratched"), savedDetails("s2", null)]);
+
+    const result = await checkPulloutInSap(actor, "p1");
+
+    const shared = {
+      U_ISMS_PO_Problem: "No power",
+      U_ISMS_PO_Reason: "Defective",
+      U_ISMS_PO_Class: "",
+      U_ISMS_PO_Packing: "Original box",
+      U_ISMS_PO_AccComp: "Charger, Manual",
+    };
+    expect(slRequest).toHaveBeenCalledWith({
+      creds: {},
+      method: "PATCH",
+      path: "/Returns(12668)",
+      body: {
+        DocumentLines: [
+          { LineNum: 0, ...shared, U_ISMS_PO_Remarks: "Scratched" },
+          { LineNum: 1, ...shared, U_ISMS_PO_Remarks: "" },
+        ],
+      },
+    });
+    expect(result.notes).toEqual([]);
+  });
+
+  it("keeps the check when SAP refuses the details, and says why", async () => {
+    prisma.branchPulloutLine.findMany.mockResolvedValue([savedDetails("s1", null), savedDetails("s2", null)]);
+    slRequest.mockResolvedValue({
+      statusCode: 400,
+      rawBody: '{"error":{"message":"Invalid property name: U_ISMS_PO_Problem"}}',
+      data: null,
+    } as never);
+
+    const result = await checkPulloutInSap(actor, "p1");
+
+    expect(result.linkedCount).toBe(2);
+    expect(result.notes).toEqual([expect.stringContaining("does not know the pull-out detail fields")]);
+  });
+
   it("links the Return, moves DIT units to PO and ends the pull-out at Pulled out", async () => {
     const result = await checkPulloutInSap(actor, "p1");
 
@@ -171,7 +246,7 @@ describe("Check SAP on a pull-out", () => {
         displayNo: "168206",
         docDate: "2026-11-13",
         cancelled: false,
-        lines: [{ pulloutRef: "", baseType: 16, baseEntry: 12668, branchCode: "", serialNos: ["S1"] }],
+        lines: [{ lineNum: 0, udfs: {}, pulloutRef: "", baseType: 16, baseEntry: 12668, branchCode: "", serialNos: ["S1"] }],
       },
     ]);
     mockTx.branchPulloutLine.updateMany.mockResolvedValue({ count: 1 });
@@ -216,7 +291,7 @@ describe("Check SAP on a pull-out", () => {
         displayNo: "168206",
         docDate: null,
         cancelled: false,
-        lines: [{ pulloutRef: "PLT-1", baseType: null, baseEntry: null, branchCode: "", serialNos: ["S1"] }],
+        lines: [{ lineNum: 0, udfs: {}, pulloutRef: "PLT-1", baseType: null, baseEntry: null, branchCode: "", serialNos: ["S1"] }],
       },
     ]);
     prisma.deliverySapDocument.findMany.mockResolvedValue([{ docEntry: 166992 }]);

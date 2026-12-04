@@ -2,6 +2,8 @@
 
 import type { ReactNode } from "react";
 
+import { SC_PULLOUTS_PATH } from "@/app/(app)/logistics/_components/logistics-paths";
+
 import {
   PulloutSourceProvider,
   type PulloutSource,
@@ -24,12 +26,11 @@ import {
   uploadScPulloutAttachmentAction,
 } from "@/features/service-center-ops/actions/sc-pullouts.actions";
 
-const SC_PULLOUTS_HREF = "/service-centers/pullouts";
 
 /** Service center pull-outs: units leave a service center. After Send, Check SAP follows them. */
 const SC_PULLOUT_SOURCE: PulloutSource = {
-  listHref: SC_PULLOUTS_HREF,
-  detailHref: (pulloutId) => `${SC_PULLOUTS_HREF}/${pulloutId}`,
+  listHref: SC_PULLOUTS_PATH,
+  detailHref: (pulloutId) => `${SC_PULLOUTS_PATH}/${pulloutId}`,
   attachmentHref: (attachmentId) =>
     `/api/service-centers/pullout-attachments/${encodeURIComponent(attachmentId)}`,
   // SC deliveries have no detail page; the list shows the DR delivery.

@@ -20,6 +20,7 @@ import {
   isReplacementDocumentTypeName,
   isReturnDocumentTypeName,
   isServiceDocumentTypeName,
+  missingServiceReplacementField,
 } from "@/features/sales/constants/process-return";
 import {
   canRequestLineReturn,
@@ -739,6 +740,10 @@ async function validateRequestInput(tenantId: string, data: ProcessReturnPayload
   }
   if (data.actionType === "replacement" && !isReplacementDocumentTypeName(documentType.name)) {
     throw new Error("Selected document type requires Return, not Replacement");
+  }
+  if (data.actionType === "replacement") {
+    const missing = missingServiceReplacementField(data);
+    if (missing) throw new Error(missing);
   }
 
   const problems = await prisma.problemDescription.findMany({

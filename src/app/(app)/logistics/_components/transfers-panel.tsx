@@ -88,6 +88,7 @@ export function TransfersPanel({
 }: TransfersPanelProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const statusFilter = searchParams.get("status");
   const [progressView] = useLogisticsListProgressView();
   const [query, setQuery] = useState(initialQuery);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -114,6 +115,7 @@ export function TransfersPanel({
         sort,
         sort ? sortDir : undefined,
         query,
+        statusFilter,
       ),
     );
   }
@@ -121,7 +123,15 @@ export function TransfersPanel({
   function toggleSort(field: TransferSortField) {
     const next = nextTableSort(field, sort, sortDir);
     router.push(
-      buildLogisticsPageHref(LOGISTICS_TRANSFERS_PATH, 1, pageSize, next.sort, next.dir, query),
+      buildLogisticsPageHref(
+        LOGISTICS_TRANSFERS_PATH,
+        1,
+        pageSize,
+        next.sort,
+        next.dir,
+        query,
+        statusFilter,
+      ),
     );
   }
 
@@ -138,6 +148,7 @@ export function TransfersPanel({
           sort,
           sort ? sortDir : undefined,
           value,
+          statusFilter,
         ),
       );
     }, SEARCH_DEBOUNCE_MS);
@@ -282,6 +293,7 @@ export function TransfersPanel({
               sort,
               sort ? sortDir : undefined,
               query,
+              statusFilter,
             ),
         }}
         pageSize={{ value: pageSize, onChange: handlePageSizeChange }}

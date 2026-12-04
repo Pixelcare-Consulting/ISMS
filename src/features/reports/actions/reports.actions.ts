@@ -12,7 +12,10 @@ import {
 import { exportInventoryReportSchema } from "@/features/reports/schemas/inventory-report.schema";
 import { reportsService } from "@/features/reports/services/reports.service";
 import { requirePermission } from "@/lib/auth/permissions";
-import { dailyStockReportService } from "@/features/reports/services/daily-stock-report.service";
+import {
+  dailyStockReportService,
+  resolveDailyStockRange,
+} from "@/features/reports/services/daily-stock-report.service";
 import { inventoryReportService } from "@/features/reports/services/inventory-report.service";
 import { processedOrdersReportService } from "@/features/reports/services/processed-orders-report.service";
 import { transferReportService } from "@/features/reports/services/transfer-report.service";
@@ -89,18 +92,32 @@ export async function exportProcessedOrdersCsvAction(input: {
   };
 }
 
-export async function exportDailyStockCsvAction(input: { date: string }) {
+export async function exportDailyStockCsvAction(input: {
+  date?: string;
+  from?: string;
+  to?: string;
+}) {
   const session = await requireAnyPermission([...REPORT_ACCESS]);
-  const day = manilaDayWindow(input.date ?? "");
-  if (!day) return { error: "Date is required" as const };
+  const fromIso = input.from?.trim() || input.date?.trim() || "";
+  const range = resolveDailyStockRange(fromIso, input.to);
+  if ("error" in range) return { error: range.error };
   const branchIds = await resolveReportBranchIds(session);
 
-  const csv = await dailyStockReportService.generateCsv(session.user.tenantId, { day, branchIds });
+  const csv = await dailyStockReportService.generateCsv(session.user.tenantId, {
+    from: range.from,
+    to: range.to,
+    branchIds,
+  });
+
+  const filename =
+    range.from.date === range.to.date
+      ? `daily-stock-${range.from.date}.csv`
+      : `daily-stock-${range.from.date}-to-${range.to.date}.csv`;
 
   return {
     success: true as const,
     csv,
-    filename: `daily-stock-${input.date}.csv`,
+    filename,
   };
 }
 

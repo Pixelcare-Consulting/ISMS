@@ -297,14 +297,17 @@ export const salesRepository = {
     options?: {
       statusIn?: ReturnRequestStatus[];
       documentTypeScope?: BranchReturnDocumentTypeScope;
+      /** Status KPI card filter. Narrows `statusIn`; never widens it. */
+      status?: ReturnRequestStatus;
     },
   ) {
     const { limit, page, skip } = resolvePagination(pagination);
     const where: Prisma.BranchReturnRequestWhereInput = {
       tenantId,
-      ...(options?.statusIn?.length
-        ? { status: { in: options.statusIn } }
-        : {}),
+      AND: [
+        options?.statusIn?.length ? { status: { in: options.statusIn } } : {},
+        options?.status ? { status: options.status } : {},
+      ],
       ...branchReturnDocumentTypeScopeWhere(options?.documentTypeScope),
     };
     const orderBy = sort?.field

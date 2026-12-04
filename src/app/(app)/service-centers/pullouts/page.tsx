@@ -17,7 +17,12 @@ import {
   canAccessScLogistics,
   resolveScPulloutCapabilities,
 } from "@/features/service-center-ops/constants/sc-permissions";
+import {
+  SC_PULLOUTS_PATH,
+  buildLogisticsPageHref,
+} from "@/app/(app)/logistics/_components/logistics-paths";
 import { requireAuth } from "@/lib/auth/permissions";
+import { parseKpiStatusParam } from "@/lib/kpi-cards";
 import { pageMetadata } from "@/lib/shared/seo";
 
 export const metadata = pageMetadata(
@@ -32,6 +37,7 @@ interface PageProps {
     sort?: string;
     dir?: string;
     q?: string;
+    status?: string;
   }>;
 }
 
@@ -42,13 +48,16 @@ export default async function ScPulloutsPage({ searchParams }: PageProps) {
   }
 
   const params = await searchParams;
+  const limit = parseTablePageSize(params.limit);
+  const status = parseKpiStatusParam(params.status);
   const [pullouts, kpis, workflowStatuses] = await Promise.all([
     listScPulloutsAction({
       page: Number(params.page) || 1,
-      limit: parseTablePageSize(params.limit),
+      limit,
       sort: params.sort,
       sortDir: params.dir,
       q: params.q,
+      status,
     }),
     getScPulloutKpisAction(),
     loadWorkflowCatalog(session.user.tenantId, "pullout_workflow"),
@@ -64,7 +73,22 @@ export default async function ScPulloutsPage({ searchParams }: PageProps) {
         description="Request a pull-out, approve it, save the logistics list, then send it. Sending puts the units in transit and ends the pull-out."
       />
       <ModuleGuide {...SC_OPS_MODULE_GUIDE} />
-      <PulloutKpisStrip kpis={kpis} />
+      <PulloutKpisStrip
+        kpis={kpis}
+        filter={{
+          selected: status,
+          hrefFor: (next) =>
+            buildLogisticsPageHref(
+              SC_PULLOUTS_PATH,
+              1,
+              limit,
+              params.sort,
+              params.sort ? params.dir : undefined,
+              params.q,
+              next,
+            ),
+        }}
+      />
       <ScPulloutSourceProvider>
         <PulloutsPanel
           pullouts={pullouts}

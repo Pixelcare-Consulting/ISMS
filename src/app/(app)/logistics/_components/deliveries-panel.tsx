@@ -100,6 +100,7 @@ export function DeliveriesPanel({
 }: DeliveriesPanelProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const statusFilter = searchParams.get("status");
   const [progressView] = useLogisticsListProgressView();
   const [query, setQuery] = useState("");
   const pageSize = parseTablePageSize(deliveries.limit);
@@ -110,14 +111,30 @@ export function DeliveriesPanel({
 
   function handlePageSizeChange(limit: TablePageSize) {
     router.push(
-      buildLogisticsPageHref(LOGISTICS_DELIVERIES_PATH, 1, limit, sort, sort ? sortDir : undefined),
+      buildLogisticsPageHref(
+        LOGISTICS_DELIVERIES_PATH,
+        1,
+        limit,
+        sort,
+        sort ? sortDir : undefined,
+        undefined,
+        statusFilter,
+      ),
     );
   }
 
   function toggleSort(field: DeliverySortField) {
     const next = nextTableSort(field, sort, sortDir);
     router.push(
-      buildLogisticsPageHref(LOGISTICS_DELIVERIES_PATH, 1, pageSize, next.sort, next.dir),
+      buildLogisticsPageHref(
+        LOGISTICS_DELIVERIES_PATH,
+        1,
+        pageSize,
+        next.sort,
+        next.dir,
+        undefined,
+        statusFilter,
+      ),
     );
   }
 
@@ -296,6 +313,8 @@ export function DeliveriesPanel({
             pageSize,
             sort,
             sort ? sortDir : undefined,
+            undefined,
+            statusFilter,
           ),
       }}
       pageSize={{ value: pageSize, onChange: handlePageSizeChange }}

@@ -68,6 +68,101 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.101.1",
+    date: "2026-12-04",
+    releasedAt: "2026-12-04T09:15:00+08:00",
+    title: "Clearer Service Replacement requests",
+    highlights: [
+      "A Service Replacement needs the model and the customer name or dealer branch before you can submit it.",
+      "A cancelled return or replacement no longer offers its ATR/ODRF.",
+    ],
+    changes: [
+      {
+        type: "improvement",
+        description:
+          "On Process Return, Models and Customer Name / Dealer Branch are required for a Service Replacement, so the service center always knows which model to send and who it is for.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Supply Planning can download the ATR/ODRF of a Service Replacement special order from its details and from the approve or reject confirmation, to review it before deciding.",
+      },
+      {
+        type: "fix",
+        description:
+          "Once a return or replacement request is cancelled, its ATR/ODRF link is hidden on Returns and SC Returns and Replacement, and the form can no longer be downloaded.",
+      },
+    ],
+  },
+  {
+    version: "0.101.0",
+    date: "2026-12-04",
+    releasedAt: "2026-12-04T09:10:00+08:00",
+    title: "Click a summary card to filter the list",
+    highlights: [
+      "The summary cards at the top of a page now filter the list below to that status.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Clicking a summary card shows only the records with that status, and clicking it again clears the filter. This works on Deliveries, Pickups, Transfers, Orders, Returns, Official Sales, Inventory, Serial Numbers, Stock Count, the serial number logs, service center deliveries and pull-outs, and Settings for AORs, branches, dealers, and warehouses.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The filter stays in the page address, so a filtered list can be refreshed, bookmarked, or shared.",
+      },
+    ],
+  },
+  {
+    version: "0.100.0",
+    date: "2026-12-04",
+    releasedAt: "2026-12-04T09:05:00+08:00",
+    title: "Pull-out details now show in SAP",
+    highlights: [
+      "Check SAP copies each unit's pull-out details onto its Inventory Transfer or Return line in SAP.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "When Check SAP finds the Inventory Transfer or Return made for a pull-out, each unit's line in SAP gets its problem description, reason, classification, packing condition, accessory completeness, and remarks from ISMS. SAP users can see why each unit came back without opening ISMS.",
+      },
+      {
+        type: "improvement",
+        description:
+          "If a detail changes in ISMS, the next Check SAP updates the line in SAP. If SAP cannot be updated, the pull-out still checks normally and the next check tries again.",
+      },
+    ],
+  },
+  {
+    version: "0.99.0",
+    date: "2026-12-03",
+    releasedAt: "2026-12-03T19:40:00+08:00",
+    title: "The reports you asked for are ready to download",
+    highlights: [
+      "You can download processed orders, inventory, days of inventory, aging, your sales as a PDF, sales, service returns, branch returns, transfers, pull-outs, variance, daily stock, and consolidated discrepancy.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "New downloads cover days of inventory, aging, your own sales as a PDF, service returns, branch returns, variance, consolidated discrepancy, and a pull-out spreadsheet.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Processed orders, inventory, sales, transfers, and daily stock now use the columns you already work with. Daily stock shows models across the page. Older days show units sold, and on-hand only for today.",
+      },
+      {
+        type: "fix",
+        description:
+          "Daily Stock opens an on-screen preview again, next to the spreadsheet download for one day or a date range.",
+      },
+    ],
+  },
+  {
     version: "0.98.2",
     date: "2026-12-02",
     releasedAt: "2026-12-02T11:00:00+08:00",

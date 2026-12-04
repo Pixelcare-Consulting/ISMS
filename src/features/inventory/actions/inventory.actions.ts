@@ -21,6 +21,7 @@ import type {
 } from "@/features/inventory/repositories/inventory.repository";
 import { masterDataRepository } from "@/features/master-data/repositories/master-data.repository";
 import { reasonStatusService } from "@/features/reason-status/services/reason-status.service";
+import { parseKpiStatusParam } from "@/lib/kpi-cards/status-filter";
 import {
   hasPermission,
   requireAuth,
@@ -110,6 +111,20 @@ function parseGroupChildLevel(
     return value as StockUnitsGroupChildLevel;
   }
   return undefined;
+}
+
+/** Inventory status id for a `?status=` code from a KPI card. Unknown codes are ignored. */
+async function inventoryStatusCodeIdFor(
+  tenantId: string,
+  status: string | undefined,
+): Promise<string | undefined> {
+  const code = parseKpiStatusParam(status);
+  if (!code) return undefined;
+  const codes = (await reasonStatusService.listActiveCodes(
+    tenantId,
+    "inventory_system",
+  )) as Array<{ id: string; code: string }>;
+  return codes.find((row) => row.code === code)?.id;
 }
 
 function toGroupListOptions(input?: {
@@ -214,19 +229,26 @@ export async function listInventoryAction(input?: {
   q?: string;
   sort?: string;
   sortDir?: string;
+  /** Status KPI card code (`?status=`). Replaces the default STK, DU, and DEF set. */
+  status?: string;
 }): Promise<PaginatedResult<InventoryListItem>> {
   const session = await requirePermission("inventory.view");
   const unrestricted = isUnrestricted(session.user.permissions);
   const limit = parseTablePageSize(input?.limit);
   const q = input?.q?.trim();
   const seriesId = input?.seriesId?.trim();
+  const statusCode = parseKpiStatusParam(input?.status);
   const filters: InventoryListOptions = {
     branchId: input?.branchId,
     skuCode: input?.sku,
     statusCodeId: input?.statusCodeId,
     offPlanogramOnly: input?.offPlanogram === true,
     ...(seriesId ? { seriesId } : {}),
-    ...(input?.statusCodes !== undefined ? { statusCodes: input.statusCodes } : {}),
+    ...(statusCode
+      ? { statusCodes: [statusCode] }
+      : input?.statusCodes !== undefined
+        ? { statusCodes: input.statusCodes }
+        : {}),
     ...(q ? { q } : {}),
     sort: parseSort(input?.sort),
     sortDir: parseSortDir(input?.sortDir),
@@ -256,6 +278,8 @@ export async function listInventoryGroupsAction(input: {
   q?: string;
   /** Return every group so the table can filter the full list while typing. */
   all?: boolean;
+  /** Status KPI card code (`?status=`). */
+  status?: string;
 }): Promise<
   PaginatedResult<InventoryGroupBranchItemDto | InventoryGroupModelItemDto>
 > {
@@ -272,7 +296,12 @@ export async function listInventoryGroupsAction(input: {
     unrestricted,
     groupBy,
     { page: input.page, limit },
-    toGroupListOptions(input),
+    toGroupListOptions({
+      ...input,
+      statusCodeId:
+        (await inventoryStatusCodeIdFor(session.user.tenantId, input.status)) ??
+        input.statusCodeId,
+    }),
   ) as Promise<
     PaginatedResult<InventoryGroupBranchItemDto | InventoryGroupModelItemDto>
   >;
@@ -383,10 +412,15 @@ export async function getInventorySeriesSummaryAction(input?: {
   statusCodeId?: string;
   seriesId?: string;
   offPlanogram?: boolean;
+  /** Status KPI card code (`?status=`). */
+  status?: string;
 }) {
   const session = await requirePermission("inventory.view");
   const unrestricted = isUnrestricted(session.user.permissions);
   const seriesId = input?.seriesId?.trim();
+  const statusCodeId =
+    (await inventoryStatusCodeIdFor(session.user.tenantId, input?.status)) ??
+    input?.statusCodeId;
   return inventoryService.getSeriesSummary(
     session.user.tenantId,
     session.user.id,
@@ -394,7 +428,7 @@ export async function getInventorySeriesSummaryAction(input?: {
     {
       branchId: input?.branchId,
       skuCode: input?.sku,
-      statusCodeId: input?.statusCodeId,
+      statusCodeId,
       offPlanogramOnly: input?.offPlanogram === true,
       ...(seriesId ? { seriesId } : {}),
     },

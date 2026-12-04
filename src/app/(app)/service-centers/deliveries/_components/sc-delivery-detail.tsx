@@ -26,7 +26,7 @@ import {
 import { ShipmentPrintButton } from "@/app/(app)/logistics/_components/shipment-print-button";
 import { shipmentPrintDocument } from "@/app/(app)/logistics/_components/shipment-print";
 import { ScCheckSapNowButton } from "@/app/(app)/service-centers/deliveries/_components/sc-check-sap-now-button";
-import { SC_DELIVERIES_PATH } from "@/app/(app)/service-centers/deliveries/_components/sc-deliveries-panel";
+import { SC_DELIVERIES_PATH } from "@/app/(app)/logistics/_components/logistics-paths";
 import {
   CompactLineTable,
   CompactModelCell,

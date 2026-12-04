@@ -57,6 +57,21 @@ export function isReturnDocumentTypeName(
   return normalized.includes("return");
 }
 
+/**
+ * A Service Replacement needs the model and the customer / dealer branch the new unit goes to.
+ * Returns the first missing field's message, or null. Shared by the dialog and the server.
+ */
+export function missingServiceReplacementField(input: {
+  serviceModelId?: string | null;
+  customerDealerBranch?: string | null;
+}): string | null {
+  if (!input.serviceModelId?.trim()) return "Model is required for a replacement";
+  if (!input.customerDealerBranch?.trim()) {
+    return "Customer Name / Dealer Branch is required for a replacement";
+  }
+  return null;
+}
+
 /** @deprecated Prefer {@link isServiceDocumentTypeName}. */
 export function isServiceReturnDocumentTypeName(
   name: string | null | undefined,
@@ -96,6 +111,14 @@ export function buildAtrOdrfPdfPath(input: {
   returnRequestId: string;
 }): string {
   return `${ATR_ODRF_STORAGE_PREFIX}/tenants/${input.tenantId}/returns/${input.returnRequestId}/atr-odrf.pdf`;
+}
+
+/** A cancelled request's ATR/ODRF is void: the list hides the link and the download routes refuse it. */
+export function isAtrOdrfDownloadable(request: {
+  status: string;
+  atrOdrfPdfPath?: string | null;
+}): boolean {
+  return Boolean(request.atrOdrfPdfPath) && request.status !== "cancelled";
 }
 
 export function atrOdrfDownloadUrl(returnRequestId: string): string {

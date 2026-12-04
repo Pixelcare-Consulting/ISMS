@@ -245,11 +245,15 @@ function OrderCreatedCell({
   );
 }
 
-/** List filters the URL keeps: Team Leader (`tl`), Manual/Special (`type`), brand (`brand`). */
+/**
+ * List filters the URL keeps: Team Leader (`tl`), Manual/Special (`type`), brand (`brand`),
+ * and the status KPI card (`status`).
+ */
 interface OrdersListFilters {
   teamLeaderId?: string | null;
   typeFilter?: string | null;
   brandId?: string | null;
+  status?: string | null;
 }
 
 function buildOrdersHref(
@@ -270,6 +274,7 @@ function buildOrdersHref(
     params.set("type", filters.typeFilter);
   }
   if (filters.brandId) params.set("brand", filters.brandId);
+  if (filters.status) params.set("status", filters.status);
   const query = params.toString();
   return query ? `${basePath}?${query}` : basePath;
 }
@@ -367,7 +372,13 @@ export function OrdersTable({
   const preservedType = urlType === "manual" || urlType === "special" ? urlType : null;
   const activeListFilter: ManualSpecialTypeFilter | undefined =
     listFilter === undefined ? undefined : preservedType ?? "all";
-  const urlFilters: OrdersListFilters = { teamLeaderId, typeFilter: preservedType, brandId };
+  const statusFilter = searchParams.get("status");
+  const urlFilters: OrdersListFilters = {
+    teamLeaderId,
+    typeFilter: preservedType,
+    brandId,
+    status: statusFilter,
+  };
   const pickedMatchesUrl =
     pickedFilters != null &&
     (pickedFilters.teamLeaderId ?? "") === teamLeaderId &&
@@ -430,6 +441,7 @@ export function OrdersTable({
           sortDir: sort ? sortDir : undefined,
           teamLeaderId: next.teamLeaderId || undefined,
           brandId: next.brandId || undefined,
+          status: next.status || undefined,
         });
         // A later pick already replaced this one.
         if (request !== filterRequest.current) return;
@@ -841,11 +853,13 @@ export function OrdersTable({
         emptyMessage={
           query.trim()
             ? "No orders match your search."
-            : listFilters.brandId
-              ? "No orders with a line of this brand."
-              : listFilters.teamLeaderId
-                ? "No orders from this team leader's branches."
-                : "No orders."
+            : listFilters.status
+              ? "No orders in this status."
+              : listFilters.brandId
+                ? "No orders with a line of this brand."
+                : listFilters.teamLeaderId
+                  ? "No orders from this team leader's branches."
+                  : "No orders."
         }
       />
       {detailsOrder ? (

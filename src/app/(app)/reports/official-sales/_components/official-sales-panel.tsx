@@ -92,6 +92,8 @@ export interface OfficialSalesStagingRow {
 interface OfficialSalesPanelProps {
   rows: OfficialSalesStagingRow[];
   canManage: boolean;
+  /** Status KPI card filter from `?status=`. */
+  statusFilter?: OfficialSalesStagingRow["status"];
 }
 
 const salesColumn = createColumnHelper<DataTableFeatures, OfficialSalesStagingRow>();
@@ -358,7 +360,11 @@ function StagingRowDetailsDialog({
   );
 }
 
-export function OfficialSalesPanel({ rows, canManage }: OfficialSalesPanelProps) {
+export function OfficialSalesPanel({
+  rows,
+  canManage,
+  statusFilter,
+}: OfficialSalesPanelProps) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
@@ -385,8 +391,10 @@ export function OfficialSalesPanel({ rows, canManage }: OfficialSalesPanelProps)
 
   const filtered = useMemo(
     () =>
-      rows.filter((row) =>
-        matchesTableSearch(query, [
+      rows.filter(
+        (row) =>
+          (!statusFilter || row.status === statusFilter) &&
+          matchesTableSearch(query, [
           row.dealer ?? "",
           row.brand ?? "",
           row.branchSold ?? "",
@@ -403,7 +411,7 @@ export function OfficialSalesPanel({ rows, canManage }: OfficialSalesPanelProps)
           row.status,
         ]),
       ),
-    [rows, query],
+    [rows, query, statusFilter],
   );
 
   const selectableIds = useMemo(

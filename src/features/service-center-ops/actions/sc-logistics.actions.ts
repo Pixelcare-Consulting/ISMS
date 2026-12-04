@@ -1,5 +1,6 @@
 "use server";
 
+import { parseKpiStatusParam } from "@/lib/kpi-cards/status-filter";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -90,6 +91,7 @@ export async function listScDeliveriesAction(input?: {
   limit?: number;
   sort?: string;
   sortDir?: string;
+  status?: string;
 }) {
   const session = await requireAnyPermission([
     SC_LOGISTICS_VIEW,
@@ -107,6 +109,7 @@ export async function listScDeliveriesAction(input?: {
     scopedIds,
     { page: input?.page, limit: parseTablePageSize(input?.limit) },
     { field, dir: input?.sortDir === "asc" ? "asc" : "desc" },
+    parseKpiStatusParam(input?.status),
   );
 }
 

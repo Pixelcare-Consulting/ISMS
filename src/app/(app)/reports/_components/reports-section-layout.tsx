@@ -20,50 +20,53 @@ function resolveReportsDescription(pathname: string): string {
   if (pathname.startsWith("/reports/official-sales")) {
     return "Upload dealer DR files to a staging table, then process SALE (STK→SLD) or RETURN (SLD/RSV→STK) per serial.";
   }
+  if (pathname.startsWith("/reports/my-sales")) {
+    return "Your branch's sales for a period, with each unit's status and a model total, as a PDF.";
+  }
   if (pathname.startsWith("/reports/sales")) {
-    return "Branch sales with serial numbers and ATR/return status.";
+    return "Each sale line with customer, price, delivery receipt, and branch details.";
   }
   if (pathname.startsWith("/reports/order-summary")) {
     return "Every order request for a day or range, by status, with requested and approved totals.";
   }
   if (pathname.startsWith("/reports/processed-orders")) {
-    return "CSV export of approved order lines (order #, approved qty, SPA remarks, CBM).";
+    return "Approved order lines with quantities, approver, and branch details.";
   }
   if (pathname.startsWith("/reports/transfers")) {
-    return "Branch transfers — number, branches, status, date.";
+    return "Each transfer line with request, approval, and acceptance.";
   }
   if (pathname.startsWith("/reports/daily-stock")) {
-    return "Planogram SKUs with inventory status counts for a single day.";
+    return "Planogram stock and units sold for one day or a date range. On-hand is today's count.";
   }
   if (pathname.startsWith("/reports/pcount")) {
     return "Closed physical stock counts (P-Count) by branch and date — line counts, variances, and links to session detail.";
   }
   if (pathname.startsWith("/reports/inventory")) {
-    return "Inventory stock units by branch, status, and serial number details.";
+    return "Branch stock with a quantity summary and one row per serial.";
   }
   if (pathname.startsWith("/reports/aging")) {
-    return "Inventory aging by branch, stock age buckets, and serial number details.";
+    return "Concession inventory by age, with totals, age groups, and each serial.";
   }
   if (pathname.startsWith("/reports/demand-planning")) {
     return "Network coverage for the latest generated or released demand plan — KPIs, DII by stage, mix, and branch roll-up.";
   }
   if (pathname.startsWith("/reports/dii")) {
-    return "Days in inventory (DII) by branch, stock age, and serial number details.";
+    return "Days of inventory by branch for a sales period, compared with the branch target.";
   }
   if (pathname.startsWith("/reports/pull-outs")) {
-    return "Branch pull-outs by status and date, each with its units, reasons and SAP documents.";
+    return "Branch pull-outs by status and date, each with its units, reasons and SAP documents. Download the same rows as CSV.";
   }
   if (pathname.startsWith("/reports/branch-returns")) {
-    return "Branch return and replacement requests with status and service details.";
+    return "Branch returns and replacements, including the replacement unit when one was issued.";
   }
   if (pathname.startsWith("/reports/service-returns")) {
-    return "Service return and replacement requests with status and service center details.";
+    return "Service returns and replacements, with the service center and the problem.";
   }
   if (pathname.startsWith("/reports/variance-discrepancy")) {
-    return "Stock count variances and discrepancies by branch, type, and status.";
+    return "The latest closed stock count for one branch, including units that matched.";
   }
   if (pathname.startsWith("/reports/consolidated-discrepancy")) {
-    return "Consolidated stock discrepancies across branches, sessions, and variance types.";
+    return "Closed stock-count lines for the branches you can see, over the dates you choose.";
   }
   return "CSV exports aligned with BRS / xlsx report sheets.";
 }

@@ -8,6 +8,14 @@ import {
   STOCK_UNITS_DEFAULT_SORT_DIR,
 } from "@/features/inventory/constants/stock-units-sort";
 
+/** Filters the Stock Units URL keeps across views, paging, and sort. */
+export interface StockUnitsUrlFilters {
+  branch?: string;
+  sku?: string;
+  /** Status KPI card code. */
+  status?: string;
+}
+
 export function buildStockUnitsHref(opts: {
   view?: StockUnitsView;
   page?: number;
@@ -16,7 +24,7 @@ export function buildStockUnitsHref(opts: {
   sort?: string;
   sortDir?: string;
   q?: string;
-  filters?: { branch?: string; sku?: string };
+  filters?: StockUnitsUrlFilters;
 }): string {
   const params = new URLSearchParams();
   const view = opts.view ?? "by-branch";
@@ -47,6 +55,7 @@ export function buildStockUnitsHref(opts: {
 
   if (opts.filters?.branch) params.set("branch", opts.filters.branch);
   if (opts.filters?.sku) params.set("sku", opts.filters.sku);
+  if (opts.filters?.status) params.set("status", opts.filters.status);
 
   const qs = params.toString();
   return qs ? `/inventory?${qs}` : "/inventory";
@@ -60,7 +69,7 @@ export function stockUnitsHrefForView(
     sort?: string;
     sortDir?: string;
     q?: string;
-    filters?: { branch?: string; sku?: string };
+    filters?: StockUnitsUrlFilters;
   },
 ): string {
   return buildStockUnitsHref({

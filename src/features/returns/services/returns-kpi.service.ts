@@ -14,6 +14,13 @@ const RETURN_STATUS_ORDER: ReturnRequestStatus[] = [
   "completed",
 ];
 
+/** Narrows a `?status=` value to a return request status, or undefined when it is not one. */
+export function parseReturnRequestStatus(
+  value: string | null | undefined,
+): ReturnRequestStatus | undefined {
+  return RETURN_STATUS_ORDER.find((status) => status === value);
+}
+
 const APPROVAL_STATUS_ORDER: ReturnRequestStatus[] = [
   "pending_cs",
   "pending_tl",

@@ -37,6 +37,7 @@ import {
   isReplacementDocumentTypeName,
   isReturnDocumentTypeName,
   isServiceDocumentTypeName,
+  missingServiceReplacementField,
   RETURN_CLASSIFICATION_OPTIONS,
   RETURN_NATURE_OF_TRANSACTION_OPTIONS,
   RETURN_STOCK_STATUS_OPTIONS,
@@ -128,6 +129,8 @@ export function ProcessReturnDialog({
   );
   // Service docs pick the model inside the service box; other replacements pick it here.
   const showReplacementModel = showReplacementAction && !showServiceExtras;
+  // A Service Replacement must name the model and who the new unit goes to.
+  const serviceReplacementFieldsRequired = showServiceExtras && showReplacementAction;
 
   const filteredProblems = useMemo(() => {
     const q = problemQuery.trim().toLowerCase();
@@ -179,6 +182,9 @@ export function ProcessReturnDialog({
     if (problemIds.length === 0) return "Select at least one problem description";
     if (showServiceExtras && !sellerFinishes && !serviceCenterId) {
       return "Service center is required for Service Return";
+    }
+    if (serviceReplacementFieldsRequired) {
+      return missingServiceReplacementField({ serviceModelId, customerDealerBranch });
     }
     return null;
   }
@@ -387,7 +393,7 @@ export function ProcessReturnDialog({
                     popoverClassName="z-70"
                   />
                   <SearchableSelect
-                    label="Models"
+                    label={serviceReplacementFieldsRequired ? "Models *" : "Models"}
                     options={models.map((m) => ({
                       id: m.id,
                       label: m.name,
@@ -395,16 +401,18 @@ export function ProcessReturnDialog({
                     value={serviceModelId}
                     onChange={setServiceModelId}
                     placeholder="Select model…"
-                    allowClear
+                    allowClear={!serviceReplacementFieldsRequired}
                     disabled={pending}
                     popoverClassName="z-70"
                   />
                   <div className="space-y-2">
                     <Label htmlFor="customer-dealer-branch">
                       Customer Name / Dealer Branch
+                      {serviceReplacementFieldsRequired ? " *" : ""}
                     </Label>
                     <Input
                       id="customer-dealer-branch"
+                      required={serviceReplacementFieldsRequired}
                       value={customerDealerBranch}
                       onChange={(e) => setCustomerDealerBranch(e.target.value)}
                       disabled={pending}

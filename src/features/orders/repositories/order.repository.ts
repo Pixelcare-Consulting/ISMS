@@ -158,6 +158,8 @@ export const orderRepository = {
       typeScopes?: OrderTypeScope[];
       /** Only orders with at least one line of this brand. */
       brandId?: string;
+      /** Status KPI card filter. Narrows the queue scope; never widens it. */
+      status?: BranchOrderStatus;
     },
     sort?: { field?: OrderListSort; dir?: OrderListSortDir },
   ) {
@@ -177,9 +179,15 @@ export const orderRepository = {
           pagination?.orderType,
           pagination?.statuses,
         );
-    const where: Prisma.BranchOrderWhereInput = pagination?.brandId
-      ? { AND: [scopeWhere, { details: { some: { model: { brandId: pagination.brandId } } } }] }
-      : scopeWhere;
+    const where: Prisma.BranchOrderWhereInput = {
+      AND: [
+        scopeWhere,
+        pagination?.brandId
+          ? { details: { some: { model: { brandId: pagination.brandId } } } }
+          : {},
+        pagination?.status ? { status: pagination.status } : {},
+      ],
+    };
     const orderBy = sort?.field
       ? orderPrismaOrderBy(sort.field, sort.dir ?? "desc")
       : { createdAt: "desc" as const };

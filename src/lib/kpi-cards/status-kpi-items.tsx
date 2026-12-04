@@ -1,6 +1,14 @@
 import { StatusCodeBadge } from "@/features/reason-status/components/status-code-badge";
 import type { KpiCardItem, KpiStatusCount } from "@/lib/kpi-cards/types";
 
+/** Turns status KPI cards into table filters. */
+export interface StatusKpiFilter {
+  /** Status code currently in the URL, if any. */
+  selected?: string;
+  /** List href for a status code, or the unfiltered list when undefined. */
+  hrefFor: (status: string | undefined) => string;
+}
+
 interface BuildStatusKpiItemsOptions {
   totalLabel: string;
   totalValue: number;
@@ -17,6 +25,11 @@ interface BuildStatusKpiItemsOptions {
    * Badge cards keep their own code display.
    */
   showStatusCode?: boolean;
+  /**
+   * Makes the cards filter the module's table. The total card clears the filter;
+   * a status card sets it. Clicking the selected status card again clears it.
+   */
+  filter?: StatusKpiFilter;
 }
 
 function plainStatusLabel(status: KpiStatusCount, showStatusCode: boolean): string {
@@ -33,6 +46,7 @@ export function buildStatusKpiItems({
   statusBadges = false,
   includeTotal = true,
   showStatusCode = true,
+  filter,
 }: BuildStatusKpiItemsOptions): KpiCardItem[] {
   const statusItems: KpiCardItem[] = statuses.map((status) => ({
     key: status.code,
@@ -48,8 +62,20 @@ export function buildStatusKpiItems({
       plainStatusLabel(status, showStatusCode)
     ),
     value: status.count,
+    ...(filter
+      ? {
+          href: filter.hrefFor(filter.selected === status.code ? undefined : status.code),
+          selected: filter.selected === status.code,
+        }
+      : {}),
   }));
 
   if (!includeTotal) return statusItems;
-  return [{ key: "total", label: totalLabel, value: totalValue }, ...statusItems];
+  const totalItem: KpiCardItem = {
+    key: "total",
+    label: totalLabel,
+    value: totalValue,
+    ...(filter ? { href: filter.hrefFor(undefined), selected: !filter.selected } : {}),
+  };
+  return [totalItem, ...statusItems];
 }

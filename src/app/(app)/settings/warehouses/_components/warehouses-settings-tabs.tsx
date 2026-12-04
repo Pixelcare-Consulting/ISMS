@@ -1,9 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useMemo } from "react";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { WarehousesKpisStrip } from "@/app/(app)/settings/warehouses/_components/warehouses-kpis";
+import {
+  WarehousesKpisStrip,
+  matchesWarehouseKpiFilter,
+  type WarehouseKpiFilter,
+} from "@/app/(app)/settings/warehouses/_components/warehouses-kpis";
 import { WarehousesStockPanel } from "@/app/(app)/settings/warehouses/_components/warehouses-stock-panel";
 import { WarehousesTable } from "@/app/(app)/settings/warehouses/_components/warehouses-table";
 
@@ -35,12 +40,23 @@ export function WarehousesSettingsTabs({
   warehouses,
   activeTab,
   canSync,
+  kpiFilter,
 }: {
   warehouses: WarehouseRow[];
   activeTab: WarehousesTab;
   canSync: boolean;
+  /** KPI card filter for the Warehouses tab table. */
+  kpiFilter?: WarehouseKpiFilter;
 }) {
   const router = useRouter();
+  // Stable identity: the table re-syncs its rows whenever this array changes.
+  const visibleWarehouses = useMemo(
+    () =>
+      kpiFilter
+        ? warehouses.filter((row) => matchesWarehouseKpiFilter(row, kpiFilter))
+        : warehouses,
+    [warehouses, kpiFilter],
+  );
 
   return (
     <Tabs
@@ -56,8 +72,8 @@ export function WarehousesSettingsTabs({
         <TabsTrigger value="stock">Stock</TabsTrigger>
       </TabsList>
       <TabsContent value="setup" className="space-y-6">
-        <WarehousesKpisStrip rows={warehouses} />
-        <WarehousesTable warehouses={warehouses} canSync={canSync} />
+        <WarehousesKpisStrip rows={warehouses} selected={kpiFilter} />
+        <WarehousesTable warehouses={visibleWarehouses} canSync={canSync} />
       </TabsContent>
       <TabsContent value="stock">
         <WarehousesStockPanel warehouses={warehouses} />

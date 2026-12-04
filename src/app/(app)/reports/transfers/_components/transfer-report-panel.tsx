@@ -36,6 +36,10 @@ export function TransferReportPanel() {
   return (
     <div className="space-y-4">
       <div className="max-w-xl space-y-4 rounded-xl border bg-card p-4 shadow-sm sm:p-6">
+        <p className="text-sm text-muted-foreground">
+          One row per transfer line, including who requested it, who approved it, and who
+          accepted it. The preview keeps one row per transfer. The CSV is the full sheet.
+        </p>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="transfer-from">From date</Label>

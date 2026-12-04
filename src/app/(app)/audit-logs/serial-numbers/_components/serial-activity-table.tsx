@@ -16,7 +16,10 @@ import {
   formatSerialActivityType,
 } from "@/features/serial-activity/constants/serial-activity-display";
 import {
-  DEFAULT_TABLE_PAGE_SIZE,
+  buildSerialActivityHref,
+  type SerialActivityFilters,
+} from "@/features/serial-activity/lib/serial-activity-href";
+import {
   parseTablePageSize,
   type TablePageSize,
 } from "@/components/data-table/table-page-size";
@@ -51,13 +54,6 @@ const activityColumn = createColumnHelper<DataTableFeatures, SerialActivityEvent
 
 type SerialActivitySortDir = "asc" | "desc";
 
-interface SerialActivityFilters {
-  type?: string;
-  q?: string;
-  dateFrom?: string;
-  dateTo?: string;
-  dir?: string;
-}
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -72,24 +68,6 @@ const TYPE_BADGE_CLASS: Record<SerialActivityType, string> = {
   counted: "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300",
 };
 
-function buildHref(
-  page: number,
-  limit: number,
-  filters: SerialActivityFilters = {},
-): string {
-  const params = new URLSearchParams();
-  if (page > 1) params.set("page", String(page));
-  if (limit !== DEFAULT_TABLE_PAGE_SIZE) params.set("limit", String(limit));
-  if (filters.type) params.set("type", filters.type);
-  if (filters.q) params.set("q", filters.q);
-  if (filters.dateFrom) params.set("dateFrom", filters.dateFrom);
-  if (filters.dateTo) params.set("dateTo", filters.dateTo);
-  if (filters.dir) params.set("dir", filters.dir);
-  const query = params.toString();
-  return query
-    ? `/audit-logs/serial-numbers?${query}`
-    : "/audit-logs/serial-numbers";
-}
 
 export function SerialActivityTable({
   result,
@@ -155,7 +133,7 @@ export function SerialActivityTable({
     committedQueryRef.current = q;
     const applied = appliedFiltersRef.current;
     router.push(
-      buildHref(1, applied.pageSize, {
+      buildSerialActivityHref(1, applied.pageSize, {
         type: applied.type,
         q: q || undefined,
         dateFrom: applied.dateFrom,
@@ -212,7 +190,7 @@ export function SerialActivityTable({
     const q = search.trim();
     committedQueryRef.current = q;
     router.push(
-      buildHref(1, limit, {
+      buildSerialActivityHref(1, limit, {
         ...activeFilters,
         q: q || undefined,
       }),
@@ -224,7 +202,7 @@ export function SerialActivityTable({
     const q = search.trim();
     committedQueryRef.current = q;
     router.push(
-      buildHref(1, pageSize, {
+      buildSerialActivityHref(1, pageSize, {
         type: type || undefined,
         q: q || undefined,
         dateFrom: dateFrom || undefined,
@@ -250,7 +228,7 @@ export function SerialActivityTable({
     committedQueryRef.current = q;
     const next: SerialActivitySortDir = sortDir === "asc" ? "desc" : "asc";
     router.push(
-      buildHref(1, pageSize, {
+      buildSerialActivityHref(1, pageSize, {
         ...activeFilters,
         q: q || undefined,
         dir: next,
@@ -453,7 +431,7 @@ export function SerialActivityTable({
         page: result.page,
         totalPages: result.totalPages,
         itemLabel: "event",
-        buildHref: (page) => buildHref(page, pageSize, activeFilters),
+        buildHref: (page) => buildSerialActivityHref(page, pageSize, activeFilters),
       }}
       pageSize={{ value: pageSize, onChange: handlePageSizeChange }}
     />

@@ -1,11 +1,13 @@
 import type { InventoryKpis } from "@/features/inventory/services/inventory.service";
-import { GlobalKpiCards, buildStatusKpiItems } from "@/lib/kpi-cards";
+import { GlobalKpiCards, buildStatusKpiItems, type StatusKpiFilter } from "@/lib/kpi-cards";
 
 interface InventoryKpisStripProps {
   kpis: InventoryKpis;
+  /** When set, cards filter the stock units list by status. */
+  filter?: StatusKpiFilter;
 }
 
-export function InventoryKpisStrip({ kpis }: InventoryKpisStripProps) {
+export function InventoryKpisStrip({ kpis, filter }: InventoryKpisStripProps) {
   return (
     <GlobalKpiCards
       gridClassName="responsive-card-grid-compact"
@@ -15,6 +17,7 @@ export function InventoryKpisStrip({ kpis }: InventoryKpisStripProps) {
         totalValue: kpis.totalUnits,
         statuses: kpis.statuses,
         statusBadges: true,
+        filter,
       })}
     />
   );

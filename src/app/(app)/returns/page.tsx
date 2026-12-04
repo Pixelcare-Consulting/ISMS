@@ -22,6 +22,7 @@ import { ReturnsKpisStrip } from "@/features/returns/components/returns-kpis";
 import { listScReturnsAction } from "@/features/service-center-ops/actions/sc-returns.actions";
 import { requireAuth } from "@/lib/auth/permissions";
 import { pageMetadata } from "@/lib/shared/seo";
+import { parseKpiStatusParam } from "@/lib/kpi-cards";
 
 export const metadata = pageMetadata(
   "Returns / Replacement",
@@ -41,7 +42,22 @@ interface ReturnsPageProps {
     limit?: string;
     sort?: string;
     dir?: string;
+    status?: string;
   }>;
+}
+
+/** Returns tab href for a status KPI card. Keeps page size and sort; resets to page 1. */
+function returnsStatusHref(
+  tab: ReturnsPageTab,
+  current: { limit?: string; sort?: string; dir?: string },
+  status: string | undefined,
+): string {
+  const params = new URLSearchParams({ tab });
+  if (current.limit) params.set("limit", current.limit);
+  if (current.sort) params.set("sort", current.sort);
+  if (current.sort && current.dir) params.set("dir", current.dir);
+  if (status) params.set("status", status);
+  return `/returns?${params.toString()}`;
 }
 
 /** Old `?tab=service` links land on Branch, which now lists branch Service Returns too. */
@@ -77,6 +93,11 @@ export default async function ReturnsPage({ searchParams }: ReturnsPageProps) {
 
   const page = Number(params.page) || 1;
   const limit = parseTablePageSize(params.limit);
+  const status = parseKpiStatusParam(params.status);
+  // The Approvals tab only lists its own statuses; any other card value is ignored there.
+  const approvalStatusIn = APPROVAL_STATUSES.some((code) => code === status)
+    ? APPROVAL_STATUSES.filter((code) => code === status)
+    : [...APPROVAL_STATUSES];
   const listInput = {
     page,
     limit,
@@ -100,19 +121,20 @@ export default async function ReturnsPage({ searchParams }: ReturnsPageProps) {
         ? listSalesReturnsAction({
             ...listInput,
             documentTypeScope: "all",
+            status,
           })
         : Promise.resolve(null),
       activeTab === "approvals"
         ? listSalesReturnsAction({
             ...listInput,
-            statusIn: [...APPROVAL_STATUSES],
+            statusIn: approvalStatusIn,
           })
         : Promise.resolve(null),
       activeTab === "approvals"
         ? listScReturnsAction({
             page: 1,
             limit: 200,
-            statusIn: [...APPROVAL_STATUSES],
+            statusIn: approvalStatusIn,
           })
         : Promise.resolve(null),
       getReturnsKpisAction(),
@@ -130,7 +152,13 @@ export default async function ReturnsPage({ searchParams }: ReturnsPageProps) {
         description="Track customer returns on branch sales. Start a request from the sale’s View details. Dealer Initiated sales returns wait for Team Leader; other sales returns are approved when requested. Service Return and Service Replacement go to the service center picked on the branch sale, which finishes them in SC Returns and Replacement."
       />
       <ModuleGuide {...RETURNS_MODULE_GUIDE} />
-      <ReturnsKpisStrip kpis={activeKpis} />
+      <ReturnsKpisStrip
+        kpis={activeKpis}
+        filter={{
+          selected: status,
+          hrefFor: (next) => returnsStatusHref(activeTab, params, next),
+        }}
+      />
       <ReturnsPageTabs
         activeTab={activeTab}
         allowedTabs={allowedTabs}

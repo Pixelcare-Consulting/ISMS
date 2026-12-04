@@ -37,8 +37,8 @@ export function ProcessedOrdersReportPanel() {
     <div className="space-y-4">
       <div className="max-w-xl space-y-4 rounded-xl border bg-card p-4 shadow-sm sm:p-6">
         <p className="text-sm text-muted-foreground">
-          Export approved branch order lines matching the ISMS-v2 Processed Order Summary layout,
-          scoped to your assigned branch(es).
+          Approved order lines for your branches: dealer, quantities, approver, and branch
+          details. The preview keeps the shorter columns. The CSV is the full sheet.
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">

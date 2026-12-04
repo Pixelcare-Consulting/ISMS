@@ -43,6 +43,7 @@ export async function GET(_request: Request, context: RouteContext) {
     where: { id, tenantId: session.user.tenantId },
     select: {
       id: true,
+      status: true,
       atrOdrfPdfPath: true,
       sale: { select: { transactionNo: true } },
     },
@@ -50,6 +51,12 @@ export async function GET(_request: Request, context: RouteContext) {
 
   if (!row) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+  if (row.status === "cancelled") {
+    return NextResponse.json(
+      { error: "This return was cancelled, so its ATR/ODRF can no longer be downloaded" },
+      { status: 409 },
+    );
   }
   if (!row.atrOdrfPdfPath) {
     return NextResponse.json(

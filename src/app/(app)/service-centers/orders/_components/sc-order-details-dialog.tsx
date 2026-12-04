@@ -52,6 +52,17 @@ export function ScOrderDetailsDialog({
               <Field label="DR no." value={drNos.join(", ")} />
               <Field label="Created" value={new Date(order.createdAt).toLocaleString()} />
             </dl>
+            {order.atrOdrfUrl ? (
+              <div className="space-y-0.5">
+                <p className="text-xs text-muted-foreground">Attachment</p>
+                <a
+                  href={order.atrOdrfUrl}
+                  className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  Download ATR / ODRF
+                </a>
+              </div>
+            ) : null}
             {order.notes ? (
               <div className="space-y-0.5">
                 <p className="text-xs text-muted-foreground">Notes</p>

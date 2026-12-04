@@ -80,6 +80,7 @@ import {
 } from "@/features/logistics/schemas/pullout.schema";
 import { transferLineRemarksSchema } from "@/features/logistics/lib/transfer-line-remarks";
 import { reasonStatusService } from "@/features/reason-status/services/reason-status.service";
+import { parseKpiStatusParam } from "@/lib/kpi-cards/status-filter";
 import { parseTablePageSize } from "@/components/data-table/table-page-size";
 import { requireAnyPermission, requirePermission } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/database/client";
@@ -283,6 +284,7 @@ export async function listDeliveriesAction(input?: {
   limit?: number;
   sort?: string;
   sortDir?: string;
+  status?: string;
 }) {
   const session = await requireAnyPermission([...LOGISTICS_PAGE_PERMISSIONS]);
   return logisticsRepository.listDeliveries(
@@ -292,6 +294,7 @@ export async function listDeliveriesAction(input?: {
       limit: parseTablePageSize(input?.limit),
     },
     { field: parseDeliverySort(input?.sort), dir: parseSortDir(input?.sortDir) },
+    parseKpiStatusParam(input?.status),
   );
 }
 
@@ -422,6 +425,7 @@ export async function listTransfersAction(input?: {
   sort?: string;
   sortDir?: string;
   q?: string;
+  status?: string;
 }) {
   const session = await requireAnyPermission([...TRANSFERS_PAGE_PERMISSIONS]);
   const where = transferListWhere(
@@ -440,6 +444,7 @@ export async function listTransfersAction(input?: {
     { field: parseTransferSort(input?.sort), dir: parseSortDir(input?.sortDir) },
     where,
     parseListSearch(input?.q),
+    parseKpiStatusParam(input?.status),
   );
 }
 
@@ -601,6 +606,7 @@ export async function listPulloutsAction(input?: {
   sort?: string;
   sortDir?: string;
   q?: string;
+  status?: string;
 }) {
   const session = await requirePermission(PULLOUTS_VIEW);
   return logisticsRepository.listPullouts(
@@ -611,6 +617,7 @@ export async function listPulloutsAction(input?: {
     },
     { field: parsePulloutSort(input?.sort), dir: parseSortDir(input?.sortDir) },
     parseListSearch(input?.q),
+    parseKpiStatusParam(input?.status),
   );
 }
 

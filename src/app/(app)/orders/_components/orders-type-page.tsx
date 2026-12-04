@@ -37,6 +37,7 @@ import {
 } from "@/features/orders/lib/manual-special-order-scope";
 import { OrdersTable } from "@/app/(app)/orders/_components/orders-table";
 import { Button } from "@/components/ui/button";
+import { parseKpiStatusParam } from "@/lib/kpi-cards";
 import type { BranchOrderType } from "@prisma/client";
 
 interface OrdersTypePageProps {
@@ -55,6 +56,8 @@ interface OrdersTypePageProps {
     brand?: string;
     /** all | manual | special. Default all. Combined list only. */
     type?: string;
+    /** Status KPI card filter on the Orders tab. */
+    status?: string;
   }>;
 }
 
@@ -136,6 +139,31 @@ function combinedListHref(
   if (current.brand && current.tab !== "history") params.set("brand", current.brand);
   const query = params.toString();
   return query ? `/orders/manual?${query}` : "/orders/manual";
+}
+
+/** Orders tab href for a status KPI card. Keeps every other list filter; resets to page 1. */
+function ordersStatusHref(
+  basePath: string,
+  current: {
+    type?: string;
+    limit?: string;
+    sort?: string;
+    dir?: string;
+    tl?: string;
+    brand?: string;
+  },
+  status: string | undefined,
+): string {
+  const params = new URLSearchParams();
+  if (current.type === "manual" || current.type === "special") params.set("type", current.type);
+  if (current.limit) params.set("limit", current.limit);
+  if (current.sort) params.set("sort", current.sort);
+  if (current.sort && current.dir) params.set("dir", current.dir);
+  if (current.tl) params.set("tl", current.tl);
+  if (current.brand) params.set("brand", current.brand);
+  if (status) params.set("status", status);
+  const query = params.toString();
+  return query ? `${basePath}?${query}` : basePath;
 }
 
 function createOrderHref(
@@ -235,6 +263,7 @@ export async function OrdersTypePage({
 
   const teamLeaderId = params.tl?.trim() || undefined;
   const brandId = params.brand?.trim() || undefined;
+  const status = parseKpiStatusParam(params.status);
   const [kpis, ordersResult, historyResult, teamLeaders, brands] = await Promise.all([
     combinedManualSpecial
       ? getOrdersKpisAction(undefined, listFilter)
@@ -250,6 +279,7 @@ export async function OrdersTypePage({
                 sortDir: params.dir,
                 teamLeaderId,
                 brandId,
+                status,
               }
             : {
                 page,
@@ -259,6 +289,7 @@ export async function OrdersTypePage({
                 sortDir: params.dir,
                 teamLeaderId,
                 brandId,
+                status,
               },
         )
       : Promise.resolve(null),
@@ -340,7 +371,14 @@ export async function OrdersTypePage({
           ordersContent={
             ordersResult ? (
               <div className="space-y-4">
-                <OrderKpisSummary kpis={kpis} />
+                <OrderKpisSummary
+                  kpis={kpis}
+                  filter={{
+                    selected: status,
+                    hrefFor: (next) =>
+                      ordersStatusHref(basePath, { ...preserved, type: params.type }, next),
+                  }}
+                />
                 {typeOptions.length > 1 ? (
                   <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Order type">
                     {typeOptions.map((option) => {

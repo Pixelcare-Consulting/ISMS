@@ -25,6 +25,8 @@ import { getUserBranchIds } from "@/lib/aor/scope";
 import { requirePermission } from "@/lib/auth/permissions";
 import { InventoryGroupedTable } from "@/app/(app)/inventory/_components/inventory-grouped-table";
 import { InventoryTable } from "@/app/(app)/inventory/_components/inventory-table";
+import { buildStockUnitsHref } from "@/app/(app)/inventory/_components/stock-units-url";
+import { parseKpiStatusParam, type StatusKpiFilter } from "@/lib/kpi-cards";
 
 interface InventoryPageProps {
   searchParams: Promise<{
@@ -37,6 +39,7 @@ interface InventoryPageProps {
     sort?: string;
     dir?: string;
     q?: string;
+    status?: string;
   }>;
 }
 
@@ -50,11 +53,26 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
   const sort = params.sort ?? STOCK_UNITS_DEFAULT_SORT;
   const sortDir = params.dir ?? STOCK_UNITS_DEFAULT_SORT_DIR;
   const searchQuery = params.q?.trim() ?? "";
+  const status = parseKpiStatusParam(params.status);
 
   const summaryFilters = {
     branchId: params.branch,
     sku: params.sku,
     offPlanogram,
+    status,
+  };
+  const kpiFilter: StatusKpiFilter = {
+    selected: status,
+    hrefFor: (next) =>
+      buildStockUnitsHref({
+        view,
+        limit,
+        offPlanogram,
+        sort,
+        sortDir,
+        q: searchQuery,
+        filters: { branch: params.branch, sku: params.sku, status: next },
+      }),
   };
 
   const canSync = canSyncFromSap(session.user.permissions);
@@ -79,6 +97,7 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
       offPlanogram,
       sort,
       sortDir,
+      status,
     };
     const result = await listInventoryAction(listFilters);
 
@@ -90,7 +109,7 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
           storageKey={INVENTORY_MODULE_GUIDE.storageKey}
           defaultOpen
         >
-          <InventoryKpisStrip kpis={kpis} />
+          <InventoryKpisStrip kpis={kpis} filter={kpiFilter} />
         </ModuleGuide>
         <InventorySeriesSummaryPanel summary={seriesSummary} />
         <InventoryApprovalBranchIdsProvider approvalBranchIds={approvalBranchIds}>
@@ -116,6 +135,7 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
     branchId: params.branch,
     sku: params.sku,
     offPlanogram,
+    status,
   });
 
   return (
@@ -126,13 +146,19 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
         storageKey={INVENTORY_MODULE_GUIDE.storageKey}
         defaultOpen
       >
-        <InventoryKpisStrip kpis={kpis} />
+        <InventoryKpisStrip kpis={kpis} filter={kpiFilter} />
       </ModuleGuide>
       <InventorySeriesSummaryPanel summary={seriesSummary} />
       <InventoryApprovalBranchIdsProvider approvalBranchIds={approvalBranchIds}>
         <InventoryListRefreshProvider>
           <InventoryGroupedTable
-            key={`${groupBy}:${params.branch ?? ""}:${params.sku ?? ""}:${offPlanogram ? "1" : "0"}`}
+            key={[
+              groupBy,
+              params.branch ?? "",
+              params.sku ?? "",
+              offPlanogram ? "1" : "0",
+              status ?? "",
+            ].join(":")}
             groupBy={groupBy}
             result={groupResult}
             initialOffPlanogram={offPlanogram}

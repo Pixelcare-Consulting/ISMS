@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma, StockCountSessionStatus } from "@prisma/client";
 import type { PostableVarianceStatus } from "@/features/stock-audit/constants/stock-count-workflow";
 import {
   resolvePagination,
@@ -103,9 +103,13 @@ export const stockAuditRepository = {
     branchIds: string[] | undefined,
     pagination?: { page?: number; limit?: number },
     sort?: { field?: StockCountListSort; dir?: StockCountListSortDir },
+    status?: StockCountSessionStatus,
   ) {
     const { limit, page, skip } = resolvePagination(pagination);
-    const where = sessionScopeWhere(tenantId, branchIds);
+    const where = {
+      ...sessionScopeWhere(tenantId, branchIds),
+      ...(status ? { status } : {}),
+    };
     const orderBy = sort?.field
       ? stockCountPrismaOrderBy(sort.field, sort.dir ?? "desc")
       : { createdAt: "desc" as const };

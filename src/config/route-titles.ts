@@ -25,6 +25,7 @@ const EXTRA_ROUTE_TITLES: Record<string, string> = {
   "/orders": "Orders",
   "/orders/special": "Special Order",
   "/reports": "Reports",
+  "/reports/my-sales": "My sales",
   "/reports/demand-planning": "Supply Planning",
   "/login": "Sign in",
   "/register": "Register",

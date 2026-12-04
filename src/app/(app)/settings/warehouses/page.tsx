@@ -3,13 +3,15 @@ import { canSyncFromSap } from "@/features/sap/constants/sap-permissions";
 import { requirePermission } from "@/lib/auth/permissions";
 import { WAREHOUSES_PAGE_TUTORIAL } from "@/content/page-tutorials/warehouses";
 import { PageHeader } from "@/app/(app)/_components/page-header";
+import { WAREHOUSE_KPI_FILTERS } from "@/app/(app)/settings/warehouses/_components/warehouses-kpis";
+import { parseKpiCardFilter } from "@/lib/kpi-cards";
 import {
   WarehousesSettingsTabs,
   type WarehousesTab,
 } from "@/app/(app)/settings/warehouses/_components/warehouses-settings-tabs";
 
 interface SettingsWarehousesPageProps {
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; status?: string }>;
 }
 
 function parseTab(value?: string): WarehousesTab {
@@ -35,6 +37,7 @@ export default async function SettingsWarehousesPage({
         warehouses={warehouses}
         activeTab={parseTab(params.tab)}
         canSync={canSyncFromSap(session.user.permissions)}
+        kpiFilter={parseKpiCardFilter(params.status, WAREHOUSE_KPI_FILTERS)}
       />
     </div>
   );

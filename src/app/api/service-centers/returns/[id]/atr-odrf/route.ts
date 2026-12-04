@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import {
+  SC_ORDERS_ACCESS,
   SC_RETURNS_PROCESS,
   SC_SALES_ACCESS,
 } from "@/features/service-center-ops/constants/sc-permissions";
@@ -18,13 +19,19 @@ interface RouteContext {
 
 const DOWNLOAD_PERMISSIONS = [...SC_SALES_ACCESS, SC_RETURNS_PROCESS] as const;
 
-/** ATR/ODRF PDF of a Service Return / Replacement on an SC sale, limited to the user's SCs. */
+/**
+ * ATR/ODRF PDF of a Service Return / Replacement on an SC sale, limited to the user's SCs.
+ * SC order users (Supply Planning approving a special order) may download it only for a
+ * replacement that raised a special order: the PDF is that order's attachment.
+ */
 export async function GET(_request: Request, context: RouteContext) {
   const session = toAppSession(await auth());
   if (!session?.user?.tenantId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!DOWNLOAD_PERMISSIONS.some((slug) => hasPermission(session.user.permissions, slug))) {
+  const has = (slug: string) => hasPermission(session.user.permissions, slug);
+  const viaReturns = DOWNLOAD_PERMISSIONS.some(has);
+  if (!viaReturns && !SC_ORDERS_ACCESS.some(has)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -39,11 +46,18 @@ export async function GET(_request: Request, context: RouteContext) {
       id,
       tenantId: session.user.tenantId,
       ...(scopedIds ? { sale: { serviceCenterId: { in: scopedIds } } } : {}),
+      ...(viaReturns ? {} : { specialOrderId: { not: null } }),
     },
-    select: { id: true, atrOdrfPdfPath: true, sale: { select: { transactionNo: true } } },
+    select: { id: true, status: true, atrOdrfPdfPath: true, sale: { select: { transactionNo: true } } },
   });
   if (!row) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+  if (row.status === "cancelled") {
+    return NextResponse.json(
+      { error: "This request was cancelled, so its ATR/ODRF can no longer be downloaded" },
+      { status: 409 },
+    );
   }
   if (!row.atrOdrfPdfPath) {
     return NextResponse.json(

@@ -25,7 +25,7 @@ function doc(overrides: Partial<PulloutSapDocument> = {}): PulloutSapDocument {
     docDate: "2026-11-12",
     cancelled: false,
     closed: false,
-    lines: [{ pulloutRef: "PLT-1", baseType: null, baseEntry: null, branchCode: "", serialNos: ["S1"] }],
+    lines: [{ lineNum: 0, udfs: {}, pulloutRef: "PLT-1", baseType: null, baseEntry: null, branchCode: "", serialNos: ["S1"] }],
     ...overrides,
   };
 }
@@ -106,7 +106,7 @@ describe("planPulloutCancel after Send", () => {
       type: "RETURN",
       docEntry: 20,
       docNum: 12631,
-      lines: [{ pulloutRef: "plt-1 ", baseType: null, baseEntry: null, branchCode: "", serialNos: ["S1", "S2"] }],
+      lines: [{ lineNum: 0, udfs: {}, pulloutRef: "plt-1 ", baseType: null, baseEntry: null, branchCode: "", serialNos: ["S1", "S2"] }],
     });
     const result = plan(
       "pulled_out",
@@ -149,8 +149,8 @@ describe("planPulloutCancel after Send", () => {
   it("refuses a document that also holds another pull-out's rows", () => {
     const shared = doc({
       lines: [
-        { pulloutRef: "PLT-1", baseType: null, baseEntry: null, branchCode: "", serialNos: ["S1"] },
-        { pulloutRef: "PLT-2", baseType: null, baseEntry: null, branchCode: "", serialNos: ["S9"] },
+        { lineNum: 0, udfs: {}, pulloutRef: "PLT-1", baseType: null, baseEntry: null, branchCode: "", serialNos: ["S1"] },
+        { lineNum: 0, udfs: {}, pulloutRef: "PLT-2", baseType: null, baseEntry: null, branchCode: "", serialNos: ["S9"] },
       ],
     });
     const result = plan(

@@ -56,6 +56,7 @@ import {
 } from "@/lib/auth/permissions";
 import { getUserBranchIds } from "@/lib/aor/scope";
 import { parseTablePageSize } from "@/components/data-table/table-page-size";
+import { parseKpiStatusParam } from "@/lib/kpi-cards/status-filter";
 import { resolveActiveOrderPrice } from "@/features/master-data/utils/resolve-active-order-price";
 import { resolveOrderModeOfPayment } from "@/features/orders/constants/order-sap-doc-type";
 import type { OrderHistoryRow } from "@/features/orders/types/order-analytics";
@@ -161,6 +162,8 @@ export async function listOrdersAction(input?: {
   teamLeaderId?: string;
   /** Brand id: only orders with at least one line of that brand. */
   brandId?: string;
+  /** Status KPI card filter (`?status=`). */
+  status?: string;
 }) {
   const session = input?.listFilter
     ? await requireManualSpecialListAccess()
@@ -190,6 +193,7 @@ export async function listOrdersAction(input?: {
       typeScopes,
       teamLeaderId: input?.teamLeaderId?.trim() || undefined,
       brandId: typeof input?.brandId === "string" ? input.brandId.trim() || undefined : undefined,
+      status: parseKpiStatusParam(input?.status),
     },
     { field: parseOrderSort(input?.sort), dir: parseOrderSortDir(input?.sortDir) },
   );

@@ -1,4 +1,4 @@
-import { GlobalKpiCards, type KpiCardItem } from "@/lib/kpi-cards";
+import { GlobalKpiCards, applyKpiCardFilter, type KpiCardItem } from "@/lib/kpi-cards";
 
 interface WarehouseKpiRow {
   isMain: boolean;
@@ -6,11 +6,32 @@ interface WarehouseKpiRow {
   _count: { aors: number };
 }
 
-export function WarehousesKpisStrip({ rows }: { rows: WarehouseKpiRow[] }) {
+/** Cards that filter the warehouses table (`?status=`). */
+export const WAREHOUSE_KPI_FILTERS = ["main", "aor"] as const;
+export type WarehouseKpiFilter = (typeof WAREHOUSE_KPI_FILTERS)[number];
+
+export function matchesWarehouseKpiFilter(
+  row: WarehouseKpiRow,
+  filter: WarehouseKpiFilter,
+): boolean {
+  return filter === "main" ? row.isMain : row._count.aors > 0;
+}
+
+function warehousesHref(filter: string | undefined): string {
+  return filter ? `/settings/warehouses?status=${filter}` : "/settings/warehouses";
+}
+
+export function WarehousesKpisStrip({
+  rows,
+  selected,
+}: {
+  rows: WarehouseKpiRow[];
+  selected?: WarehouseKpiFilter;
+}) {
   const total = rows.length;
-  const main = rows.filter((r) => r.isMain).length;
+  const main = rows.filter((r) => matchesWarehouseKpiFilter(r, "main")).length;
   const totalLocations = rows.reduce((sum, r) => sum + r.locations.length, 0);
-  const aorLinked = rows.filter((r) => r._count.aors > 0).length;
+  const aorLinked = rows.filter((r) => matchesWarehouseKpiFilter(r, "aor")).length;
 
   const items: KpiCardItem[] = [
     { key: "total", label: "Total warehouses", value: total },
@@ -19,5 +40,13 @@ export function WarehousesKpisStrip({ rows }: { rows: WarehouseKpiRow[] }) {
     { key: "aor", label: "AOR-linked warehouses", value: aorLinked },
   ];
 
-  return <GlobalKpiCards items={items} />;
+  return (
+    <GlobalKpiCards
+      items={applyKpiCardFilter(items, {
+        selected,
+        filterKeys: WAREHOUSE_KPI_FILTERS,
+        hrefFor: warehousesHref,
+      })}
+    />
+  );
 }

@@ -66,6 +66,7 @@ export function InventoryTable({
   const urlFilters = {
     branch: branchFilter || undefined,
     sku: skuFilter || undefined,
+    status: searchParams.get("status") || undefined,
   };
 
   function pushHref(overrides: {

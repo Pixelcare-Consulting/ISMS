@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { parseTablePageSize } from "@/components/data-table/table-page-size";
+import { isAtrOdrfDownloadable } from "@/features/sales/constants/process-return";
 import {
   loadProcessReturnLookups,
   processReturnPayloadSchema,
@@ -139,7 +140,7 @@ function toListDto(row: ScServiceReturnListRow) {
     replacementSerialNo: row.replacementSerialNumber?.serialNo ?? null,
     replacementModelLabel: modelLabel(row.replacementSerialNumber?.model),
     specialOrderNumber: row.specialOrder?.orderNumber ?? null,
-    atrOdrfUrl: row.atrOdrfPdfPath ? scAtrOdrfDownloadUrl(row.id) : null,
+    atrOdrfUrl: isAtrOdrfDownloadable(row) ? scAtrOdrfDownloadUrl(row.id) : null,
     createdAt: row.createdAt.toISOString(),
   };
 }

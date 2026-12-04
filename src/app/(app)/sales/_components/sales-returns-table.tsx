@@ -162,9 +162,12 @@ function buildReturnsHref(
   sort?: string,
   sortDir?: string,
   tab: "branch" | "approvals" = "branch",
+  /** Status KPI card filter (`?status=`). */
+  status?: string | null,
 ): string {
   const params = new URLSearchParams();
   params.set("tab", tab);
+  if (status) params.set("status", status);
   if (page > 1) params.set("page", String(page));
   if (limit !== DEFAULT_TABLE_PAGE_SIZE) params.set("limit", String(limit));
   if (sort) params.set("sort", sort);
@@ -199,6 +202,7 @@ export function SalesReturnsTable({
 }: SalesReturnsTableProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const statusFilter = searchParams.get("status");
   const [query, setQuery] = useState("");
   const [showAllColumns, setShowAllColumns] = usePersistedBoolean(
     "isms.sales.returns.showAllColumns",
@@ -226,13 +230,13 @@ export function SalesReturnsTable({
 
   function handlePageSizeChange(limit: TablePageSize) {
     router.push(
-      buildReturnsHref(1, limit, sort, sort ? sortDir : undefined, listTab),
+      buildReturnsHref(1, limit, sort, sort ? sortDir : undefined, listTab, statusFilter),
     );
   }
 
   function toggleSort(field: ReturnsSortField) {
     const next = nextTableSort(field, sort, sortDir);
-    router.push(buildReturnsHref(1, pageSize, next.sort, next.dir, listTab));
+    router.push(buildReturnsHref(1, pageSize, next.sort, next.dir, listTab, statusFilter));
   }
 
   const filtered = useMemo(
@@ -696,6 +700,7 @@ export function SalesReturnsTable({
               sort,
               sort ? sortDir : undefined,
               listTab,
+              statusFilter,
             ),
         }}
         pageSize={{ value: pageSize, onChange: handlePageSizeChange }}

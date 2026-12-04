@@ -109,11 +109,10 @@ export function InventoryReportPanel() {
     <div className="space-y-4">
       <div className="max-w-xl space-y-4 rounded-xl border bg-card p-4 shadow-sm sm:p-6">
         <p className="text-sm text-muted-foreground">
-          Branch stock units with dealer classification and delivery validation
-          columns (serial, status, SAP doc#, aging). Excel includes a Summary sheet of
-          quantities and a Detail sheet of serials. Date filter uses SAP doc date when
-          present, otherwise last inventory update. Scoped to your assigned
-          branch(es).
+          Branch stock. Excel keeps a summary of quantities and a detail sheet with one
+          row per serial: dealer and branch, delivery receipt, ageing, and the latest
+          physical count. The date filter uses the delivery date when there is one,
+          otherwise the last inventory update. Scoped to your assigned branch(es).
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">

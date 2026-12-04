@@ -15,6 +15,9 @@ jest.mock("@/features/reports/actions/reports.actions", () => ({
     reasons: [{ id: "r1", code: "OVR", name: "Overstock" }],
   })),
 }));
+jest.mock("@/features/reports/actions/pullout-csv.actions", () => ({
+  exportPulloutReportCsvAction: jest.fn(),
+}));
 jest.mock("@/features/reporting/components/report-preview", () => ({
   ReportPreview: (props: { params: DatasetParams | null; filterSummary: string }) => {
     previews.push(props);

@@ -108,6 +108,8 @@ export const scOpsRepository = {
             orderBy: { sapDocEntry: "asc" },
           },
           _count: { select: { deliveries: true } },
+          // A special order carries its Service Replacement's ATR/ODRF.
+          scReturnRequest: { select: { id: true, status: true, atrOdrfPdfPath: true } },
         },
         orderBy: { createdAt: "desc" },
         skip,
@@ -123,11 +125,13 @@ export const scOpsRepository = {
     serviceCenterIds: string[] | null,
     pagination: PaginationInput,
     sort?: { field?: ScDeliveryListSort; dir?: "asc" | "desc" },
+    status?: string,
   ) {
     const { page, limit, skip, take } = resolvePagination(pagination);
     const where = {
       tenantId,
       ...(serviceCenterIds ? { serviceCenterId: { in: serviceCenterIds } } : {}),
+      ...(status ? { statusCode: { code: status } } : {}),
     };
 
     const [total, items] = await Promise.all([
@@ -263,10 +267,17 @@ export const scOpsRepository = {
     pagination: PaginationInput,
     sort?: { field?: ScPulloutListSort; dir?: "asc" | "desc" },
     q?: string,
+    status?: string,
   ) {
     const { page, limit, skip, take } = resolvePagination(pagination);
     const scopeWhere = scPulloutWhere(tenantId, serviceCenterIds);
-    const where = q ? { AND: [scopeWhere, scPulloutSearchWhere(q)] } : scopeWhere;
+    const where = {
+      AND: [
+        scopeWhere,
+        q ? scPulloutSearchWhere(q) : {},
+        status ? { statusCode: { code: status } } : {},
+      ],
+    };
     const dir = sort?.dir ?? "desc";
 
     const [total, items] = await Promise.all([

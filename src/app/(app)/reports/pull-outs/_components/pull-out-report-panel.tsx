@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { toast } from "sonner";
 
 import { ReportDateRangeFieldset } from "@/app/(app)/reports/_components/report-date-range-fieldset";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SearchableMultiSelect } from "@/components/ui/searchable-multi-select";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { exportPulloutReportCsvAction } from "@/features/reports/actions/pullout-csv.actions";
 import { listPulloutReportFilterOptionsAction } from "@/features/reports/actions/reports.actions";
 import {
   PULLOUT_REPORT_CONDITION_LABELS,
@@ -24,6 +26,7 @@ import { resolveReportRange, type OrderSummaryRangePreset } from "@/features/rep
 import { ReportPreview } from "@/features/reporting/components/report-preview";
 import { describeDateRange } from "@/features/reporting/lib/filter-summary";
 import type { DatasetParams } from "@/features/reporting/schemas/dataset-params.schema";
+import { downloadCsvFile } from "@/lib/shared/download-csv";
 
 type FilterOptions = Awaited<ReturnType<typeof listPulloutReportFilterOptionsAction>>;
 type LoadState = "LOADING" | "READY" | "ERROR";
@@ -83,6 +86,7 @@ function CheckboxGroup<T extends string>({
  * Opens on today's in-transit pull-outs. The preview prints and exports (PDF, Excel).
  */
 export function PullOutReportPanel() {
+  const [pending, startTransition] = useTransition();
   const [preset, setPreset] = useState<OrderSummaryRangePreset>("TODAY");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
@@ -118,14 +122,14 @@ export function PullOutReportPanel() {
     setAttempt((current) => current + 1);
   }
 
-  function preview() {
+  function currentParams(): DatasetParams | null {
     const dates = resolveReportRange(preset, customFrom, customTo);
     if (!dates) {
       setError("Pick a start date, and an end date on or after it.");
-      return;
+      return null;
     }
     setError(null);
-    setPreviewParams({
+    return {
       from: dates.from,
       to: dates.to,
       ...(statuses.length > 0 ? { pulloutStatuses: statuses } : {}),
@@ -133,6 +137,33 @@ export function PullOutReportPanel() {
       ...(branchId ? { branchId } : {}),
       ...(reasonIds.length > 0 ? { pulloutReasonIds: reasonIds } : {}),
       ...(sapStatus !== ANY_SAP_STATUS ? { pulloutSapStatus: sapStatus } : {}),
+    };
+  }
+
+  function preview() {
+    const params = currentParams();
+    if (params) setPreviewParams(params);
+  }
+
+  function downloadCsv() {
+    const params = currentParams();
+    if (!params) return;
+    startTransition(async () => {
+      try {
+        const result = await exportPulloutReportCsvAction(params);
+        if ("error" in result && result.error) {
+          toast.error(result.error);
+          return;
+        }
+        if (!("success" in result) || !result.success) {
+          toast.error("Export failed");
+          return;
+        }
+        downloadCsvFile(result.csv, result.filename);
+        toast.success("Pull-out CSV downloaded");
+      } catch {
+        toast.error("Export failed");
+      }
     });
   }
 
@@ -160,7 +191,7 @@ export function PullOutReportPanel() {
       <div className="max-w-2xl space-y-5 rounded-xl border bg-card p-4 shadow-sm sm:p-6">
         <p className="text-sm text-muted-foreground">
           Branch pull-outs in the chosen dates (Philippine time), each with its units listed under it. Print or
-          export from the preview. Limited to your assigned branches.
+          export from the preview, or download the same rows as CSV. Limited to your assigned branches.
         </p>
 
         <ReportDateRangeFieldset
@@ -255,9 +286,14 @@ export function PullOutReportPanel() {
             {error}
           </p>
         ) : null}
-        <Button type="button" className="max-sm:h-11" onClick={preview}>
-          Preview report
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" className="max-sm:h-11" onClick={preview}>
+            Preview report
+          </Button>
+          <Button type="button" variant="outline" className="max-sm:h-11" disabled={pending} onClick={downloadCsv}>
+            {pending ? "Downloading…" : "Download CSV"}
+          </Button>
+        </div>
       </div>
       <ReportPreview
         reportKey="pullouts"
