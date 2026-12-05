@@ -448,12 +448,23 @@ export async function createOrderAction(input: {
   attachments?: string[];
   brandId?: string | null;
   modeOfPaymentId?: string | null;
-  details: { modelId: string; quantity: number; remarks?: string | null }[];
+  details: {
+    modelId: string;
+    quantity: number;
+    remarks?: string | null;
+    additionalItem?: boolean;
+  }[];
 }) {
   const session = await requireOrderTypePermission(input.orderType, "create");
+  // Additional item makes the order Special, so it counts only for someone who can create one.
+  const canCreateSpecial = hasOrderPermission(session.user.permissions, "special", "create");
   try {
     const order = await orderService.create(session.user.tenantId, session.user.id, {
       ...input,
+      details: input.details.map((line) => ({
+        ...line,
+        additionalItem: canCreateSpecial && line.additionalItem === true,
+      })),
       hasFullAccess: hasFullOrderAccess(session.user.permissions),
       canCreateManual: hasOrderPermission(session.user.permissions, "manual", "create"),
     });

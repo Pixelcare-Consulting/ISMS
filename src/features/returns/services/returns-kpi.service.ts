@@ -1,5 +1,6 @@
-import type { ReturnRequestStatus } from "@prisma/client";
+import type { Prisma, ReturnRequestStatus } from "@prisma/client";
 
+import { saleBranchScopeWhere } from "@/features/sales/repositories/sales.repository";
 import { prisma } from "@/lib/database/client";
 import type { KpiStatusCount } from "@/lib/kpi-cards";
 
@@ -43,6 +44,12 @@ export interface ReturnsKpis {
   statuses: KpiStatusCount[];
 }
 
+/** AOR scope for Returns / Replacement counts. null = unrestricted for that side. */
+export interface ReturnsScope {
+  branchIds: string[] | null;
+  serviceCenterIds: string[] | null;
+}
+
 export interface ReturnsKpisByTab {
   branch: ReturnsKpis;
   approvals: ReturnsKpis;
@@ -67,6 +74,16 @@ function buildKpisFromGroups(
   };
 }
 
+/** Branch return requests, limited to the user's AOR sold branches when scoped. */
+function branchReturnScopeWhere(
+  tenantId: string,
+  branchIds: string[] | null,
+): Prisma.BranchReturnRequestWhereInput {
+  return branchIds === null
+    ? { tenantId }
+    : { tenantId, sale: saleBranchScopeWhere(branchIds) };
+}
+
 function mergeStatusGroups(
   groups: Array<{ status: ReturnRequestStatus; _count: { id: number } }>[],
 ): Map<ReturnRequestStatus, number> {
@@ -84,8 +101,8 @@ function mergeStatusGroups(
 
 export const returnsKpiService = {
   /** Every branch sale return, Service Return / Replacement document types included. */
-  async getBranchKpis(tenantId: string): Promise<ReturnsKpis> {
-    const where = { tenantId };
+  async getBranchKpis(tenantId: string, branchIds: string[] | null): Promise<ReturnsKpis> {
+    const where = branchReturnScopeWhere(tenantId, branchIds);
 
     const [groups, totalReturns] = await Promise.all([
       prisma.branchReturnRequest.groupBy({
@@ -101,12 +118,13 @@ export const returnsKpiService = {
 
   async getApprovalsKpis(
     tenantId: string,
-    serviceCenterIds: string[] | null,
+    scope: ReturnsScope,
   ): Promise<ReturnsKpis> {
     const approvalStatuses = [...APPROVAL_STATUS_ORDER];
+    const { branchIds, serviceCenterIds } = scope;
 
     const branchWhere = {
-      tenantId,
+      ...branchReturnScopeWhere(tenantId, branchIds),
       status: { in: approvalStatuses },
     };
     const serviceWhere = {
@@ -145,13 +163,10 @@ export const returnsKpiService = {
     };
   },
 
-  async getAllTabsKpis(
-    tenantId: string,
-    serviceCenterIds: string[] | null,
-  ): Promise<ReturnsKpisByTab> {
+  async getAllTabsKpis(tenantId: string, scope: ReturnsScope): Promise<ReturnsKpisByTab> {
     const [branch, approvals] = await Promise.all([
-      this.getBranchKpis(tenantId),
-      this.getApprovalsKpis(tenantId, serviceCenterIds),
+      this.getBranchKpis(tenantId, scope.branchIds),
+      this.getApprovalsKpis(tenantId, scope),
     ]);
 
     return { branch, approvals };
@@ -159,17 +174,18 @@ export const returnsKpiService = {
 
   /**
    * Sidebar badge: Approvals-queue rows the viewer can evaluate / approve / complete.
-   * Branch returns are tenant-wide (same as Approvals list); SC returns respect AOR SC scope.
+   * Same AOR scope as the Approvals list: branch returns by sold branch, SC returns by SC.
    */
   async countActionableApprovals(
     tenantId: string,
-    serviceCenterIds: string[] | null,
+    scope: ReturnsScope,
     statuses: ReturnRequestStatus[],
   ): Promise<number> {
     if (statuses.length === 0) return 0;
+    const { branchIds, serviceCenterIds } = scope;
 
     const branchWhere = {
-      tenantId,
+      ...branchReturnScopeWhere(tenantId, branchIds),
       status: { in: statuses },
     };
     const serviceWhere = {

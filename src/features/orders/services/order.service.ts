@@ -78,10 +78,14 @@ export interface OrderStatusKpi {
   code: string;
   name: string;
   count: number;
+  /** Requested amount (stored line amounts) of the orders in this status. */
+  amount: number;
 }
 
 export interface OrderKpis {
   totalOrders: number;
+  /** Requested amount of every order the cards cover. */
+  totalAmount: number;
   statuses: OrderStatusKpi[];
 }
 
@@ -489,24 +493,32 @@ export const orderService = {
       code: status,
       name: BRANCH_ORDER_STATUS_LABELS[status],
       count: 0,
+      amount: 0,
     }));
+    const emptyKpis: OrderKpis = { totalOrders: 0, totalAmount: 0, statuses: emptyStatuses };
 
     const branchIds = hasFullAccess ? null : await getUserBranchIds(tenantId, userId);
     // null = unrestricted; [] = scoped with no branches → empty KPIs.
-    if (!hasFullAccess && branchIds !== null && branchIds.length === 0) {
-      return { totalOrders: 0, statuses: emptyStatuses };
-    }
-    if (typeScopes && !hasQueryableTypeScopes(typeScopes)) {
-      return { totalOrders: 0, statuses: emptyStatuses };
-    }
+    if (!hasFullAccess && branchIds !== null && branchIds.length === 0) return emptyKpis;
+    if (typeScopes && !hasQueryableTypeScopes(typeScopes)) return emptyKpis;
 
-    const [statusGroups, totalOrders] = await Promise.all([
+    const [statusGroups, totalOrders, amounts] = await Promise.all([
       typeScopes
         ? orderRepository.countByStatus(tenantId, branchIds, undefined, undefined, typeScopes)
         : orderRepository.countByStatus(tenantId, branchIds, orderType, statuses),
       typeScopes
         ? orderRepository.countAll(tenantId, branchIds, undefined, undefined, typeScopes)
         : orderRepository.countAll(tenantId, branchIds, orderType, statuses),
+      typeScopes
+        ? orderRepository.sumAmountByStatus(
+            tenantId,
+            branchIds,
+            statusKeys,
+            undefined,
+            undefined,
+            typeScopes,
+          )
+        : orderRepository.sumAmountByStatus(tenantId, branchIds, statusKeys, orderType, statuses),
     ]);
 
     const countByStatus = new Map(
@@ -515,10 +527,12 @@ export const orderService = {
 
     return {
       totalOrders,
+      totalAmount: amounts.total,
       statuses: statusKeys.map((status) => ({
         code: status,
         name: BRANCH_ORDER_STATUS_LABELS[status],
         count: countByStatus.get(status) ?? 0,
+        amount: amounts.byStatus.get(status) ?? 0,
       })),
     };
   },
@@ -578,6 +592,8 @@ export const orderService = {
         modelId: string;
         quantity: number;
         remarks?: string | null;
+        /** Added through Additional item: the order is Special and Max Qty is not checked. */
+        additionalItem?: boolean;
       }[];
       /** When false, branch must be in the user's AOR (same scope as list). */
       hasFullAccess?: boolean;
@@ -607,7 +623,8 @@ export const orderService = {
       const marked = await offPlanogramLines(tenantId, data.branchId, data.details);
       orderType = resolveSavedOrderType({
         orderType: data.orderType,
-        hasOffPlanogramLine: marked.hasOffPlanogramLine,
+        hasSpecialLine:
+          marked.hasOffPlanogramLine || data.details.some((line) => line.additionalItem),
         canCreateManual: data.canCreateManual ?? data.orderType === "manual",
       });
       notes = refreshSpecialOrderNote(data.notes, marked.skus);
@@ -637,6 +654,7 @@ export const orderService = {
         modelId: line.modelId,
         quantity: line.quantity,
         remarks: line.remarks ?? null,
+        additionalItem: line.additionalItem === true,
       })),
     );
 
@@ -734,10 +752,16 @@ export const orderService = {
     let notes: string | null | undefined;
     if (reclassify) {
       const marked = await offPlanogramLines(tenantId, order.branchId, opts.details);
+      // Additional item is set on create only; a line keeps it while its model stays on the order.
+      const additionalModelIds = new Set(
+        order.details.filter((detail) => detail.additionalItem).map((detail) => detail.modelId),
+      );
       orderType = resolveSavedOrderType({
         orderType: order.orderType,
         status: order.status,
-        hasOffPlanogramLine: marked.hasOffPlanogramLine,
+        hasSpecialLine:
+          marked.hasOffPlanogramLine ||
+          opts.details.some((line) => additionalModelIds.has(line.modelId)),
         canCreateManual: opts.canCreateManual ?? false,
       });
       notes = refreshSpecialOrderNote(order.notes, marked.skus);

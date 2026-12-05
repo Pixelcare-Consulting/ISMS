@@ -7,6 +7,10 @@ import { parseTablePageSize } from "@/components/data-table/table-page-size";
 import { auditService } from "@/features/audit/services/audit.service";
 import { aorService } from "@/features/aors/services/aor.service";
 import {
+  isSalesBranchUnrestricted,
+  resolveSalesBranchIdsForUser,
+} from "@/features/sales/services/sales-scope";
+import {
   recordReturnApproved,
   recordReturnEvaluated,
   recordReturnRejected,
@@ -226,10 +230,7 @@ async function assertBranchInAor(
   branchId: string,
   permissions: string[] | undefined,
 ) {
-  const unrestricted =
-    hasPermission(permissions, "branches.manage") ||
-    hasPermission(permissions, "master_data.manage");
-  if (unrestricted) return;
+  if (isSalesBranchUnrestricted(permissions)) return;
 
   const branchIds = await aorService.getBranchIdsForUser(tenantId, userId);
   if (!branchIds?.includes(branchId)) {
@@ -245,10 +246,7 @@ async function assertStockLocationReadable(
   stockBranchId: string,
   permissions: string[] | undefined,
 ) {
-  const unrestricted =
-    hasPermission(permissions, "branches.manage") ||
-    hasPermission(permissions, "master_data.manage");
-  if (unrestricted) return;
+  if (isSalesBranchUnrestricted(permissions)) return;
 
   const branchIds = await aorService.getBranchIdsForUser(tenantId, userId);
   if (branchIds?.includes(stockBranchId)) return;
@@ -332,18 +330,34 @@ function parseSalesSortDir(value?: string): SalesListSortDir | undefined {
   return undefined;
 }
 
-export async function getSalesKpisAction(q?: string) {
-  const session = await requireAnyPermission([...SALES_LIST_PERMISSIONS]);
-  return salesKpiService.getKpis(session.user.tenantId, q);
+/** Sold branches this session may see; null = every branch. */
+function salesBranchScopeForSession(session: {
+  user: { tenantId: string; id: string; permissions?: string[] };
+}) {
+  return resolveSalesBranchIdsForUser(
+    session.user.tenantId,
+    session.user.id,
+    session.user.permissions,
+  );
 }
 
-/** Branch sale lines for the shared sales list. */
-function branchSalesLineReader(tenantId: string): SalesLineReader<SalesListSort> {
+export async function getSalesKpisAction(q?: string) {
+  const session = await requireAnyPermission([...SALES_LIST_PERMISSIONS]);
+  const branchIds = await salesBranchScopeForSession(session);
+  return salesKpiService.getKpis(session.user.tenantId, branchIds, q);
+}
+
+/** Branch sale lines for the shared sales list, limited to the user's AOR branches. */
+function branchSalesLineReader(
+  tenantId: string,
+  branchIds: string[] | null,
+): SalesLineReader<SalesListSort> {
   return {
     listLines: (pagination, sort) =>
-      salesRepository.listDetailsForTenant(tenantId, pagination, sort),
-    listStatusSources: (sort) => salesRepository.listDetailStatusSources(tenantId, sort),
-    listLinesByIds: (ids) => salesRepository.listDetailsByIds(tenantId, ids),
+      salesRepository.listDetailsForTenant(tenantId, branchIds, pagination, sort),
+    listStatusSources: (sort) =>
+      salesRepository.listDetailStatusSources(tenantId, branchIds, sort),
+    listLinesByIds: (ids) => salesRepository.listDetailsByIds(tenantId, branchIds, ids),
   };
 }
 
@@ -359,7 +373,8 @@ export async function listSalesAction(input?: {
 }) {
   const session = await requireAnyPermission([...SALES_LIST_PERMISSIONS]);
   const tenantId = session.user.tenantId;
-  return listSalesLines(branchSalesLineReader(tenantId), {
+  const branchIds = await salesBranchScopeForSession(session);
+  return listSalesLines(branchSalesLineReader(tenantId, branchIds), {
     tenantId,
     page: input?.page,
     limit: parseTablePageSize(input?.limit),
@@ -398,9 +413,11 @@ export async function listSalesReturnsAction(input?: {
       ? [...RETURNS_SERVICE_VIEW_PERMISSIONS]
       : [...RETURNS_BRANCH_VIEW_PERMISSIONS];
   const session = await requireAnyPermission(listPermissions);
+  const branchIds = await salesBranchScopeForSession(session);
   const [result, salesAtrCodes] = await Promise.all([
     salesRepository.listReturnRequestsForTenant(
       session.user.tenantId,
+      branchIds,
       {
         page: input?.page,
         limit: parseTablePageSize(input?.limit),
@@ -515,6 +532,7 @@ export async function getSaleDetailsAction(saleId: string) {
   ]);
   const sale = await salesRepository.findSaleDetailsForTenant(
     session.user.tenantId,
+    await salesBranchScopeForSession(session),
     saleId,
   );
   if (!sale) {
@@ -590,11 +608,7 @@ export async function listBrandsForSalesAction() {
 /** AOR-scoped sold branches for encode / header edit. */
 export async function listBranchesForSalesAction() {
   const session = await requireAnyPermission([...SALES_LOOKUP_PERMISSIONS]);
-  const unrestricted =
-    hasPermission(session.user.permissions, "branches.manage") ||
-    hasPermission(session.user.permissions, "master_data.manage");
-
-  if (unrestricted) {
+  if (isSalesBranchUnrestricted(session.user.permissions)) {
     return prisma.branch.findMany({
       where: {
         tenantId: session.user.tenantId,

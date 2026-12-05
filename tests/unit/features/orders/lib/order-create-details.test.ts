@@ -12,9 +12,20 @@ describe("buildOrderCreateDetails", () => {
     );
 
     expect(details).toEqual([
-      { modelId: "kept", quantity: 3, remarks: "keep" },
+      { modelId: "kept", quantity: 3, remarks: "keep", additionalItem: false },
     ]);
     expect(details.map((line) => line.modelId)).not.toContain("removed");
+  });
+
+  it("marks a line added through Additional item", () => {
+    const details = buildOrderCreateDetails(
+      [{ modelId: "readded", requestedQty: 9, remarks: "", additionalItem: true }],
+      new Set(),
+    );
+
+    expect(details).toEqual([
+      { modelId: "readded", quantity: 9, remarks: null, additionalItem: true },
+    ]);
   });
 });
 

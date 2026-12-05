@@ -68,6 +68,49 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.101.2",
+    date: "2026-12-04",
+    releasedAt: "2026-12-04T16:30:00+08:00",
+    title: "Order amounts, AOR-limited sales, and per-unit transfer status",
+    highlights: [
+      "Order status cards show the requested amount under each count.",
+      "Sales and Returns / Replacement list only sales from branches in your area of responsibility.",
+      "A transfer shows whether each serial was received, rejected, cancelled, or is still pending.",
+    ],
+    changes: [
+      {
+        type: "improvement",
+        description:
+          "Each status card on Orders shows the total requested amount for those orders, and Total orders shows the amount for all of them.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Sale details show the model price total next to the sale amount. Lines without a model price are left out of it.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Branch Sales and the Branch Returns tab list, count, and open only sales whose branch sold is in your area of responsibility. Administrators and master data managers still see every branch.",
+      },
+      {
+        type: "improvement",
+        description:
+          "On a transfer, a new Request status column shows each serial as Received, Rejected (with the receiving branch's reason), Cancelled, or Pending. The existing Status column is now called Unit status.",
+      },
+      {
+        type: "fix",
+        description:
+          "A model added to an order through Additional item keeps the order Special, even when the model is on the planogram, and Max Qty is no longer checked for it. This still holds after the order is edited.",
+      },
+      {
+        type: "fix",
+        description:
+          "The search box on the all-branches inventory list now says it searches by branch name or SAP code, which is what it matches.",
+      },
+    ],
+  },
+  {
     version: "0.101.1",
     date: "2026-12-04",
     releasedAt: "2026-12-04T09:15:00+08:00",

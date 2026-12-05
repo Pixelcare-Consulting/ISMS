@@ -1,5 +1,6 @@
 import { SALES_ACCESS_PERMISSIONS } from "@/features/sales/constants/sales-permissions";
 import { salesRepository } from "@/features/sales/repositories/sales.repository";
+import { resolveSalesBranchIdsForUser } from "@/features/sales/services/sales-scope";
 import {
   proofErrorResponse,
   proofIndexFromRequest,
@@ -47,8 +48,14 @@ export async function GET(request: Request, context: RouteContext) {
     );
   }
 
+  const branchIds = await resolveSalesBranchIdsForUser(
+    session.user.tenantId,
+    session.user.id,
+    session.user.permissions,
+  );
   const sale = await salesRepository.findSaleDetailsForTenant(
     session.user.tenantId,
+    branchIds,
     saleId,
   );
   if (!sale) {

@@ -44,6 +44,12 @@ import {
 } from "@/features/logistics/lib/transfer-line-remarks";
 import { canApproveTransferAt } from "@/features/logistics/lib/transfer-approver";
 import { nextTransferNo } from "@/features/logistics/lib/transfer-number";
+import {
+  TRANSFER_LINE_STATUS,
+  TRANSFER_LINE_STATUS_COLOR,
+  TRANSFER_LINE_STATUS_LABEL,
+  transferLineStatus,
+} from "@/features/logistics/lib/transfer-line-status";
 import { loadPrintLetterhead } from "@/features/settings/lib/load-print-letterhead";
 import type {
   TransferDetail,
@@ -266,7 +272,24 @@ function InventoryStatusCell({ status }: { status: TransferInventoryStatus | nul
   return <StatusCodeBadge code={status.code} name={status.name} color={status.color} />;
 }
 
+/** Received, rejected (with the receiving branch's reason), cancelled or still pending. */
+function LineDecisionCell({ line, headerCode }: { line: TransferLineRow; headerCode: string }) {
+  const status = transferLineStatus(line.decision, headerCode);
+  const reason = status === TRANSFER_LINE_STATUS.REJECTED ? line.remarks : null;
+  return (
+    <div className="space-y-1">
+      <StatusCodeBadge
+        code={status}
+        name={TRANSFER_LINE_STATUS_LABEL[status]}
+        color={TRANSFER_LINE_STATUS_COLOR[status]}
+      />
+      {reason ? <p className="text-xs break-words text-muted-foreground">{reason}</p> : null}
+    </div>
+  );
+}
+
 function transferLineColumns(
+  headerCode: string,
   canReceive: boolean,
   pending: boolean,
   onAccept: (line: TransferLineRow) => void,
@@ -286,9 +309,15 @@ function transferLineColumns(
     },
     {
       id: "status",
-      header: "Status",
+      header: "Unit status",
       className: "w-36",
       cell: (line) => <InventoryStatusCell status={line.inventoryStatus} />,
+    },
+    {
+      id: "decision",
+      header: "Request status",
+      className: "w-40",
+      cell: (line) => <LineDecisionCell line={line} headerCode={headerCode} />,
     },
     {
       id: "remarks",
@@ -304,16 +333,6 @@ function transferLineColumns(
     align: "right",
     className: "w-44",
     cell: (line) => {
-      if (line.decision === "accepted") {
-        return <span className="text-xs text-emerald-700">Accepted</span>;
-      }
-      if (line.decision === "rejected") {
-        return (
-          <span className="text-xs text-destructive">
-            Rejected{line.remarks ? ` — ${line.remarks}` : ""}
-          </span>
-        );
-      }
       if (!line.awaitingReceipt) return null;
       return (
         <div className="flex justify-end gap-2">
@@ -344,6 +363,7 @@ function transferLineColumns(
 
 function TransferLinesTable({
   lines,
+  headerCode,
   canReceive,
   pending,
   onAccept,
@@ -351,6 +371,8 @@ function TransferLinesTable({
   showHeading = true,
 }: {
   lines: TransferLineRow[];
+  /** Transfer header workflow code, so undecided serials on a rejected or cancelled request read that way. */
+  headerCode: string;
   canReceive: boolean;
   pending: boolean;
   onAccept: (line: TransferLineRow) => void;
@@ -370,7 +392,7 @@ function TransferLinesTable({
       <CompactLineTable
         rows={lines}
         getRowId={(line) => line.serialNumberId}
-        columns={transferLineColumns(canReceive, pending, onAccept, onReject)}
+        columns={transferLineColumns(headerCode, canReceive, pending, onAccept, onReject)}
         searchText={(line) => [line.skuCode, line.modelName, line.serialNo, line.requestRemarks]}
         searchPlaceholder="Search serials…"
         itemLabel="serial"
@@ -645,6 +667,7 @@ function TransferPageWorkspace({
         ) : null}
         <TransferLinesTable
           lines={detail.lines}
+          headerCode={detail.status.code}
           canReceive={canReceive}
           pending={pending}
           onAccept={onAccept}
@@ -1203,6 +1226,7 @@ export const TransferForm = forwardRef<TransferFormHandle, TransferFormProps>(
         {mode === "view" ? (
           <TransferLinesTable
             lines={detail?.lines ?? []}
+            headerCode={detail?.status.code ?? ""}
             canReceive={canReceive}
             pending={pending}
             onAccept={(line) =>

@@ -33,18 +33,19 @@ export function isClosedOrderStatus(status: BranchOrderStatus): boolean {
 /**
  * Type for the lines about to be saved.
  * Auto replenish is left alone. A closed order is left alone.
- * Any off-planogram line is Special. When none remain, someone who can create
- * Manual orders gets Manual. A special-only creator stays Special.
+ * Any off-planogram line or Additional item line is Special. When none remain,
+ * someone who can create Manual orders gets Manual. A special-only creator stays Special.
  */
 export function resolveSavedOrderType(input: {
   orderType: BranchOrderType;
   status?: BranchOrderStatus;
-  hasOffPlanogramLine: boolean;
+  /** An off-planogram line or a line added through Additional item. */
+  hasSpecialLine: boolean;
   canCreateManual: boolean;
 }): BranchOrderType {
   if (input.orderType === "auto_replenish") return "auto_replenish";
   if (input.status && isClosedOrderStatus(input.status)) return input.orderType;
-  if (input.hasOffPlanogramLine) return "special";
+  if (input.hasSpecialLine) return "special";
   if (input.canCreateManual) return "manual";
   if (input.orderType === "special") return "special";
   return "manual";

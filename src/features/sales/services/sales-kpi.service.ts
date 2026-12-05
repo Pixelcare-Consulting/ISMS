@@ -224,8 +224,9 @@ export async function computeSalesKpis(
 }
 
 export const salesKpiService = {
-  async getKpis(tenantId: string, q?: string): Promise<SalesKpis> {
-    const sources = await salesRepository.listDetailStatusSources(tenantId);
+  /** `branchIds`: sold-branch AOR scope, same as the sales list; null = every branch. */
+  async getKpis(tenantId: string, branchIds: string[] | null, q?: string): Promise<SalesKpis> {
+    const sources = await salesRepository.listDetailStatusSources(tenantId, branchIds);
     return computeSalesKpis(tenantId, sources, q);
   },
 };

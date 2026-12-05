@@ -9,7 +9,7 @@ describe("resolveSavedOrderType", () => {
       resolveSavedOrderType({
         orderType: "manual",
         status: "draft",
-        hasOffPlanogramLine: true,
+        hasSpecialLine: true,
         canCreateManual: true,
       }),
     ).toBe("special");
@@ -20,7 +20,7 @@ describe("resolveSavedOrderType", () => {
       resolveSavedOrderType({
         orderType: "special",
         status: "pending_sp",
-        hasOffPlanogramLine: false,
+        hasSpecialLine: false,
         canCreateManual: true,
       }),
     ).toBe("manual");
@@ -31,7 +31,7 @@ describe("resolveSavedOrderType", () => {
       resolveSavedOrderType({
         orderType: "special",
         status: "draft",
-        hasOffPlanogramLine: false,
+        hasSpecialLine: false,
         canCreateManual: false,
       }),
     ).toBe("special");
@@ -42,7 +42,7 @@ describe("resolveSavedOrderType", () => {
       resolveSavedOrderType({
         orderType: "auto_replenish",
         status: "pending_sp",
-        hasOffPlanogramLine: true,
+        hasSpecialLine: true,
         canCreateManual: true,
       }),
     ).toBe("auto_replenish");
@@ -55,7 +55,7 @@ describe("resolveSavedOrderType", () => {
         resolveSavedOrderType({
           orderType: "special",
           status,
-          hasOffPlanogramLine: false,
+          hasSpecialLine: false,
           canCreateManual: true,
         }),
       ).toBe("special");

@@ -309,7 +309,7 @@ export function BranchInventoryAllBranchesScreen({
         search={{
           value: query,
           onChange: setQuery,
-          placeholder: "Search branch, model or serial number…",
+          placeholder: "Search branch name or SAP code…",
         }}
         pageSize={{ value: pageSize, onChange: setPageSize }}
         pagination={{

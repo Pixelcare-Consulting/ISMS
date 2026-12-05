@@ -1,14 +1,27 @@
+export interface OrderCreateDetail {
+  modelId: string;
+  quantity: number;
+  remarks: string | null;
+  /** Added through Additional item: keeps the order Special even for a planogram model. */
+  additionalItem: boolean;
+}
+
 /**
  * Lines written when an order is created.
  * A removed model is left out even if it still has a quantity in memory.
  * Quantity 0 is not stored as a line.
  */
 export function buildOrderCreateDetails(
-  lines: readonly { modelId: string; requestedQty: number; remarks: string }[],
+  lines: readonly {
+    modelId: string;
+    requestedQty: number;
+    remarks: string;
+    additionalItem?: boolean;
+  }[],
   removedIds: ReadonlySet<string>,
-): { modelId: string; quantity: number; remarks: string | null }[] {
+): OrderCreateDetail[] {
   const seen = new Set<string>();
-  const details: { modelId: string; quantity: number; remarks: string | null }[] = [];
+  const details: OrderCreateDetail[] = [];
   for (const line of lines) {
     if (removedIds.has(line.modelId)) continue;
     if (!Number.isFinite(line.requestedQty) || line.requestedQty < 1) continue;
@@ -19,6 +32,7 @@ export function buildOrderCreateDetails(
       modelId: line.modelId,
       quantity: Math.floor(line.requestedQty),
       remarks: remarks ? remarks : null,
+      additionalItem: line.additionalItem === true,
     });
   }
   return details;

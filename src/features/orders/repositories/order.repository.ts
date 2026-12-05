@@ -82,6 +82,22 @@ function singleTypeScopeWhere(
   return orderScopeWhere(tenantId, branchIds, { orderType, statuses });
 }
 
+/** Where clause for the order KPI cards. Null when the scope cannot match any order. */
+function kpiScopeWhere(
+  tenantId: string,
+  branchIds: string[] | null,
+  orderType?: BranchOrderType,
+  statuses?: BranchOrderStatus[],
+  typeScopes?: OrderTypeScope[],
+): Prisma.BranchOrderWhereInput | null {
+  if (typeScopes) {
+    if (!hasQueryableTypeScopes(typeScopes)) return null;
+    return orderScopeWhere(tenantId, branchIds, { typeScopes });
+  }
+  if (statuses && statuses.length === 0) return null;
+  return singleTypeScopeWhere(tenantId, branchIds, orderType, statuses);
+}
+
 export type OrderListSort =
   | "orderNumber"
   | "branch"
@@ -213,16 +229,9 @@ export const orderRepository = {
     statuses?: BranchOrderStatus[],
     typeScopes?: OrderTypeScope[],
   ) {
-    if (typeScopes) {
-      if (!hasQueryableTypeScopes(typeScopes)) return Promise.resolve(0);
-      return prisma.branchOrder.count({
-        where: orderScopeWhere(tenantId, branchIds, { typeScopes }),
-      });
-    }
-    if (statuses && statuses.length === 0) return Promise.resolve(0);
-    return prisma.branchOrder.count({
-      where: singleTypeScopeWhere(tenantId, branchIds, orderType, statuses),
-    });
+    const where = kpiScopeWhere(tenantId, branchIds, orderType, statuses, typeScopes);
+    if (!where) return Promise.resolve(0);
+    return prisma.branchOrder.count({ where });
   },
 
   countByStatus(
@@ -232,20 +241,45 @@ export const orderRepository = {
     statuses?: BranchOrderStatus[],
     typeScopes?: OrderTypeScope[],
   ) {
-    if (typeScopes) {
-      if (!hasQueryableTypeScopes(typeScopes)) return Promise.resolve([]);
-      return prisma.branchOrder.groupBy({
-        by: ["status"],
-        where: orderScopeWhere(tenantId, branchIds, { typeScopes }),
-        _count: { id: true },
-      });
-    }
-    if (statuses && statuses.length === 0) return Promise.resolve([]);
+    const where = kpiScopeWhere(tenantId, branchIds, orderType, statuses, typeScopes);
+    if (!where) return Promise.resolve([]);
     return prisma.branchOrder.groupBy({
       by: ["status"],
-      where: singleTypeScopeWhere(tenantId, branchIds, orderType, statuses),
+      where,
       _count: { id: true },
     });
+  },
+
+  /**
+   * Sum of the stored line amounts (requested qty × price), in the same scope as the KPI counts.
+   * `total` covers the whole scope; `byStatus` has one entry per status asked for.
+   * Lines saved without an amount count as 0.
+   */
+  async sumAmountByStatus(
+    tenantId: string,
+    branchIds: string[] | null,
+    statusKeys: readonly BranchOrderStatus[],
+    orderType?: BranchOrderType,
+    statuses?: BranchOrderStatus[],
+    typeScopes?: OrderTypeScope[],
+  ): Promise<{ total: number; byStatus: Map<BranchOrderStatus, number> }> {
+    const where = kpiScopeWhere(tenantId, branchIds, orderType, statuses, typeScopes);
+    if (!where) return { total: 0, byStatus: new Map() };
+    const sumFor = async (orderWhere: Prisma.BranchOrderWhereInput) => {
+      const result = await prisma.branchOrderDetail.aggregate({
+        where: { order: orderWhere },
+        _sum: { amount: true },
+      });
+      return Number(result._sum.amount ?? 0);
+    };
+    const [total, ...perStatus] = await Promise.all([
+      sumFor(where),
+      ...statusKeys.map((status) => sumFor({ AND: [where, { status }] })),
+    ]);
+    return {
+      total,
+      byStatus: new Map(statusKeys.map((status, index) => [status, perStatus[index]] as const)),
+    };
   },
 
   findById(tenantId: string, id: string) {
@@ -540,6 +574,7 @@ export const orderRepository = {
         quantity: number;
         remarks?: string | null;
         amount?: number | null;
+        additionalItem?: boolean;
       }[];
     },
   ) {
@@ -576,6 +611,7 @@ export const orderRepository = {
                   quantity: line.quantity,
                   remarks: line.remarks ?? null,
                   amount: line.amount ?? null,
+                  additionalItem: line.additionalItem ?? false,
                 })),
               },
               approvalLevels: {

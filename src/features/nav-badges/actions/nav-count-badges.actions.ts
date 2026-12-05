@@ -33,6 +33,7 @@ import {
 import { returnsKpiService } from "@/features/returns/services/returns-kpi.service";
 import { canProcessScServiceReturns } from "@/features/service-center-ops/constants/sc-permissions";
 import { scServiceReturnsRepository } from "@/features/service-center-ops/repositories/sc-service-returns.repository";
+import { resolveSalesBranchIdsForUser } from "@/features/sales/services/sales-scope";
 import { resolveScIdsForUser } from "@/features/service-center-ops/services/sc-scope";
 import { getUserBranchIds } from "@/lib/aor/scope";
 import { hasPermission, requireAuth } from "@/lib/auth/permissions";
@@ -131,14 +132,13 @@ export async function getWorkflowNavCountBadgesAction(): Promise<WorkflowNavCoun
         const capabilities = resolveReturnsCapabilities(permissions);
         const statuses = getReturnsActionableApprovalStatuses(capabilities);
         if (statuses.length === 0) return 0;
-        const scopedIds = await resolveScIdsForUser(
-          tenantId,
-          userId,
-          permissions,
-        );
+        const [branchIds, serviceCenterIds] = await Promise.all([
+          resolveSalesBranchIdsForUser(tenantId, userId, permissions),
+          resolveScIdsForUser(tenantId, userId, permissions),
+        ]);
         return returnsKpiService.countActionableApprovals(
           tenantId,
-          scopedIds,
+          { branchIds, serviceCenterIds },
           statuses,
         );
       })(),

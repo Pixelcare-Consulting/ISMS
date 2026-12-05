@@ -10,6 +10,13 @@ import type { Prisma, ReturnRequestStatus } from "@prisma/client";
 
 export type BranchReturnDocumentTypeScope = "branch" | "service";
 
+/** Sold-branch AOR filter on a branch sale; null = every branch. */
+export function saleBranchScopeWhere(
+  branchIds: string[] | null,
+): Prisma.BranchSalesTransactionWhereInput {
+  return branchIds === null ? {} : { branchId: { in: branchIds } };
+}
+
 export function branchReturnDocumentTypeScopeWhere(
   scope: BranchReturnDocumentTypeScope | undefined,
 ): Prisma.BranchReturnRequestWhereInput {
@@ -234,11 +241,12 @@ export const salesRepository = {
    */
   async listDetailsForTenant(
     tenantId: string,
+    branchIds: string[] | null,
     pagination?: { page?: number; limit?: number },
     sort?: { field?: SalesListSort; dir?: SalesListSortDir },
   ) {
     const { limit, page, skip } = resolvePagination(pagination);
-    const where = salesListDetailWhere(tenantId, { includeReturnHistory: true });
+    const where = salesListDetailWhere(tenantId, { includeReturnHistory: true, branchIds });
     const orderBy = salesDetailListOrderBy(sort);
 
     const [items, total] = await Promise.all([
@@ -261,22 +269,23 @@ export const salesRepository = {
    */
   listDetailStatusSources(
     tenantId: string,
+    branchIds: string[] | null,
     sort?: { field?: SalesListSort; dir?: SalesListSortDir },
   ) {
     return prisma.branchSalesTransactionDetail.findMany({
-      where: salesListDetailWhere(tenantId, { includeReturnHistory: true }),
+      where: salesListDetailWhere(tenantId, { includeReturnHistory: true, branchIds }),
       select: salesDetailStatusSourceSelect,
       orderBy: salesDetailListOrderBy(sort),
     });
   },
 
   /** Full list rows for an already ordered page of detail ids. */
-  async listDetailsByIds(tenantId: string, ids: string[]) {
+  async listDetailsByIds(tenantId: string, branchIds: string[] | null, ids: string[]) {
     if (ids.length === 0) return [];
     const items = await prisma.branchSalesTransactionDetail.findMany({
       where: {
         id: { in: ids },
-        sale: { tenantId },
+        sale: { tenantId, ...saleBranchScopeWhere(branchIds) },
       },
       include: salesDetailListInclude,
     });
@@ -292,6 +301,7 @@ export const salesRepository = {
    */
   async listReturnRequestsForTenant(
     tenantId: string,
+    branchIds: string[] | null,
     pagination?: { page?: number; limit?: number },
     sort?: { field?: SalesReturnsListSort; dir?: SalesListSortDir },
     options?: {
@@ -304,6 +314,7 @@ export const salesRepository = {
     const { limit, page, skip } = resolvePagination(pagination);
     const where: Prisma.BranchReturnRequestWhereInput = {
       tenantId,
+      ...(branchIds === null ? {} : { sale: saleBranchScopeWhere(branchIds) }),
       AND: [
         options?.statusIn?.length ? { status: { in: options.statusIn } } : {},
         options?.status ? { status: options.status } : {},
@@ -382,9 +393,9 @@ export const salesRepository = {
   /**
    * Full sale header + all detail lines for the View details dialog.
    */
-  async findSaleDetailsForTenant(tenantId: string, saleId: string) {
+  async findSaleDetailsForTenant(tenantId: string, branchIds: string[] | null, saleId: string) {
     return prisma.branchSalesTransaction.findFirst({
-      where: { id: saleId, tenantId },
+      where: { id: saleId, tenantId, ...saleBranchScopeWhere(branchIds) },
       select: {
         id: true,
         branchId: true,

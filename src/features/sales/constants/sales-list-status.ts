@@ -103,7 +103,11 @@ export function salesListStatusCodesMatch(
  * Returned / Replaced. A rejected return comes back as a normal open sale.
  */
 function saleLineListFilter(
-  saleScope: { tenantId: string; serviceCenterId?: { in: string[] } },
+  saleScope: {
+    tenantId: string;
+    serviceCenterId?: { in: string[] };
+    branchId?: { in: string[] };
+  },
   options?: { includeReturnHistory?: boolean },
 ) {
   const openSale = {
@@ -162,9 +166,17 @@ function saleLineListFilter(
  */
 export function salesListDetailWhere(
   tenantId: string,
-  options?: { includeReturnHistory?: boolean },
+  options?: {
+    includeReturnHistory?: boolean;
+    /** Sold-branch AOR scope; null / omitted = every branch. */
+    branchIds?: string[] | null;
+  },
 ): Prisma.BranchSalesTransactionDetailWhereInput {
-  return saleLineListFilter({ tenantId }, options);
+  const branchIds = options?.branchIds;
+  return saleLineListFilter(
+    branchIds ? { tenantId, branchId: { in: branchIds } } : { tenantId },
+    options,
+  );
 }
 
 /** Service center sale lines, limited to the user's service centers when scoped. */

@@ -322,6 +322,12 @@ export function SaleDetailsDialog({
     sale.customerDeliveryMethod?.name,
   );
   const totalLines = sale.lines.length;
+  // Lines with no model price are left out; with none at all the total shows "—".
+  const pricedLines = sale.lines.filter((line) => line.modelPrice != null);
+  const modelPriceTotal =
+    pricedLines.length > 0
+      ? pricedLines.reduce((sum, line) => sum + Number(line.modelPrice), 0)
+      : null;
   const returnStatus = sale.returnRequest?.status;
   const showRequestReturn = capabilities.canRequestReturn;
   const showCsActions =
@@ -737,6 +743,11 @@ export function SaleDetailsDialog({
                 Sale total:{" "}
                 <span className="font-medium text-foreground">
                   {formatPeso(Number(sale.amount))}
+                </span>
+                {" • "}
+                Model price total:{" "}
+                <span className="font-medium text-foreground">
+                  {formatPeso(modelPriceTotal)}
                 </span>
               </div>
             </div>
