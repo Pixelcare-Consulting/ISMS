@@ -38,7 +38,8 @@ function step(
 /**
  * Signed FINDEN Process II (Ordering):
  * - PS creates Manual Orders; they go straight to Supply Planning.
- *   Team Leaders may optionally edit while Pending SP (no TL approval gate).
+ *   Team Leaders may optionally edit while Pending SP (no TL approval gate);
+ *   a changed Manual order is saved as Special.
  * - A special order is created and submitted by TL, then SP.
  * - SP approves or cancels. Approval queues the SAP stand-in for ITR (OWTQ) + SO (ORDR).
  *   That job does not move stock. A date outside the delivery window is rescheduled.
@@ -326,7 +327,7 @@ export function canAdminForceCancelOrder(opts: { status: BranchOrderStatus }): b
 }
 
 export const ORDER_WORKFLOW_DESCRIPTION =
-  "Manual: PS submits → Pending SP (TL may optionally edit) → Supply Planning approves or cancels. Special: TL submits, SP approves or cancels. Auto-replenish: TL then SP. Approval opens a delivery. It does not move stock.";
+  "Manual: PS submits → Pending SP (a TL edit makes it Special) → Supply Planning approves or cancels. Special: TL submits, SP approves or cancels. Auto-replenish: TL then SP. Approval opens a delivery. It does not move stock.";
 
 export function getOrderStatusLabel(status: BranchOrderStatus): string {
   return BRANCH_ORDER_STATUS_LABELS[status] ?? status;

@@ -51,7 +51,6 @@ import {
   replacementModelText,
 } from "@/features/sales/utils/replacement-unit-label";
 import { SALE_PROOF_MAX_FILES, saleProofFileName } from "@/features/sales/utils/sale-proof";
-import { earliestSaleTransactionIso } from "@/features/sales/utils/transaction-date";
 
 type ReplacementChoice = "same" | "new" | null;
 
@@ -475,11 +474,8 @@ export function ReplacementFlowDialogs({
       toast.error("Transaction number is required");
       return;
     }
-    if (
-      header.transactionDate &&
-      header.transactionDate < earliestSaleTransactionIso()
-    ) {
-      toast.error("Transaction date cannot be more than 30 days before today");
+    if (!header.transactionDate.trim()) {
+      toast.error("Transaction date is required");
       return;
     }
     if (!header.customerName.trim()) {
@@ -512,7 +508,7 @@ export function ReplacementFlowDialogs({
       const res = await completeReplacementNewInvoiceAction({
         returnRequestId: target.returnRequestId,
         transactionNo: header.transactionNo.trim(),
-        transactionDate: header.transactionDate || undefined,
+        transactionDate: header.transactionDate,
         modelId,
         replacementSerialNumberId: serialId,
         customerName: header.customerName.trim(),

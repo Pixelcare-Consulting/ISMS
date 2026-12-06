@@ -60,7 +60,26 @@ export function resolveSaleTransactionDate(
     return { error: PAST_TRANSACTION_DATE };
   }
 
-  const date = storedDate(trimmed, calendar);
+  return toStoredDate(trimmed, calendar);
+}
+
+/**
+ * Sale header date with no lookback floor: any valid date is accepted.
+ * Used by the Return / replace new invoice, which may predate the 30-day window.
+ */
+export function resolveUnrestrictedSaleTransactionDate(
+  value: string | undefined,
+): SaleTransactionDateResult {
+  const trimmed = value?.trim() ?? "";
+  if (!trimmed) return { date: null };
+
+  const calendar = calendarDay(trimmed);
+  if (!calendar) return { error: INVALID_TRANSACTION_DATE };
+  return toStoredDate(trimmed, calendar);
+}
+
+function toStoredDate(value: string, calendar: string): SaleTransactionDateResult {
+  const date = storedDate(value, calendar);
   if (!date) return { error: INVALID_TRANSACTION_DATE };
   return { date };
 }

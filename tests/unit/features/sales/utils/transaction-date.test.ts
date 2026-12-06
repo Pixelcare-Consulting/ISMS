@@ -1,4 +1,7 @@
-import { resolveSaleTransactionDate } from "@/features/sales/utils/transaction-date";
+import {
+  resolveSaleTransactionDate,
+  resolveUnrestrictedSaleTransactionDate,
+} from "@/features/sales/utils/transaction-date";
 
 const now = new Date("2026-11-13T04:00:00.000Z");
 
@@ -43,6 +46,21 @@ describe("resolveSaleTransactionDate", () => {
 
   it("rejects a date that is not a real calendar day", () => {
     expect(resolveSaleTransactionDate("2026-02-31", null, now)).toEqual({
+      error: "Invalid transaction date",
+    });
+  });
+});
+
+describe("resolveUnrestrictedSaleTransactionDate", () => {
+  it("accepts a date far outside the 30-day window", () => {
+    expect(resolveUnrestrictedSaleTransactionDate("2024-01-15")).toEqual({
+      date: new Date("2024-01-15T00:00:00.000Z"),
+    });
+  });
+
+  it("leaves a blank date empty and rejects an invalid calendar day", () => {
+    expect(resolveUnrestrictedSaleTransactionDate("  ")).toEqual({ date: null });
+    expect(resolveUnrestrictedSaleTransactionDate("2026-02-31")).toEqual({
       error: "Invalid transaction date",
     });
   });

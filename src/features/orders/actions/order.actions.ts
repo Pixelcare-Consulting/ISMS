@@ -27,6 +27,7 @@ import { orderingPolicyService } from "@/features/ordering/services/ordering-pol
 import { SapOrderPostRejectedError } from "@/features/orders/lib/sap-order-rejection";
 import { checkOrderingAllowed } from "@/features/orders/utils/order-window";
 import type { OpenBranchBrandOrder } from "@/features/orders/lib/open-branch-brand-order";
+import { lineEditOrderType } from "@/features/orders/lib/special-order-classification";
 import {
   anyOrderTypePermissions,
   hasAnyOrderPermission,
@@ -61,7 +62,7 @@ import { resolveActiveOrderPrice } from "@/features/master-data/utils/resolve-ac
 import { resolveOrderModeOfPayment } from "@/features/orders/constants/order-sap-doc-type";
 import type { OrderHistoryRow } from "@/features/orders/types/order-analytics";
 import { toClientOrderListItem } from "@/features/orders/utils/to-client-order-list";
-import type { BranchOrderType, Prisma } from "@prisma/client";
+import type { BranchOrderStatus, BranchOrderType, Prisma } from "@prisma/client";
 
 function hasFullOrderAccess(permissions: string[] | undefined) {
   return (
@@ -341,21 +342,27 @@ export async function listBranchesForOrderAction(
     }));
 }
 
+/**
+ * `status` is passed when editing a saved order: a Manual order at Pending SP is
+ * listed and window-checked as Special, the type its edit saves as.
+ */
 export async function listModelsForOrderAction(
   branchId: string,
   orderType: BranchOrderType = "manual",
+  status?: BranchOrderStatus,
 ) {
   const session = await requireOrderLineEditor(orderType);
   return orderService.listModelsForOrder(
     session.user.tenantId,
     branchId,
-    orderType,
+    status ? lineEditOrderType(orderType, status) : orderType,
   );
 }
 
 export async function checkOrderWindowAction(
   branchId: string,
   orderType: BranchOrderType,
+  status?: BranchOrderStatus,
 ) {
   const session = await requireOrderLineEditor(orderType);
   const [policy, ctx] = await Promise.all([
@@ -364,7 +371,7 @@ export async function checkOrderWindowAction(
   ]);
   const reason = checkOrderingAllowed({
     action: "create",
-    orderType,
+    orderType: status ? lineEditOrderType(orderType, status) : orderType,
     policy,
     branchName: ctx?.name,
     schedule: ctx?.deliveryScheduleConfig
@@ -570,7 +577,7 @@ export async function updateOrderAction(
     });
     revalidateOrderPaths(existing.orderType);
     if (updated.orderType !== existing.orderType) revalidateOrderPaths(updated.orderType);
-    return { success: true as const };
+    return { success: true as const, orderType: updated.orderType };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Failed to update order" };
   }

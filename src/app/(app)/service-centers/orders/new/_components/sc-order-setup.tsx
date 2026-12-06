@@ -13,16 +13,23 @@ import {
 } from "@/components/ui/dialog";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { getScOrderSetupAction } from "@/features/service-center-ordering/actions/sc-ordering-settings.actions";
-import { SC_ORDERING_NOT_SET_UP } from "@/features/service-center-ordering/constants";
+import {
+  SC_ORDER_WAREHOUSE_LABEL,
+  SC_ORDERING_NOT_SET_UP,
+} from "@/features/service-center-ordering/constants";
 import { listScCentersForOpsAction } from "@/features/service-center-ops/actions/sc-inventory.actions";
 
 export const SC_ORDERS_HREF = "/service-centers/orders";
 export const SC_NEW_ORDER_HREF = "/service-centers/orders/new";
 
-/** Who a service-center order is for: the center, and the SAP customer the Sales Order bills. */
+/**
+ * Who a service-center order is for and where it ships from: the center, the SAP customer
+ * the Sales Order bills, and the source warehouse.
+ */
 export interface ScOrderSetupChoice {
   serviceCenterId: string;
   cardCode: string;
+  warehouseCode: string;
 }
 
 /** The create page URL that opens straight on the order for `choice`. */
@@ -30,6 +37,7 @@ export function scOrderSetupHref(choice: ScOrderSetupChoice): string {
   const params = new URLSearchParams({
     serviceCenterId: choice.serviceCenterId,
     cardCode: choice.cardCode,
+    warehouseCode: choice.warehouseCode,
     ready: "1",
   });
   return `${SC_NEW_ORDER_HREF}?${params.toString()}`;
@@ -41,8 +49,32 @@ export type ScCenterRow = Awaited<ReturnType<typeof listScCentersForOpsAction>>[
 /** Why a service-center order can't be set up yet, or null. */
 export function scOrderSetupBlock(setup: ScOrderSetup | null): string | null {
   if (!setup) return null;
-  if (setup.customers.length === 0 || !setup.defaults.warehouseCode) return SC_ORDERING_NOT_SET_UP;
+  if (setup.customers.length === 0 || setup.warehouses.length === 0) return SC_ORDERING_NOT_SET_UP;
   return null;
+}
+
+/** The code `value` names, or the primary row's when it is empty. */
+function primaryOr<T extends { isPrimary: boolean }>(
+  rows: T[],
+  value: string,
+  code: (row: T) => string,
+): string {
+  if (value) return value;
+  const primary = rows.find((row) => row.isPrimary);
+  return primary ? code(primary) : "";
+}
+
+export function primaryCardCode(setup: ScOrderSetup | null, cardCode = ""): string {
+  return primaryOr(setup?.customers ?? [], cardCode, (row) => row.cardCode);
+}
+
+export function primaryWarehouseCode(setup: ScOrderSetup | null, warehouseCode = ""): string {
+  return primaryOr(setup?.warehouses ?? [], warehouseCode, (row) => row.warehouseCode);
+}
+
+/** "FWH14P1F · PASIG 1ST FLR WAREHOUSE", or the code alone when SAP gave no name. */
+export function warehouseLabel(warehouse: { warehouseCode: string; warehouseName: string | null }) {
+  return [warehouse.warehouseCode, warehouse.warehouseName].filter(Boolean).join(" · ");
 }
 
 /** Service centers in the user's scope plus the ordering customers, loaded while `enabled`. */
@@ -73,16 +105,21 @@ export function ServiceCenterSetupFields({
   setup,
   serviceCenterId,
   cardCode,
+  warehouseCode,
   onServiceCenterChange,
   onCardCodeChange,
+  onWarehouseCodeChange,
 }: {
   centers: ScCenterRow[];
   setup: ScOrderSetup;
   serviceCenterId: string;
   /** Empty means the primary customer. */
   cardCode: string;
+  /** Empty means the primary warehouse. */
+  warehouseCode: string;
   onServiceCenterChange: (id: string) => void;
   onCardCodeChange: (code: string) => void;
+  onWarehouseCodeChange: (code: string) => void;
 }) {
   const block = scOrderSetupBlock(setup);
   if (block) {
@@ -92,7 +129,6 @@ export function ServiceCenterSetupFields({
       </p>
     );
   }
-  const primary = setup.customers.find((customer) => customer.isPrimary)?.cardCode ?? "";
   return (
     <>
       <SearchableSelect
@@ -119,22 +155,41 @@ export function ServiceCenterSetupFields({
             .filter(Boolean)
             .join(" · "),
         }))}
-        value={cardCode || primary}
+        value={primaryCardCode(setup, cardCode)}
         onChange={onCardCodeChange}
         placeholder="Select customer…"
         searchPlaceholder="Search customers…"
+      />
+      <SearchableSelect
+        label={SC_ORDER_WAREHOUSE_LABEL}
+        className="w-full"
+        options={setup.warehouses.map((warehouse) => ({
+          id: warehouse.warehouseCode,
+          label: warehouse.warehouseCode,
+          description: [warehouse.warehouseName, warehouse.isPrimary ? "Primary" : null]
+            .filter(Boolean)
+            .join(" · "),
+        }))}
+        value={primaryWarehouseCode(setup, warehouseCode)}
+        onChange={onWarehouseCodeChange}
+        placeholder="Select warehouse…"
+        searchPlaceholder="Search warehouses…"
       />
     </>
   );
 }
 
-/** The setup popup for a service-center order: the center and the SAP customer it bills. */
+/**
+ * The setup popup for a service-center order: the center, the SAP customer it bills, and
+ * the warehouse it ships from.
+ */
 export function ScOrderSetupDialog({
   open,
   centers,
   setup,
   initialServiceCenterId = "",
   initialCardCode = "",
+  initialWarehouseCode = "",
   onOpenChange,
   onContinue,
 }: {
@@ -144,12 +199,14 @@ export function ScOrderSetupDialog({
   setup: ScOrderSetup | null;
   initialServiceCenterId?: string;
   initialCardCode?: string;
+  initialWarehouseCode?: string;
   onOpenChange: (open: boolean) => void;
   onContinue: (choice: ScOrderSetupChoice) => void;
 }) {
   const wasOpen = useRef(false);
   const [serviceCenterId, setServiceCenterId] = useState(initialServiceCenterId);
   const [cardCode, setCardCode] = useState(initialCardCode);
+  const [warehouseCode, setWarehouseCode] = useState(initialWarehouseCode);
 
   // Each opening starts from the order's current setup, not the last unconfirmed edit.
   useEffect(() => {
@@ -161,14 +218,15 @@ export function ScOrderSetupDialog({
     wasOpen.current = true;
     setServiceCenterId(initialServiceCenterId);
     setCardCode(initialCardCode);
-  }, [initialCardCode, initialServiceCenterId, open]);
+    setWarehouseCode(initialWarehouseCode);
+  }, [initialCardCode, initialServiceCenterId, initialWarehouseCode, open]);
 
-  const primary = setup?.customers.find((customer) => customer.isPrimary)?.cardCode ?? "";
-  const chosenCardCode = cardCode || primary;
+  const chosenCardCode = primaryCardCode(setup, cardCode);
+  const chosenWarehouseCode = primaryWarehouseCode(setup, warehouseCode);
   const canContinue =
     setup !== null &&
     scOrderSetupBlock(setup) === null &&
-    Boolean(serviceCenterId && chosenCardCode);
+    Boolean(serviceCenterId && chosenCardCode && chosenWarehouseCode);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -176,7 +234,8 @@ export function ScOrderSetupDialog({
         <DialogHeader>
           <DialogTitle>Create service center order</DialogTitle>
           <DialogDescription>
-            Choose the service center and the SAP customer the Sales Order bills.
+            Choose the service center, the SAP customer the Sales Order bills, and the
+            warehouse it ships from.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
@@ -186,8 +245,10 @@ export function ScOrderSetupDialog({
               setup={setup}
               serviceCenterId={serviceCenterId}
               cardCode={cardCode}
+              warehouseCode={warehouseCode}
               onServiceCenterChange={setServiceCenterId}
               onCardCodeChange={setCardCode}
+              onWarehouseCodeChange={setWarehouseCode}
             />
           ) : (
             <p className="text-sm text-muted-foreground">Loading service centers…</p>
@@ -200,7 +261,13 @@ export function ScOrderSetupDialog({
           <Button
             type="button"
             disabled={!canContinue}
-            onClick={() => onContinue({ serviceCenterId, cardCode: chosenCardCode })}
+            onClick={() =>
+              onContinue({
+                serviceCenterId,
+                cardCode: chosenCardCode,
+                warehouseCode: chosenWarehouseCode,
+              })
+            }
           >
             Continue
           </Button>

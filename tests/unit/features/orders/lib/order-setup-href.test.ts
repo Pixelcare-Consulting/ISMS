@@ -19,9 +19,11 @@ describe("orderSetupHref", () => {
 });
 
 describe("scOrderSetupHref", () => {
-  it("opens a service-center order on its own create page, center and customer", () => {
-    expect(scOrderSetupHref({ serviceCenterId: "sc1", cardCode: "CELG004" })).toBe(
-      "/service-centers/orders/new?serviceCenterId=sc1&cardCode=CELG004&ready=1",
+  it("opens a service-center order on its own create page, center, customer and warehouse", () => {
+    expect(
+      scOrderSetupHref({ serviceCenterId: "sc1", cardCode: "CELG004", warehouseCode: "FWH07CEB" }),
+    ).toBe(
+      "/service-centers/orders/new?serviceCenterId=sc1&cardCode=CELG004&warehouseCode=FWH07CEB&ready=1",
     );
   });
 });

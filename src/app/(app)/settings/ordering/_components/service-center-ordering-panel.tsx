@@ -12,8 +12,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   addScOrderingCustomerAction,
+  addScOrderingWarehouseAction,
   removeScOrderingCustomerAction,
+  removeScOrderingWarehouseAction,
   setPrimaryScOrderingCustomerAction,
+  setPrimaryScOrderingWarehouseAction,
   updateScOrderingDefaultsAction,
 } from "@/features/service-center-ordering/actions/sc-ordering-settings.actions";
 import {
@@ -30,71 +33,94 @@ export interface ScOrderingCustomerRow {
   isPrimary: boolean;
 }
 
-const customerColumn = createColumnHelper<DataTableFeatures, ScOrderingCustomerRow>();
+export interface ScOrderingWarehouseRow {
+  id: string;
+  warehouseCode: string;
+  warehouseName: string | null;
+  isPrimary: boolean;
+}
+
+type ActionResult = { error?: string };
+type RunAction = (action: () => Promise<ActionResult>, success: string, after?: () => void) => void;
+
+/** A SAP code row as the list shows it: customers and warehouses share one layout. */
+interface CodeRow {
+  id: string;
+  code: string;
+  name: string | null;
+  isPrimary: boolean;
+}
+
+const codeColumn = createColumnHelper<DataTableFeatures, CodeRow>();
 
 const DEFAULT_KEYS = Object.keys(SC_ORDERING_DEFAULT_LABELS) as ScOrderingDefaultKey[];
 
 const DEFAULT_HINTS: Record<ScOrderingDefaultKey, string> = {
-  warehouseCode: "Required. The warehouse every line ships from.",
   branchCode: "Branch distribution rule on every line.",
   departmentCode: "Department distribution rule on every line.",
   cogsBranchCode: "COGS branch distribution rule on every line.",
 };
 
-export function ServiceCenterOrderingPanel({
-  customers,
-  defaults,
+/**
+ * A SAP code list with one primary row: the order form preselects the primary, and the
+ * code is checked against SAP when it is added.
+ */
+function PrimaryCodeList({
+  rows,
+  noun,
+  title,
+  description,
+  emptyMessage,
+  codeHeader,
+  inputId,
+  placeholder,
   canEdit,
+  pending,
+  run,
+  onAdd,
+  onSetPrimary,
+  onRemove,
 }: {
-  customers: ScOrderingCustomerRow[];
-  defaults: Record<ScOrderingDefaultKey, string | null>;
+  rows: CodeRow[];
+  /** "customer" or "warehouse", for messages. */
+  noun: string;
+  title: string;
+  description: string;
+  emptyMessage: string;
+  codeHeader: string;
+  inputId: string;
+  placeholder: string;
   canEdit: boolean;
+  pending: boolean;
+  run: RunAction;
+  onAdd: (code: string) => Promise<ActionResult>;
+  onSetPrimary: (id: string) => Promise<ActionResult>;
+  onRemove: (id: string) => Promise<ActionResult>;
 }) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
   const [newCode, setNewCode] = useState("");
-  const [draft, setDraft] = useState<Record<ScOrderingDefaultKey, string>>(() =>
-    Object.fromEntries(DEFAULT_KEYS.map((key) => [key, defaults[key] ?? ""])) as Record<
-      ScOrderingDefaultKey,
-      string
-    >,
-  );
-
-  function run(action: () => Promise<{ error?: string }>, success: string, after?: () => void) {
-    startTransition(async () => {
-      const result = await action();
-      if (result.error) {
-        toast.error(result.error);
-        return;
-      }
-      toast.success(success);
-      after?.();
-      router.refresh();
-    });
-  }
 
   const columns = useMemo(() => {
-    const cols: DataTableColumn<ScOrderingCustomerRow>[] = [
-      customerColumn.accessor("cardCode", {
-        header: "Customer code",
+    const cols: DataTableColumn<CodeRow>[] = [
+      codeColumn.accessor("code", {
+        header: codeHeader,
         enableSorting: false,
         cell: ({ row }) => (
           <span className="inline-flex items-center gap-2 font-medium">
-            {row.original.cardCode}
+            {row.original.code}
             {row.original.isPrimary ? <Badge variant="secondary">Primary</Badge> : null}
           </span>
         ),
       }),
-      customerColumn.accessor("cardName", {
+      codeColumn.accessor("name", {
         header: "SAP name",
         enableSorting: false,
-        cell: ({ row }) => row.original.cardName ?? "—",
+        cell: ({ row }) => row.original.name ?? "—",
         meta: { className: "text-muted-foreground" },
       }),
     ];
     if (canEdit) {
       cols.push(
-        customerColumn.display({
+        codeColumn.display({
           id: "actions",
           header: "",
           enableSorting: false,
@@ -107,8 +133,8 @@ export function ServiceCenterOrderingPanel({
                   disabled={pending}
                   onClick={() =>
                     run(
-                      () => setPrimaryScOrderingCustomerAction(row.original.id),
-                      `${row.original.cardCode} is now the primary customer`,
+                      () => onSetPrimary(row.original.id),
+                      `${row.original.code} is now the primary ${noun}`,
                     )
                   }
                 >
@@ -119,13 +145,10 @@ export function ServiceCenterOrderingPanel({
                 variant="ghost"
                 size="icon"
                 disabled={pending}
-                aria-label={`Remove ${row.original.cardCode}`}
+                aria-label={`Remove ${row.original.code}`}
                 onClick={() => {
-                  if (!confirm(`Remove ${row.original.cardCode} from service center ordering?`)) return;
-                  run(
-                    () => removeScOrderingCustomerAction(row.original.id),
-                    `${row.original.cardCode} removed`,
-                  );
+                  if (!confirm(`Remove ${row.original.code} from service center ordering?`)) return;
+                  run(() => onRemove(row.original.id), `${row.original.code} removed`);
                 }}
               >
                 <Trash2 className="size-4" />
@@ -137,46 +160,41 @@ export function ServiceCenterOrderingPanel({
       );
     }
     return cols;
-    // `run` only closes over stable setters and the router.
+    // `run` and the actions only close over stable setters, server actions and the router.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canEdit, pending]);
 
   return (
-    <div className="space-y-8">
-      <div className="space-y-3">
-        <div>
-          <h3 className="text-sm font-medium">Customers</h3>
-          <p className="text-sm text-muted-foreground">
-            SAP customers a service center order can bill. The primary one is preselected on the
-            order form.
-          </p>
-        </div>
-        <DataTable
-          data={customers}
-          columns={columns}
-          getRowId={(row) => row.id}
-          empty={customers.length === 0}
-          emptyMessage="No customers yet. Service center orders can't be created until one is added."
-        />
-        {canEdit ? (
+    <div className="space-y-3">
+      <div>
+        <h3 className="text-sm font-medium">{title}</h3>
+        <p className="text-sm text-muted-foreground">{description}</p>
+      </div>
+      <DataTable
+        data={rows}
+        columns={columns}
+        getRowId={(row) => row.id}
+        empty={rows.length === 0}
+        emptyMessage={emptyMessage}
+      />
+      {canEdit ? (
+        <>
           <form
             className="flex flex-col gap-2 sm:flex-row sm:items-end"
             onSubmit={(event) => {
               event.preventDefault();
               const code = newCode.trim();
               if (!code) return;
-              run(() => addScOrderingCustomerAction(code), `${code.toUpperCase()} added`, () =>
-                setNewCode(""),
-              );
+              run(() => onAdd(code), `${code.toUpperCase()} added`, () => setNewCode(""));
             }}
           >
             <div className="space-y-2 sm:w-64">
-              <Label htmlFor="sc-ordering-customer">Add customer code</Label>
+              <Label htmlFor={inputId}>Add {noun} code</Label>
               <Input
-                id="sc-ordering-customer"
+                id={inputId}
                 value={newCode}
                 maxLength={SAP_CODE_MAX}
-                placeholder="e.g. CELG004"
+                placeholder={placeholder}
                 onChange={(event) => setNewCode(event.target.value)}
                 disabled={pending}
               />
@@ -185,13 +203,93 @@ export function ServiceCenterOrderingPanel({
               Add
             </Button>
           </form>
-        ) : null}
-        {canEdit ? (
           <p className="text-xs text-muted-foreground">
-            The code is checked against SAP customers when you add it.
+            The code is checked against SAP {noun}s when you add it.
           </p>
-        ) : null}
-      </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+export function ServiceCenterOrderingPanel({
+  customers,
+  warehouses,
+  defaults,
+  canEdit,
+}: {
+  customers: ScOrderingCustomerRow[];
+  warehouses: ScOrderingWarehouseRow[];
+  defaults: Record<ScOrderingDefaultKey, string | null>;
+  canEdit: boolean;
+}) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [draft, setDraft] = useState<Record<ScOrderingDefaultKey, string>>(() =>
+    Object.fromEntries(DEFAULT_KEYS.map((key) => [key, defaults[key] ?? ""])) as Record<
+      ScOrderingDefaultKey,
+      string
+    >,
+  );
+
+  const run: RunAction = (action, success, after) => {
+    startTransition(async () => {
+      const result = await action();
+      if (result.error) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(success);
+      after?.();
+      router.refresh();
+    });
+  };
+
+  return (
+    <div className="space-y-8">
+      <PrimaryCodeList
+        rows={customers.map((row) => ({
+          id: row.id,
+          code: row.cardCode,
+          name: row.cardName,
+          isPrimary: row.isPrimary,
+        }))}
+        noun="customer"
+        title="Customers"
+        description="SAP customers a service center order can bill. The primary one is preselected on the order form."
+        emptyMessage="No customers yet. Service center orders can't be created until one is added."
+        codeHeader="Customer code"
+        inputId="sc-ordering-customer"
+        placeholder="e.g. CELG004"
+        canEdit={canEdit}
+        pending={pending}
+        run={run}
+        onAdd={addScOrderingCustomerAction}
+        onSetPrimary={setPrimaryScOrderingCustomerAction}
+        onRemove={removeScOrderingCustomerAction}
+      />
+
+      <PrimaryCodeList
+        rows={warehouses.map((row) => ({
+          id: row.id,
+          code: row.warehouseCode,
+          name: row.warehouseName,
+          isPrimary: row.isPrimary,
+        }))}
+        noun="warehouse"
+        title="Source warehouses"
+        description="SAP warehouses a service center order can ship from. The order lists what SAP has available in the one chosen. The primary one is preselected."
+        emptyMessage="No source warehouses yet. Service center orders can't be created until one is added."
+        codeHeader="Warehouse code"
+        inputId="sc-ordering-warehouse"
+        placeholder="e.g. FWH14P1F"
+        canEdit={canEdit}
+        pending={pending}
+        run={run}
+        onAdd={addScOrderingWarehouseAction}
+        onSetPrimary={setPrimaryScOrderingWarehouseAction}
+        onRemove={removeScOrderingWarehouseAction}
+      />
 
       <form
         className="space-y-3"

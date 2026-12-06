@@ -8,8 +8,10 @@ import { toast } from "sonner";
 import {
   SC_ORDERS_HREF,
   ScOrderSetupDialog,
+  primaryWarehouseCode,
   scOrderSetupHref,
   useScOrderSetup,
+  warehouseLabel,
 } from "@/app/(app)/service-centers/orders/new/_components/sc-order-setup";
 import {
   AlertDialog,
@@ -31,6 +33,7 @@ import { parseQtyInput, qtyInputValue } from "@/features/orders/lib/qty-input";
 import { listSapProjectsForScOrderAction } from "@/features/service-center-ordering/actions/sc-ordering-settings.actions";
 import {
   SC_ORDER_PO_NUMBER_MAX,
+  SC_ORDER_WAREHOUSE_LABEL,
   SC_ORDERING_DEFAULT_LABELS,
   type ScOrderingDefaultKey,
 } from "@/features/service-center-ordering/constants";
@@ -49,7 +52,6 @@ const DEFAULT_KEYS = Object.keys(
 const BLOCK_CLASS =
   "rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-xs text-destructive";
 
-
 function Readout({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
@@ -63,14 +65,18 @@ function Readout({ label, value }: { label: string; value: string }) {
 
 /**
  * The Create Order page for a service center: it bills a service-center customer, posts
- * with the Settings defaults, and lists what SAP has available in the Settings warehouse.
+ * with the Settings defaults, and lists what SAP has available in the chosen source
+ * warehouse.
  */
 export function ScCreateOrderForm({
   serviceCenterId,
   cardCode,
+  warehouseCode,
 }: {
   serviceCenterId: string;
   cardCode: string;
+  /** A listed source warehouse; empty means the primary one. */
+  warehouseCode: string;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -95,7 +101,10 @@ export function ScCreateOrderForm({
 
   useEffect(() => {
     let cancelled = false;
-    void Promise.all([listSapProjectsForScOrderAction(), getScOrderWorksheetAction()]).then(
+    void Promise.all([
+      listSapProjectsForScOrderAction(),
+      getScOrderWorksheetAction(warehouseCode),
+    ]).then(
       ([projectResult, worksheetResult]) => {
         if (cancelled) return;
         if ("error" in projectResult) {
@@ -114,10 +123,13 @@ export function ScCreateOrderForm({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [warehouseCode]);
 
   const center = centers.find((row) => row.id === serviceCenterId) ?? null;
   const customer = setup?.customers.find((row) => row.cardCode === cardCode) ?? null;
+  const chosenWarehouseCode = primaryWarehouseCode(setup, warehouseCode);
+  const warehouse =
+    setup?.warehouses.find((row) => row.warehouseCode === chosenWarehouseCode) ?? null;
   const brands = useMemo(() => {
     const byId = new Map<string, string>();
     for (const line of worksheet?.lines ?? []) {
@@ -149,10 +161,12 @@ export function ScCreateOrderForm({
       ? "This service center is not available to you. Choose another with Change."
       : !customer
         ? `${cardCode || "No customer"} is not a service center ordering customer. Choose another with Change.`
-        : null;
+        : !warehouse
+          ? `${chosenWarehouseCode || "No warehouse"} is not a service center ordering warehouse. Choose another with Change.`
+          : null;
   const totalQuantity = orderLines.reduce((sum, line) => sum + line.quantity, 0);
   const submitDisabled =
-    pending || !ready || !setup || setupBlock !== null || orderLines.length === 0;
+    pending || !ready || !setup || !worksheet || setupBlock !== null || orderLines.length === 0;
 
   /** Whole units, capped at what the warehouse has available. */
   function setQuantity(line: ScOrderWorksheetLine, quantity: number) {
@@ -168,7 +182,7 @@ export function ScCreateOrderForm({
   }
 
   function confirmSubmit() {
-    if (submitDisabled) {
+    if (submitDisabled || !worksheet) {
       setSubmitConfirmOpen(false);
       return;
     }
@@ -178,6 +192,8 @@ export function ScCreateOrderForm({
         serviceCenterId,
         serviceCenterLocationId: locationId || null,
         cardCode,
+        // The warehouse the quantities were capped against.
+        warehouseCode: worksheet.warehouseCode,
         poNumber: poNumber.trim() || null,
         projectCode: projectCode || null,
         notes: notes.trim() || null,
@@ -229,8 +245,8 @@ export function ScCreateOrderForm({
                     Order
                   </h2>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    The service center, who SAP bills, and the SAP codes on
-                    every line.
+                    The service center, who SAP bills, where it ships from,
+                    and the SAP codes on every line.
                   </p>
                 </div>
                 <Button
@@ -262,6 +278,10 @@ export function ScCreateOrderForm({
                             .join(" · ")
                         : "—"
                     }
+                  />
+                  <Readout
+                    label={SC_ORDER_WAREHOUSE_LABEL}
+                    value={warehouse ? warehouseLabel(warehouse) : "—"}
                   />
                   {DEFAULT_KEYS.map((key) => (
                     <Readout
@@ -467,6 +487,7 @@ export function ScCreateOrderForm({
         setup={setup}
         initialServiceCenterId={serviceCenterId}
         initialCardCode={cardCode}
+        initialWarehouseCode={chosenWarehouseCode}
         onOpenChange={(open) => {
           if (!open && !ready) {
             router.push(SC_ORDERS_HREF);

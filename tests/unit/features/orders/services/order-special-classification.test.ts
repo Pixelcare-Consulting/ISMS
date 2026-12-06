@@ -282,7 +282,7 @@ describe("order type follows the lines that are saved", () => {
       id: "order-1",
       orderNumber: "SO-9",
       orderType: "special",
-      status: "pending_sp",
+      status: "draft",
       branchId: "branch-1",
       notes: "Please rush\n[Special order — off-planogram: SKU-OFF]",
       branch: { name: "Makati" },
@@ -300,9 +300,61 @@ describe("order type follows the lines that are saved", () => {
       "order-1",
       expect.objectContaining({
         orderType: "manual",
-        fromStatus: "pending_sp",
+        fromStatus: "draft",
         notes: "Please rush",
       }),
+      expect.anything(),
+    );
+  });
+
+  it("makes a Manual order Special when its lines change while Pending SP", async () => {
+    findById.mockResolvedValue({
+      id: "order-1",
+      orderNumber: "SO-9",
+      orderType: "manual",
+      status: "pending_sp",
+      branchId: "branch-1",
+      notes: null,
+      branch: { name: "Makati" },
+      details: [{ modelId: "model-on", quantity: 1, additionalItem: false }],
+    });
+
+    await orderService.updateLines("tenant-1", "user-1", "order-1", {
+      hasFullAccess: true,
+      canCreateManual: true,
+      details: [{ modelId: "model-on", quantity: 2 }],
+    });
+
+    expect(updateLines).toHaveBeenCalledWith(
+      "tenant-1",
+      "order-1",
+      expect.objectContaining({ orderType: "special", fromStatus: "pending_sp" }),
+      expect.anything(),
+    );
+  });
+
+  it("keeps a Manual order Manual when a Pending SP save changes nothing", async () => {
+    findById.mockResolvedValue({
+      id: "order-1",
+      orderNumber: "SO-9",
+      orderType: "manual",
+      status: "pending_sp",
+      branchId: "branch-1",
+      notes: null,
+      branch: { name: "Makati" },
+      details: [{ modelId: "model-on", quantity: 1, additionalItem: false }],
+    });
+
+    await orderService.updateLines("tenant-1", "user-1", "order-1", {
+      hasFullAccess: true,
+      canCreateManual: true,
+      details: savedLines("model-on"),
+    });
+
+    expect(updateLines).toHaveBeenCalledWith(
+      "tenant-1",
+      "order-1",
+      expect.objectContaining({ orderType: "manual", fromStatus: "pending_sp" }),
       expect.anything(),
     );
   });

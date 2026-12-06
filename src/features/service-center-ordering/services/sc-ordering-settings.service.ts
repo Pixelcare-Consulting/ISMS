@@ -4,10 +4,12 @@ import {
   scOrderingSettingsRepository,
   type ScOrderingDefaults,
 } from "@/features/service-center-ordering/repositories/sc-ordering-settings.repository";
-import { findSapCustomer } from "@/features/service-center-ordering/services/sc-ordering-sap";
+import {
+  findSapCustomer,
+  findSapWarehouse,
+} from "@/features/service-center-ordering/services/sc-ordering-sap";
 
 const EMPTY_DEFAULTS: ScOrderingDefaults = {
-  warehouseCode: null,
   branchCode: null,
   departmentCode: null,
   cogsBranchCode: null,
@@ -24,11 +26,12 @@ export interface ScOrderPostingSnapshot {
 
 export const scOrderingSettingsService = {
   async get(tenantId: string) {
-    const [defaults, customers] = await Promise.all([
+    const [defaults, customers, warehouses] = await Promise.all([
       scOrderingSettingsRepository.findDefaults(tenantId),
       scOrderingSettingsRepository.listCustomers(tenantId),
+      scOrderingSettingsRepository.listWarehouses(tenantId),
     ]);
-    return { defaults: defaults ?? EMPTY_DEFAULTS, customers };
+    return { defaults: defaults ?? EMPTY_DEFAULTS, customers, warehouses };
   },
 
   async updateDefaults(tenantId: string, actorUserId: string, defaults: ScOrderingDefaults) {
@@ -89,28 +92,98 @@ export const scOrderingSettingsService = {
     });
   },
 
+  /** Only a code SAP knows as an active warehouse is accepted; its name is stored with it. */
+  async addWarehouse(tenantId: string, actorUserId: string, warehouseCode: string) {
+    if (await scOrderingSettingsRepository.findWarehouse(tenantId, warehouseCode)) {
+      throw new Error(`${warehouseCode} is already in the list.`);
+    }
+    const warehouse = await findSapWarehouse(tenantId, warehouseCode);
+    if (!warehouse) throw new Error(`SAP has no active warehouse with code ${warehouseCode}.`);
+    const created = await scOrderingSettingsRepository.addWarehouse(tenantId, warehouse);
+    await auditService.log({
+      tenantId,
+      userId: actorUserId,
+      action: "sc_ordering.warehouse_added",
+      entityType: "ServiceCenterOrderWarehouse",
+      entityId: created.id,
+      metadata: { warehouseCode: created.warehouseCode },
+    });
+    return created;
+  },
+
+  async setPrimaryWarehouse(tenantId: string, actorUserId: string, id: string) {
+    const target = await scOrderingSettingsRepository.setPrimaryWarehouse(tenantId, id);
+    if (!target) throw new Error("Warehouse not found");
+    await auditService.log({
+      tenantId,
+      userId: actorUserId,
+      action: "sc_ordering.warehouse_primary",
+      entityType: "ServiceCenterOrderWarehouse",
+      entityId: id,
+      metadata: { warehouseCode: target.warehouseCode },
+    });
+  },
+
+  async removeWarehouse(tenantId: string, actorUserId: string, id: string) {
+    const target = await scOrderingSettingsRepository.removeWarehouse(tenantId, id);
+    if (!target) throw new Error("Warehouse not found");
+    await auditService.log({
+      tenantId,
+      userId: actorUserId,
+      action: "sc_ordering.warehouse_removed",
+      entityType: "ServiceCenterOrderWarehouse",
+      entityId: id,
+      metadata: { warehouseCode: target.warehouseCode },
+    });
+  },
+
   /**
-   * The values a new order posts with. `cardCode` must be a listed customer; null picks
-   * the primary. Throws with the setup message when no customer or warehouse is set.
+   * The source warehouse an order ships from: `warehouseCode` must be a listed one; null
+   * picks the primary. Throws with the setup message when none is listed.
+   */
+  async resolveWarehouseCode(tenantId: string, warehouseCode: string | null): Promise<string> {
+    const warehouses = await scOrderingSettingsRepository.listWarehouses(tenantId);
+    return pickWarehouseCode(warehouses, warehouseCode);
+  },
+
+  /**
+   * The values a new order posts with. `cardCode` and `warehouseCode` must be listed in
+   * Settings; null picks the primary. Throws with the setup message when no customer or
+   * warehouse is set.
    */
   async resolvePostingSnapshot(
     tenantId: string,
-    cardCode: string | null,
+    choice: { cardCode: string | null; warehouseCode: string | null },
   ): Promise<ScOrderPostingSnapshot> {
-    const { defaults, customers } = await this.get(tenantId);
+    const { defaults, customers, warehouses } = await this.get(tenantId);
+    const { cardCode } = choice;
     const customer = cardCode
       ? customers.find((row) => row.cardCode === cardCode)
       : customers.find((row) => row.isPrimary);
     if (cardCode && !customer) {
       throw new Error(`${cardCode} is not a service center ordering customer.`);
     }
-    if (!customer || !defaults.warehouseCode) throw new Error(SC_ORDERING_NOT_SET_UP);
+    if (!customer) throw new Error(SC_ORDERING_NOT_SET_UP);
     return {
       sapCardCode: customer.cardCode,
-      sapWarehouseCode: defaults.warehouseCode,
+      sapWarehouseCode: pickWarehouseCode(warehouses, choice.warehouseCode),
       sapBranchCode: defaults.branchCode,
       sapDepartmentCode: defaults.departmentCode,
       sapCogsBranchCode: defaults.cogsBranchCode,
     };
   },
 };
+
+function pickWarehouseCode(
+  warehouses: { warehouseCode: string; isPrimary: boolean }[],
+  warehouseCode: string | null,
+): string {
+  const warehouse = warehouseCode
+    ? warehouses.find((row) => row.warehouseCode === warehouseCode)
+    : warehouses.find((row) => row.isPrimary);
+  if (warehouseCode && !warehouse) {
+    throw new Error(`${warehouseCode} is not a service center ordering warehouse.`);
+  }
+  if (!warehouse) throw new Error(SC_ORDERING_NOT_SET_UP);
+  return warehouse.warehouseCode;
+}

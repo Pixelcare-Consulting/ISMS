@@ -33,6 +33,8 @@ export interface CreateScOrderInput {
   serviceCenterLocationId?: string | null;
   /** A listed ordering customer; null bills the primary one. */
   cardCode?: string | null;
+  /** A listed source warehouse; null ships from the primary one. */
+  warehouseCode?: string | null;
   poNumber?: string | null;
   projectCode?: string | null;
   notes?: string | null;
@@ -43,8 +45,9 @@ export interface CreateScOrderInput {
 
 export const scOrderService = {
   /**
-   * Creates the order with what its SO will post: the customer, the Settings defaults,
-   * the PO number and a SAP project checked against SAP now, not at approval.
+   * Creates the order with what its SO will post: the customer, the source warehouse, the
+   * Settings defaults, the PO number and a SAP project checked against SAP now, not at
+   * approval.
    */
   async create(tenantId: string, userId: string, input: CreateScOrderInput) {
     const modelIds = [...new Set(input.lines.map((line) => line.modelId))];
@@ -57,7 +60,10 @@ export const scOrderService = {
         where: { id: input.serviceCenterId, tenantId, deletedAt: null, status: "active" },
         select: { id: true },
       }),
-      scOrderingSettingsService.resolvePostingSnapshot(tenantId, input.cardCode ?? null),
+      scOrderingSettingsService.resolvePostingSnapshot(tenantId, {
+        cardCode: input.cardCode ?? null,
+        warehouseCode: input.warehouseCode ?? null,
+      }),
     ]);
     if (!center) throw new Error("Service center not found");
     if (models.length !== modelIds.length) throw new Error("One or more models not found");

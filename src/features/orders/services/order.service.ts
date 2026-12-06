@@ -52,6 +52,7 @@ import {
 } from "@/features/orders/lib/open-branch-brand-order";
 import {
   isClosedOrderStatus,
+  orderLinesChanged,
   refreshSpecialOrderNote,
   resolveSavedOrderType,
 } from "@/features/orders/lib/special-order-classification";
@@ -762,6 +763,9 @@ export const orderService = {
         hasSpecialLine:
           marked.hasOffPlanogramLine ||
           opts.details.some((line) => additionalModelIds.has(line.modelId)),
+        // Only edit_pending holders (the Team Leader step) can save at Pending SP.
+        editedWhilePending:
+          order.status === "pending_sp" && orderLinesChanged(order.details, opts.details),
         canCreateManual: opts.canCreateManual ?? false,
       });
       notes = refreshSpecialOrderNote(order.notes, marked.skus);

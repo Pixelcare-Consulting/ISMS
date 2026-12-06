@@ -152,7 +152,10 @@ import { capturesDeliveryReceipt } from "@/features/sales/utils/delivery-method"
 import { modelOptionLabel } from "@/features/sales/utils/model-option-label";
 import { saleHasOfficialSoldLine } from "@/features/sales/utils/sale-header-edit";
 import { isSaleTransactionNo } from "@/features/sales/utils/sale-transaction-no";
-import { resolveSaleTransactionDate } from "@/features/sales/utils/transaction-date";
+import {
+  resolveSaleTransactionDate,
+  resolveUnrestrictedSaleTransactionDate,
+} from "@/features/sales/utils/transaction-date";
 import {
   resolveModelPriceForSales,
   type ResolvedModelPrice,
@@ -183,10 +186,17 @@ const branchStockSourceSchema = z.object({
   alternateBranchId: z.string().min(1),
 });
 
+/** Every sale header (create, edit, replacement invoice) needs a date. */
+const requiredSaleTransactionDate = z
+  .string()
+  .trim()
+  .min(1, "Transaction date is required");
+
 /** Header-only edit (Accounting). Does not create/remove sale lines. */
 const updateSaleHeaderSchema = saleHeaderFieldsSchema.extend({
   ...branchStockSourceSchema.shape,
   saleId: z.string().min(1),
+  transactionDate: requiredSaleTransactionDate,
 });
 
 const createSaleContactNo = z
@@ -195,23 +205,18 @@ const createSaleContactNo = z
   .min(1, "Contact number is required")
   .max(50);
 
-const createSaleTransactionDate = z
-  .string()
-  .trim()
-  .min(1, "Transaction date is required");
-
 /**
- * Create only. Header edits keep contact and date optional so an older sale
- * with a blank contact or date can still be saved.
+ * Create only requires contact. Header edits keep it optional so an older
+ * sale with a blank contact can still be saved.
  */
 const saleSchema = saleHeaderFieldsSchema.extend({
   ...branchStockSourceSchema.shape,
   contactNo: createSaleContactNo,
-  transactionDate: createSaleTransactionDate,
+  transactionDate: requiredSaleTransactionDate,
   details: z.array(saleDetailSchema).min(1),
 });
 
-function requiredCreateSaleMessage(error: z.ZodError): string | null {
+function requiredSaleFieldMessage(error: z.ZodError): string | null {
   for (const issue of error.issues) {
     const field = issue.path[0];
     if (field !== "transactionDate" && field !== "contactNo") continue;
@@ -943,7 +948,7 @@ export async function createSaleAction(input: unknown) {
   const session = await requirePermission("sales.create");
   const parsed = saleSchema.safeParse(input);
   if (!parsed.success) {
-    return { error: requiredCreateSaleMessage(parsed.error) ?? "Invalid sale" };
+    return { error: requiredSaleFieldMessage(parsed.error) ?? "Invalid sale" };
   }
   const tenantId = session.user.tenantId;
 
@@ -1938,7 +1943,7 @@ const replacementNewInvoiceSchema = z.object({
     .trim()
     .min(1)
     .refine(isSaleTransactionNo, "Invalid transaction number"),
-  transactionDate: z.string().trim().optional(),
+  transactionDate: requiredSaleTransactionDate,
   modelId: z.string().min(1),
   replacementSerialNumberId: z.string().min(1),
   customerName: z.string().trim().min(1),
@@ -2538,15 +2543,19 @@ export async function completeReplacementSameInvoiceAction(input: unknown) {
 export async function completeReplacementNewInvoiceAction(input: unknown) {
   const session = await requireAnyPermission([...REPLACEMENT_COMPLETE_PERMISSIONS]);
   const parsed = replacementNewInvoiceSchema.safeParse(input);
-  if (!parsed.success) return { error: "Invalid new-invoice replacement" as const };
-
-  const trimmedDate = parsed.data.transactionDate?.trim() ?? "";
-  let invoiceDate: Date | null = null;
-  if (trimmedDate) {
-    const resolvedDate = resolveSaleTransactionDate(trimmedDate);
-    if ("error" in resolvedDate) return { error: resolvedDate.error };
-    invoiceDate = resolvedDate.date;
+  if (!parsed.success) {
+    return {
+      error:
+        requiredSaleFieldMessage(parsed.error) ?? "Invalid new-invoice replacement",
+    };
   }
+
+  // Return / replace new invoice has no date range restriction.
+  const resolvedDate = resolveUnrestrictedSaleTransactionDate(
+    parsed.data.transactionDate,
+  );
+  if ("error" in resolvedDate) return { error: resolvedDate.error };
+  const invoiceDate = resolvedDate.date;
 
   return completeReplacementCore({
     session,
@@ -2577,7 +2586,11 @@ export async function completeReplacementNewInvoiceAction(input: unknown) {
 export async function updateSaleHeaderAction(input: unknown) {
   const session = await requirePermission(SALES_UPDATE);
   const parsed = updateSaleHeaderSchema.safeParse(input);
-  if (!parsed.success) return { error: "Invalid sale header update" as const };
+  if (!parsed.success) {
+    return {
+      error: requiredSaleFieldMessage(parsed.error) ?? "Invalid sale header update",
+    };
+  }
 
   const data = parsed.data;
   const sale = await prisma.branchSalesTransaction.findFirst({

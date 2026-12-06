@@ -64,3 +64,29 @@ export async function findSapCustomer(
   if (result.data?.CardType !== "cCustomer") return null;
   return { cardCode: sapText(result.data.CardCode), cardName: sapText(result.data.CardName) || null };
 }
+
+/** The SAP warehouse behind `code`, or null when SAP has none or it is inactive. */
+export async function findSapWarehouse(
+  tenantId: string,
+  code: string,
+): Promise<{ warehouseCode: string; warehouseName: string | null } | null> {
+  const creds = await credentials(tenantId);
+  const result = await sapServiceLayerClient.request<{
+    WarehouseCode?: string;
+    WarehouseName?: string;
+    Inactive?: string;
+  }>({
+    creds,
+    method: "GET",
+    path: `/Warehouses('${quoted(code)}')?$select=WarehouseCode,WarehouseName,Inactive`,
+  });
+  if (result.statusCode === 404) return null;
+  if (result.statusCode >= 400) {
+    throw new Error(sapErrorMessage(result.statusCode, result.rawBody, "Warehouses"));
+  }
+  if (result.data?.Inactive === "tYES") return null;
+  return {
+    warehouseCode: sapText(result.data?.WarehouseCode),
+    warehouseName: sapText(result.data?.WarehouseName) || null,
+  };
+}

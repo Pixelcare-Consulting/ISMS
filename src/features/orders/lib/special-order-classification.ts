@@ -33,22 +33,46 @@ export function isClosedOrderStatus(status: BranchOrderStatus): boolean {
 /**
  * Type for the lines about to be saved.
  * Auto replenish is left alone. A closed order is left alone.
- * Any off-planogram line or Additional item line is Special. When none remain,
- * someone who can create Manual orders gets Manual. A special-only creator stays Special.
+ * Lines changed while Pending SP (the Team Leader's edit), or any off-planogram or
+ * Additional item line, make it Special. Otherwise someone who can create Manual
+ * orders gets Manual. A special-only creator stays Special.
  */
 export function resolveSavedOrderType(input: {
   orderType: BranchOrderType;
   status?: BranchOrderStatus;
   /** An off-planogram line or a line added through Additional item. */
   hasSpecialLine: boolean;
+  /** Lines differ from the saved ones and the order is Pending SP. */
+  editedWhilePending?: boolean;
   canCreateManual: boolean;
 }): BranchOrderType {
   if (input.orderType === "auto_replenish") return "auto_replenish";
   if (input.status && isClosedOrderStatus(input.status)) return input.orderType;
-  if (input.hasSpecialLine) return "special";
+  if (input.editedWhilePending || input.hasSpecialLine) return "special";
   if (input.canCreateManual) return "manual";
   if (input.orderType === "special") return "special";
   return "manual";
+}
+
+/**
+ * Type the edit dialog lists SKUs and checks the ordering window for. A Manual order
+ * changed while Pending SP is saved as Special, so it gets Special's SKUs and no Max Qty.
+ */
+export function lineEditOrderType(
+  orderType: BranchOrderType,
+  status: BranchOrderStatus,
+): BranchOrderType {
+  return orderType === "manual" && status === "pending_sp" ? "special" : orderType;
+}
+
+/** Whether the lines being saved differ (model or quantity) from the order's lines. */
+export function orderLinesChanged(
+  saved: readonly { modelId: string; quantity: number }[],
+  next: readonly { modelId: string; quantity: number }[],
+): boolean {
+  if (saved.length !== next.length) return true;
+  const savedQty = new Map(saved.map((line) => [line.modelId, line.quantity]));
+  return next.some((line) => savedQty.get(line.modelId) !== line.quantity);
 }
 
 /**

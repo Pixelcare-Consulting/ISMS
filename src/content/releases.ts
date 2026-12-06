@@ -68,6 +68,54 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.102.1",
+    date: "2026-12-06",
+    releasedAt: "2026-12-06T15:55:00+08:00",
+    title: "Sale dates and Team Leader order edits",
+    highlights: [
+      "A sale's transaction date is now required when you edit it or complete a replacement on a new invoice.",
+      "A Manual order whose lines the Team Leader changes while it waits for Supply Planning is saved as a Special order.",
+    ],
+    changes: [
+      {
+        type: "improvement",
+        description:
+          "Editing a sale's details and completing a Return / replace on a new invoice both need a transaction date before you can save.",
+      },
+      {
+        type: "improvement",
+        description:
+          "When a Team Leader changes the models or quantities of a Manual order at Pending SP, it is saved as a Special order and Max Qty no longer applies. The edit form says so before you save. Saving without changing any line keeps it Manual.",
+      },
+      {
+        type: "fix",
+        description:
+          "The new invoice date on a Return / replace is no longer limited to the last 30 days, so you can enter the invoice's actual date.",
+      },
+    ],
+  },
+  {
+    version: "0.102.0",
+    date: "2026-12-06",
+    releasedAt: "2026-12-06T15:50:00+08:00",
+    title: "Choose the source warehouse on service center orders",
+    highlights: [
+      "A service center order now ships from the warehouse you choose on the order form.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Settings → Ordering has a Source warehouses list for service center orders. Add the SAP warehouses an order can ship from and mark one as primary.",
+      },
+      {
+        type: "improvement",
+        description:
+          "When you create a service center order, the primary warehouse is preselected and you can change it. The models listed are what SAP has available in the warehouse you chose.",
+      },
+    ],
+  },
+  {
     version: "0.101.2",
     date: "2026-12-04",
     releasedAt: "2026-12-04T16:30:00+08:00",

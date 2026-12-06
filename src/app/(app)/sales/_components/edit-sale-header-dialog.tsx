@@ -228,6 +228,10 @@ export function EditSaleHeaderDialog({
       toast.error(source.copy.selectStockSourceError);
       return;
     }
+    if (!transactionDate.trim()) {
+      toast.error("Transaction date is required");
+      return;
+    }
     if (!customerName.trim()) {
       toast.error("Customer name is required");
       return;
@@ -271,7 +275,7 @@ export function EditSaleHeaderDialog({
         infoSlipVsoRrReleased: infoSlipVsoRrReleased.trim() || undefined,
         rrReceiveDeliver: rrReceiveDeliver.trim() || undefined,
         proof: proofs.map((p) => p.path),
-        transactionDate: transactionDate || undefined,
+        transactionDate,
         reserved,
       });
       if (result.error) {
@@ -352,7 +356,7 @@ export function EditSaleHeaderDialog({
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="edit-sale-date">Transaction date</Label>
+                  <Label htmlFor="edit-sale-date">Transaction date *</Label>
                   <Input
                     id="edit-sale-date"
                     type="date"

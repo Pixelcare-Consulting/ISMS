@@ -11,6 +11,7 @@ import {
   listModelsForOrderAction,
   updateOrderAction,
 } from "@/features/orders/actions/order.actions";
+import { lineEditOrderType } from "@/features/orders/lib/special-order-classification";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -66,13 +67,14 @@ export function EditOrderDialog({
   const [windowBlock, setWindowBlock] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const awaitingSupplyPlanning = order.status === "pending_sp";
+  const becomesSpecial = lineEditOrderType(order.orderType, order.status) !== order.orderType;
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       const [modelRows, windowRes] = await Promise.all([
-        listModelsForOrderAction(order.branchId, order.orderType),
-        checkOrderWindowAction(order.branchId, order.orderType),
+        listModelsForOrderAction(order.branchId, order.orderType, order.status),
+        checkOrderWindowAction(order.branchId, order.orderType, order.status),
       ]);
       if (cancelled) return;
       setModels(modelRows);
@@ -82,7 +84,7 @@ export function EditOrderDialog({
     return () => {
       cancelled = true;
     };
-  }, [order.branchId, order.orderType]);
+  }, [order.branchId, order.orderType, order.status]);
 
   function setQty(modelId: string, quantity: number) {
     setLines((prev) => prev.map((l) => (l.modelId === modelId ? { ...l, quantity } : l)));
@@ -118,9 +120,11 @@ export function EditOrderDialog({
         return;
       }
       toast.success(
-        awaitingSupplyPlanning
-          ? "Order updated. Still awaiting Supply Planning."
-          : "Order updated and submitted for review.",
+        !awaitingSupplyPlanning
+          ? "Order updated and submitted for review."
+          : result.orderType === "special" && order.orderType !== "special"
+            ? "Order updated as a Special order. Still awaiting Supply Planning."
+            : "Order updated. Still awaiting Supply Planning.",
       );
       onClose();
       router.refresh();
@@ -128,9 +132,11 @@ export function EditOrderDialog({
   }
 
   const availableToAdd = models.filter((m) => !lines.some((l) => l.modelId === m.id));
-  const editHint = awaitingSupplyPlanning
-    ? "You can adjust lines until Supply Planning approves or cancels."
-    : "Saving submits the order for review.";
+  const editHint = becomesSpecial
+    ? "Saving changes makes this a Special order (no Max Qty). Supply Planning still approves or cancels."
+    : awaitingSupplyPlanning
+      ? "You can adjust lines until Supply Planning approves or cancels."
+      : "Saving submits the order for review.";
 
   return (
     <Dialog

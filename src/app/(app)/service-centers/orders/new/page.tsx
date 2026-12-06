@@ -9,7 +9,12 @@ export const metadata = pageMetadata(
 );
 
 interface PageProps {
-  searchParams: Promise<{ serviceCenterId?: string; cardCode?: string; ready?: string }>;
+  searchParams: Promise<{
+    serviceCenterId?: string;
+    cardCode?: string;
+    warehouseCode?: string;
+    ready?: string;
+  }>;
 }
 
 export default async function ScNewOrderPage({ searchParams }: PageProps) {
@@ -18,12 +23,14 @@ export default async function ScNewOrderPage({ searchParams }: PageProps) {
   // Only the setup popup's Continue opens the order; a bare visit starts in the popup.
   const serviceCenterId = params.ready === "1" ? (params.serviceCenterId ?? "") : "";
   const cardCode = params.ready === "1" ? (params.cardCode ?? "") : "";
+  const warehouseCode = params.ready === "1" ? (params.warehouseCode ?? "") : "";
   return (
     <ScCreateOrderForm
       // A new setup is a new order: reset lines and inputs.
-      key={`${serviceCenterId}:${cardCode}`}
+      key={`${serviceCenterId}:${cardCode}:${warehouseCode}`}
       serviceCenterId={serviceCenterId}
       cardCode={cardCode}
+      warehouseCode={warehouseCode}
     />
   );
 }

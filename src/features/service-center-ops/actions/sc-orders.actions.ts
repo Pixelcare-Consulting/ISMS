@@ -16,7 +16,6 @@ import { scOpsRepository } from "@/features/service-center-ops/repositories/sc-o
 import {
   SAP_CODE_MAX,
   SC_ORDER_PO_NUMBER_MAX,
-  SC_ORDERING_NOT_SET_UP,
   isScOrderApprovable,
 } from "@/features/service-center-ordering/constants";
 import { loadScOrderWorksheet } from "@/features/service-center-ordering/services/sc-order-worksheet";
@@ -68,6 +67,7 @@ const createOrderSchema = z.object({
   serviceCenterId: z.string().min(1),
   serviceCenterLocationId: z.string().min(1).optional().nullable(),
   cardCode: z.string().trim().max(SAP_CODE_MAX).optional().nullable(),
+  warehouseCode: z.string().trim().max(SAP_CODE_MAX).optional().nullable(),
   poNumber: z.string().trim().max(SC_ORDER_PO_NUMBER_MAX).optional().nullable(),
   projectCode: z.string().trim().max(SAP_CODE_MAX).optional().nullable(),
   notes: z.string().max(500).optional().nullable(),
@@ -251,16 +251,20 @@ export async function listModelsForScOrderAction(query?: string) {
   });
 }
 
-/** The models the service-center order form lists: what SAP has available in the Settings warehouse. */
-export async function getScOrderWorksheetAction() {
+/**
+ * The models the service-center order form lists: what SAP has available in the chosen
+ * source warehouse (a listed one; empty means the primary).
+ */
+export async function getScOrderWorksheetAction(warehouseCode: unknown) {
   const session = await requirePermission(SC_ORDERS_CREATE);
+  const parsed = z.string().trim().max(SAP_CODE_MAX).safeParse(warehouseCode ?? "");
+  if (!parsed.success) return { error: "Invalid warehouse code" };
   try {
-    const { defaults } = await scOrderingSettingsService.get(session.user.tenantId);
-    if (!defaults.warehouseCode) return { error: SC_ORDERING_NOT_SET_UP };
-    return {
-      success: true as const,
-      data: await loadScOrderWorksheet(session.user.tenantId, defaults.warehouseCode),
-    };
+    const code = await scOrderingSettingsService.resolveWarehouseCode(
+      session.user.tenantId,
+      parsed.data || null,
+    );
+    return { success: true as const, data: await loadScOrderWorksheet(session.user.tenantId, code) };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Failed to load warehouse stock" };
   }

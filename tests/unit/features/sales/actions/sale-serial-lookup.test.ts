@@ -88,6 +88,7 @@ import {
   TO_FOLLOW_SERIAL_ID,
 } from "@/features/sales/constants/to-follow-serial";
 import {
+  completeReplacementNewInvoiceAction,
   completeReplacementSameInvoiceAction,
   createSaleAction,
   listSaleableSerialsAction,
@@ -339,12 +340,46 @@ describe("createSaleAction required header", () => {
       branchId: "branch-1",
       alternateBranchId: "branch-1",
       customerName: "Ada",
+      transactionDate: "2026-11-24",
       paymentTypeId: "pay-1",
       saleTypeId: "type-1",
       customerDeliveryMethodId: "cdm-1",
     });
 
     expect(result).toEqual({ error: "Sale not found" });
+  });
+
+  it("rejects a header edit that has no transaction date", async () => {
+    const result = await updateSaleHeaderAction({
+      saleId: "sale-1",
+      transactionNo: "TRN-1001",
+      branchId: "branch-1",
+      alternateBranchId: "branch-1",
+      customerName: "Ada",
+      transactionDate: "",
+      paymentTypeId: "pay-1",
+      saleTypeId: "type-1",
+      customerDeliveryMethodId: "cdm-1",
+    });
+
+    expect(result).toEqual({ error: "Transaction date is required" });
+    expect(prisma.branchSalesTransaction.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("rejects a new-invoice replacement that has no transaction date", async () => {
+    const result = await completeReplacementNewInvoiceAction({
+      returnRequestId: "ret-1",
+      transactionNo: "TRN-1002",
+      modelId: "model-1",
+      replacementSerialNumberId: "sn-2",
+      customerName: "Ada",
+      paymentTypeId: "pay-1",
+      saleTypeId: "type-1",
+      customerDeliveryMethodId: "cdm-1",
+    });
+
+    expect(result).toEqual({ error: "Transaction date is required" });
+    expect(transaction).not.toHaveBeenCalled();
   });
 });
 

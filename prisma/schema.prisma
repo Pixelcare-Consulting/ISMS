@@ -350,6 +350,7 @@ model Tenant {
   serviceCenterOrders         ServiceCenterOrder[]
   serviceCenterOrderingSettings ServiceCenterOrderingSettings?
   serviceCenterOrderCustomers ServiceCenterOrderCustomer[]
+  serviceCenterOrderWarehouses ServiceCenterOrderWarehouse[]
   serviceCenterDeliveries     ServiceCenterDelivery[]
   serviceBackloads            ServiceBackload[]
   serviceCenterSales          ServiceCenterSalesTransaction[]
@@ -3839,7 +3840,9 @@ model ServiceCenterOrder {
 model ServiceCenterOrderingSettings {
   id             String   @id @default(cuid())
   tenantId       String   @unique @map("tenant_id")
-  warehouseCode  String?  @map("warehouse_code")
+  /// Old single SC order warehouse, kept unused for traceability: copied into
+  /// ServiceCenterOrderWarehouse as the primary on 2026-12-05.
+  legacyWarehouseCode String? @map("warehouse_code")
   branchCode     String?  @map("branch_code")
   departmentCode String?  @map("department_code")
   cogsBranchCode String?  @map("cogs_branch_code")
@@ -3868,6 +3871,25 @@ model ServiceCenterOrderCustomer {
   @@unique([tenantId, cardCode])
   @@index([tenantId])
   @@map("service_center_order_customers")
+}
+
+/// SAP warehouses a service-center order may ship from. The primary one is preselected on
+/// the order form; at most one per tenant (partial unique index in the migration).
+model ServiceCenterOrderWarehouse {
+  id            String   @id @default(cuid())
+  tenantId      String   @map("tenant_id")
+  warehouseCode String   @map("warehouse_code")
+  /// SAP WarehouseName, read when the code is added.
+  warehouseName String?  @map("warehouse_name")
+  isPrimary     Boolean  @default(false) @map("is_primary")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, warehouseCode])
+  @@index([tenantId])
+  @@map("service_center_order_warehouses")
 }
 
 model ServiceCenterOrderDetail {

@@ -55,10 +55,11 @@ export default async function OrderingSettingsPage() {
       </SettingsSection>
       <SettingsSection
         title="Service center ordering"
-        description="Who a service center Sales Order bills and the SAP codes on its lines."
+        description="Who a service center Sales Order bills, the warehouses it can ship from, and the SAP codes on its lines."
       >
         <ServiceCenterOrderingPanel
           customers={scOrdering.customers}
+          warehouses={scOrdering.warehouses}
           defaults={scOrdering.defaults}
           canEdit={canEdit}
         />

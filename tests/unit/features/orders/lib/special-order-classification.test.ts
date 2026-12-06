@@ -1,4 +1,6 @@
 import {
+  lineEditOrderType,
+  orderLinesChanged,
   refreshSpecialOrderNote,
   resolveSavedOrderType,
 } from "@/features/orders/lib/special-order-classification";
@@ -33,6 +35,30 @@ describe("resolveSavedOrderType", () => {
         status: "draft",
         hasSpecialLine: false,
         canCreateManual: false,
+      }),
+    ).toBe("special");
+  });
+
+  it("makes a Manual order edited while Pending SP Special, even on the shelf plan", () => {
+    expect(
+      resolveSavedOrderType({
+        orderType: "manual",
+        status: "pending_sp",
+        hasSpecialLine: false,
+        editedWhilePending: true,
+        canCreateManual: true,
+      }),
+    ).toBe("special");
+  });
+
+  it("keeps a Special order Special after a Pending SP edit", () => {
+    expect(
+      resolveSavedOrderType({
+        orderType: "special",
+        status: "pending_sp",
+        hasSpecialLine: false,
+        editedWhilePending: true,
+        canCreateManual: true,
       }),
     ).toBe("special");
   });
@@ -86,5 +112,40 @@ describe("refreshSpecialOrderNote", () => {
     expect(
       refreshSpecialOrderNote("[Special order — off-planogram: OLD-1]", []),
     ).toBeNull();
+  });
+});
+
+describe("lineEditOrderType", () => {
+  it("edits a Pending SP Manual order as Special", () => {
+    expect(lineEditOrderType("manual", "pending_sp")).toBe("special");
+  });
+
+  it.each([
+    ["manual", "draft"],
+    ["special", "pending_sp"],
+    ["auto_replenish", "pending_sp"],
+  ] as const)("keeps %s at %s", (orderType, status) => {
+    expect(lineEditOrderType(orderType, status)).toBe(orderType);
+  });
+});
+
+describe("orderLinesChanged", () => {
+  const saved = [
+    { modelId: "a", quantity: 2 },
+    { modelId: "b", quantity: 1 },
+  ];
+
+  it("is false for the same lines in another order", () => {
+    expect(orderLinesChanged(saved, [saved[1], saved[0]])).toBe(false);
+  });
+
+  it("is true when a quantity changes", () => {
+    expect(orderLinesChanged(saved, [{ modelId: "a", quantity: 3 }, saved[1]])).toBe(true);
+  });
+
+  it("is true when a line is added, removed or swapped", () => {
+    expect(orderLinesChanged(saved, [...saved, { modelId: "c", quantity: 1 }])).toBe(true);
+    expect(orderLinesChanged(saved, [saved[0]])).toBe(true);
+    expect(orderLinesChanged(saved, [saved[0], { modelId: "c", quantity: 1 }])).toBe(true);
   });
 });
