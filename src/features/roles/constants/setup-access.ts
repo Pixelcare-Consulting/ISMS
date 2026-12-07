@@ -42,6 +42,7 @@ export const SETUP_PERMISSION_SLUGS = [
   "policies.create",
   "policies.approve",
   "sap.manage",
+  "sap.schedule",
   "forecast.manage",
 ] as const;
 

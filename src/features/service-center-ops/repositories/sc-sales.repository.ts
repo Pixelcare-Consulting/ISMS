@@ -1,4 +1,7 @@
-import { serviceCenterSalesListDetailWhere } from "@/features/sales/constants/sales-list-status";
+import {
+  serviceCenterSalesListDetailWhere,
+  type SaleDateRange,
+} from "@/features/sales/constants/sales-list-status";
 import type { SalesListSort, SalesListSortDir } from "@/features/sales/repositories/sales.repository";
 import type { SaleDetailsSource } from "@/features/sales/services/sale-details-payload";
 import type {
@@ -160,10 +163,12 @@ export const scSalesRepository = {
     serviceCenterIds: string[] | null,
     pagination: { page?: number; limit?: number },
     sort?: ScSort,
+    saleDate?: SaleDateRange,
   ) {
     const { limit, page, skip } = resolvePagination(pagination);
     const where = serviceCenterSalesListDetailWhere(tenantId, serviceCenterIds, {
       includeReturnHistory: true,
+      saleDate,
     });
     const [rows, total] = await Promise.all([
       prisma.serviceCenterSalesTransactionDetail.findMany({
@@ -183,10 +188,12 @@ export const scSalesRepository = {
     tenantId: string,
     serviceCenterIds: string[] | null,
     sort?: ScSort,
+    saleDate?: SaleDateRange,
   ): Promise<SalesLineStatusSource[]> {
     const rows = await prisma.serviceCenterSalesTransactionDetail.findMany({
       where: serviceCenterSalesListDetailWhere(tenantId, serviceCenterIds, {
         includeReturnHistory: true,
+        saleDate,
       }),
       include: scSalesLineInclude,
       orderBy: scSalesLineOrderBy(sort),

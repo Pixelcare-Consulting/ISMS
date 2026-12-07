@@ -189,6 +189,23 @@ function columnLabel<TData extends RowData>(column: Column<DataTableFeatures, TD
   return typeof header === "string" ? header : column.id;
 }
 
+/**
+ * Row-details label. A text header is used as is; a rendered header (a status badge, for
+ * example) is drawn the same way as in the column head, instead of showing the column id.
+ */
+function DetailLabel<TData extends RowData>({
+  table,
+  column,
+}: {
+  table: ReturnType<typeof useTable<DataTableFeatures, TData>>;
+  column: Column<DataTableFeatures, TData>;
+}) {
+  if (typeof column.columnDef.header === "string") return columnLabel(column);
+  const header = table.getFlatHeaders().find((item) => item.column.id === column.id);
+  if (!header) return columnLabel(column);
+  return <table.FlexRender header={header} />;
+}
+
 function expandedIdsFrom(state: ExpandedState, rowIds: readonly string[]): string[] {
   if (state === true) return [...rowIds];
   return Object.keys(state).filter((id) => state[id]);
@@ -764,14 +781,17 @@ function DataTableBodyRows<TData extends RowData>({
       {showRowDetails && detailsOpen ? (
         <TableRow className="bg-muted/20 hover:bg-muted/20 md:hidden">
           <TableCell id={detailsId} colSpan={colSpan} className="px-3 py-3">
-            <dl className="grid gap-3">
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
               {detailColumns.map((column) => {
                 const cell = row.getAllCells().find((item) => item.column.id === column.id);
                 if (!cell) return null;
                 return (
-                  <div key={column.id} className="min-w-0">
+                  <div
+                    key={column.id}
+                    className={cn("min-w-0", columnMeta(column).detailFullWidth && "col-span-2")}
+                  >
                     <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      {columnLabel(column)}
+                      <DetailLabel table={table} column={column} />
                     </dt>
                     <dd className="mt-1 min-w-0 text-sm wrap-break-word">
                       <table.FlexRender cell={cell} />

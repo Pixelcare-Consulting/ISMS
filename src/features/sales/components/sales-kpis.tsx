@@ -1,11 +1,23 @@
 import type { SalesKpis } from "@/features/sales/services/sales-kpi.service";
+import {
+  matchSalesPeriodPreset,
+  type SalesListFilters,
+  type SalesPeriodPreset,
+} from "@/features/sales/utils/sales-list-filters";
 import { buildSalesPageHref, type SalesPageTab } from "@/features/sales/utils/sales-page-href";
 import { GlobalKpiCards, buildStatusKpiItems } from "@/lib/kpi-cards";
 import { formatPeso } from "@/utils/format-currency";
 
-/** Peso hint under the line count. The count is every matching line; this is this month. */
-function thisMonthPesoHint(amount: number): string {
-  return `${formatPeso(amount)} this month`;
+const PERIOD_HINT: Record<SalesPeriodPreset, string> = {
+  THIS_MONTH: "this month",
+  LAST_MONTH: "last month",
+};
+
+/** What the peso hint covers: this month by default, or the selected date filter. */
+function pesoPeriodLabel(kpis: SalesKpis, filters: SalesListFilters): string {
+  if (kpis.amountBasis === "CURRENT_MONTH") return PERIOD_HINT.THIS_MONTH;
+  const preset = matchSalesPeriodPreset(filters);
+  return preset ? PERIOD_HINT[preset] : "in date range";
 }
 
 interface SalesKpisStripProps {
@@ -19,6 +31,8 @@ interface SalesKpisStripProps {
   sortDir?: string;
   /** Sales Transactions tab the cards link to. Defaults to the branch tab. */
   tab?: SalesPageTab;
+  /** Branch and date filters. Card counts already reflect them; links keep them. */
+  filters: SalesListFilters;
 }
 
 export function SalesKpisStrip({
@@ -29,7 +43,9 @@ export function SalesKpisStrip({
   sort,
   sortDir,
   tab,
+  filters,
 }: SalesKpisStripProps) {
+  const periodLabel = pesoPeriodLabel(kpis, filters);
   const monthByCode = new Map(
     kpis.statuses.map((row) => [row.code, row.monthAmount] as const),
   );
@@ -44,8 +60,9 @@ export function SalesKpisStrip({
       item.key === "total" ? kpis.monthAmount : (monthByCode.get(item.key) ?? 0);
     return {
       ...item,
-      hint: thisMonthPesoHint(monthAmount),
+      hint: `${formatPeso(monthAmount)} ${periodLabel}`,
       href: buildSalesPageHref({
+        ...filters,
         tab,
         limit,
         sort,

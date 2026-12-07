@@ -42,8 +42,9 @@ import { logger } from "@/lib/shared/logger";
  * base SO, and makes each one an SC delivery: the DR's serials leave ISMS's warehouse row and
  * arrive DIT at the order's SC location, where Accept turns them STK.
  *
- * Manual only (a button), and light: one DR lookup and one SO status call per 20 orders,
- * then one read per DR that ISMS does not have yet.
+ * Runs from the Check SAP now button and on the Deliveries schedule (Settings → SAP
+ * integration). Light: one DR lookup and one SO status call per 20 orders, then one read
+ * per DR that ISMS does not have yet.
  */
 
 interface CheckedOrder {
@@ -124,7 +125,8 @@ async function locationIdsByCenter(tenantId: string, centerIds: string[]): Promi
  */
 async function applyDeliveryNote(
   tenantId: string,
-  userId: string,
+  /** Null for the scheduled check. */
+  userId: string | null,
   target: DrTarget,
   doc: FollowedDocument,
   serialNos: string[],
@@ -228,7 +230,8 @@ async function applyDeliveryNote(
 /** One batch of orders: find their DRs, apply the new ones, close orders SAP finished. */
 async function checkBatch(
   tenantId: string,
-  userId: string,
+  /** Null for the scheduled check. */
+  userId: string | null,
   creds: SapServiceLayerCredentials,
   orders: CheckedOrder[],
   locationsByCenter: Map<string, string[]>,
@@ -289,12 +292,13 @@ async function checkBatch(
 /** Runs Check SAP for the approved SC orders `serviceCenterIds` allows (null = all). */
 export function checkScOrdersInSap(
   tenantId: string,
-  userId: string,
+  /** Null for the scheduled check. */
+  userId: string | null,
   serviceCenterIds: string[] | null,
 ): Promise<ScOrderSapCheckResult> {
   // A second click joins the run in progress. Keyed per user, since the result lists only
   // orders in that user's scope; two users at once are safe (one delivery per DR).
-  return withSapSyncLock(`sc-order-sap-check:${tenantId}:${userId}`, async () => {
+  return withSapSyncLock(`sc-order-sap-check:${tenantId}:${userId ?? "scheduled"}`, async () => {
     const creds = await sapServiceLayerService.getCredentials(tenantId);
     if (!creds) throw new Error("SAP Service Layer is not configured");
 

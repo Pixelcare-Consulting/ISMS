@@ -4,6 +4,7 @@ import {
   canonicalSalesListStatusCode,
   SALES_ATR_LIST_CODES,
   SALES_LIST_STATUS_CODES,
+  type SaleDateRange,
 } from "@/features/sales/constants/sales-list-status";
 import { salesRepository } from "@/features/sales/repositories/sales.repository";
 import type { SalesLineStatusSource } from "@/features/sales/services/sales-list.service";
@@ -29,15 +30,22 @@ const SALES_ATR_CARD_ORDER = [
   "service_replaced",
 ] as const;
 
+/**
+ * What the peso under each card covers. CURRENT_MONTH: lines dated this Manila month.
+ * DATE_FILTER: every counted line, since the list date filter already narrowed them.
+ */
+export type SalesKpiAmountBasis = "CURRENT_MONTH" | "DATE_FILTER";
+
 export interface SalesKpiStatusCount extends KpiStatusCount {
-  /** Peso of this status's lines dated in the current Manila month. */
+  /** Peso of this status's lines, per `SalesKpis.amountBasis`. */
   monthAmount: number;
 }
 
 export interface SalesKpis {
   totalLines: number;
-  /** Peso of the counted lines dated in the current Manila month. */
+  /** Peso of the counted lines, per `amountBasis`. */
   monthAmount: number;
+  amountBasis: SalesKpiAmountBasis;
   statuses: SalesKpiStatusCount[];
 }
 
@@ -81,19 +89,21 @@ export function salesLineInManilaMonth(
 }
 
 /**
- * Card counts stay every matching line. Peso under each card is only the
- * current Asia/Manila month. A status with nothing this month is 0.
+ * Card counts stay every matching line. Without a date filter the peso under each
+ * card is only the current Asia/Manila month (a status with nothing this month is 0).
+ * With a date filter the lines are already in range, so every line's peso counts.
  */
 export function buildSalesKpiSnapshot(
   inventoryCodes: Array<{ code: string; name: string; color: string | null }>,
   lines: SalesKpiAmountLine[],
   at: Date = new Date(),
+  amountBasis: SalesKpiAmountBasis = "CURRENT_MONTH",
 ): SalesKpis {
   const window = manilaMonthWindow(at);
   const monthByCode = new Map<string, number>();
   let monthAmount = 0;
   for (const line of lines) {
-    if (!salesLineInManilaMonth(line, window)) continue;
+    if (amountBasis === "CURRENT_MONTH" && !salesLineInManilaMonth(line, window)) continue;
     const peso = salesLineStoredPeso(line);
     monthAmount += peso;
     if (!line.status) continue;
@@ -104,6 +114,7 @@ export function buildSalesKpiSnapshot(
   return {
     totalLines: lines.length,
     monthAmount,
+    amountBasis,
     statuses: assembleSalesKpiStatuses(
       inventoryCodes,
       lines.map((line) => line.status),
@@ -188,11 +199,15 @@ type SalesKpiSource = SalesLineStatusSource & {
   };
 };
 
-/** Status cards for any set of sale-line status sources (branch or service center). */
+/**
+ * Status cards for any set of sale-line status sources (branch or service center).
+ * `dateFiltered`: the sources were already narrowed by the list date filter.
+ */
 export async function computeSalesKpis(
   tenantId: string,
   sources: SalesKpiSource[],
   q?: string,
+  dateFiltered = false,
 ): Promise<SalesKpis> {
   const query = q?.trim() ?? "";
   const [inventoryCodes, toFollowStatus, salesAtrCodes] = await Promise.all([
@@ -220,13 +235,28 @@ export async function computeSalesKpis(
     });
   }
 
-  return buildSalesKpiSnapshot(inventoryCodes, counted);
+  return buildSalesKpiSnapshot(
+    inventoryCodes,
+    counted,
+    new Date(),
+    dateFiltered ? "DATE_FILTER" : "CURRENT_MONTH",
+  );
 }
 
 export const salesKpiService = {
-  /** `branchIds`: sold-branch AOR scope, same as the sales list; null = every branch. */
-  async getKpis(tenantId: string, branchIds: string[] | null, q?: string): Promise<SalesKpis> {
-    const sources = await salesRepository.listDetailStatusSources(tenantId, branchIds);
-    return computeSalesKpis(tenantId, sources, q);
+  /** `branchIds`: sold-branch scope, same as the sales list; null = every branch. */
+  async getKpis(
+    tenantId: string,
+    branchIds: string[] | null,
+    filters: { q?: string; saleDate?: SaleDateRange } = {},
+  ): Promise<SalesKpis> {
+    const sources = await salesRepository.listDetailStatusSources(
+      tenantId,
+      branchIds,
+      undefined,
+      filters.saleDate,
+    );
+    const dateFiltered = Boolean(filters.saleDate?.from || filters.saleDate?.to);
+    return computeSalesKpis(tenantId, sources, filters.q, dateFiltered);
   },
 };

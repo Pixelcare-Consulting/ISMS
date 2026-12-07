@@ -139,7 +139,7 @@ export const MASTER_DATA_TAB_GROUPS: SectionTabGroupDefinition[] = [
       {
         href: "/settings/master-data/competitor-brands",
         label: "Competitor brands",
-        description: "Competitor brand and model lookup for market observations.",
+        description: "Competitor brand lookup for market observations.",
       },
       {
         href: "/settings/master-data/dealer-types",

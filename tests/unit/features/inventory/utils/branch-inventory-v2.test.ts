@@ -4,6 +4,7 @@ import {
   branchSerialLabel,
   branchSerialSelectionBlock,
   branchStatusTargets,
+  canReturnDefectiveUnitToStock,
   deriveBranchAttentionQueue,
   projectDisplayUnitMove,
   projectReturnToStockMove,
@@ -161,6 +162,48 @@ describe("branch serial selection", () => {
   it("offers display and defect from stock, and stock and defect from display", () => {
     expect(branchStatusTargets("STK")).toEqual(["DU", "DEF"]);
     expect(branchStatusTargets("DU")).toEqual(["STK", "DEF"]);
+  });
+});
+
+describe("canReturnDefectiveUnitToStock", () => {
+  it("keeps a defective unit blocked without Change to stock", () => {
+    expect(
+      canReturnDefectiveUnitToStock({
+        statusCode: "DEF",
+        pendingDefectInspection: false,
+        canChangeToStock: false,
+      }),
+    ).toBe(false);
+  });
+
+  it("allows a defective unit to return to stock when the permission is granted", () => {
+    expect(
+      canReturnDefectiveUnitToStock({
+        statusCode: "DEF",
+        pendingDefectInspection: false,
+        canChangeToStock: true,
+      }),
+    ).toBe(true);
+  });
+
+  it("keeps a pending team-leader review blocked even with the permission", () => {
+    expect(
+      canReturnDefectiveUnitToStock({
+        statusCode: "DEF",
+        pendingDefectInspection: true,
+        canChangeToStock: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("leaves display-to-stock on the existing path", () => {
+    expect(
+      canReturnDefectiveUnitToStock({
+        statusCode: "DU",
+        pendingDefectInspection: false,
+        canChangeToStock: true,
+      }),
+    ).toBe(false);
   });
 });
 

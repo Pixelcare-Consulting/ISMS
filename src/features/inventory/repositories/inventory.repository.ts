@@ -79,6 +79,8 @@ export type InventoryListFilters = {
   statusCodes?: readonly string[];
   /** Serial number or model (SKU or name). */
   q?: string;
+  /** Serial number only. Does not match a model name or SKU. */
+  serialNo?: string;
 };
 
 /**
@@ -201,6 +203,13 @@ async function buildInventoryWhere(
           },
         },
       ],
+    });
+  }
+
+  const serialNo = filters?.serialNo?.trim();
+  if (serialNo) {
+    and.push({
+      serialNumber: { serialNo: { contains: serialNo, mode: "insensitive" } },
     });
   }
 

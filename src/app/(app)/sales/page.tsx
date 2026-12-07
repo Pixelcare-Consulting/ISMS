@@ -2,7 +2,11 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { redirect } from "next/navigation";
 
-import { listSalesAction, getSalesKpisAction } from "@/features/sales/actions/sales.actions";
+import {
+  getSalesKpisAction,
+  listSalesAction,
+  listSalesBranchOptionsAction,
+} from "@/features/sales/actions/sales.actions";
 import {
   SALES_LIST_DEFAULT_SORT,
   SALES_LIST_DEFAULT_SORT_DIR,
@@ -12,6 +16,7 @@ import {
   canAccessSales,
   resolveSalesCapabilities,
 } from "@/features/sales/constants/sales-permissions";
+import { parseSalesListFilters } from "@/features/sales/utils/sales-list-filters";
 import {
   buildSalesPageHref,
   DEFAULT_SALES_PAGE_TAB,
@@ -61,6 +66,9 @@ interface SalesPageProps {
     dir?: string;
     status?: string;
     q?: string;
+    branch?: string;
+    from?: string;
+    to?: string;
   }>;
 }
 
@@ -102,17 +110,24 @@ export default async function SalesPage({ searchParams }: SalesPageProps) {
       ? "asc"
       : "desc"
     : undefined;
-  const listInput = { page, limit, sort: params.sort, sortDir: params.dir, status, q };
+  // Branch applies to branch sales only; a service center sale's sold place is not a branch.
+  const parsedFilters = parseSalesListFilters(params);
+  const filters =
+    tab === "branch" ? parsedFilters : { from: parsedFilters.from, to: parsedFilters.to };
+  const listInput = { page, limit, sort: params.sort, sortDir: params.dir, status, q, ...filters };
 
   const capabilities =
     tab === "branch"
       ? resolveSalesCapabilities(permissions)
       : resolveScSalesCapabilities(permissions);
-  const [result, kpis] = await Promise.all(
-    tab === "branch"
-      ? [listSalesAction(listInput), getSalesKpisAction(q)]
-      : [listScSalesAction(listInput), getScSalesKpisAction(q)],
-  );
+  const [[result, kpis], branchOptions] = await Promise.all([
+    Promise.all(
+      tab === "branch"
+        ? [listSalesAction(listInput), getSalesKpisAction({ q, ...filters })]
+        : [listScSalesAction(listInput), getScSalesKpisAction({ q, ...filters })],
+    ),
+    tab === "branch" ? listSalesBranchOptionsAction() : Promise.resolve(null),
+  ]);
 
   const table = (
     <SalesTable
@@ -127,6 +142,7 @@ export default async function SalesPage({ searchParams }: SalesPageProps) {
           : SALES_LIST_DEFAULT_SORT_DIR
       }
       searchQuery={q ?? ""}
+      branchOptions={branchOptions}
     />
   );
 
@@ -158,6 +174,7 @@ export default async function SalesPage({ searchParams }: SalesPageProps) {
           sort={params.sort}
           sortDir={sortDir}
           tab={tab}
+          filters={filters}
         />
         {tab === "branch" ? table : <ScSalesSourceProvider>{table}</ScSalesSourceProvider>}
       </SalesPageTabs>

@@ -8,6 +8,10 @@ import {
   createCompetitorObservationSchema,
   updateCompetitorObservationSchema,
 } from "@/features/competitors/schemas/competitor.schema";
+import {
+  isMarketSurveyUnrestricted,
+  resolveMarketSurveyBranchScope,
+} from "@/features/competitors/services/competitor-scope";
 import { branchRepository } from "@/features/branches/repositories/branch.repository";
 import { getUserBranchIds } from "@/lib/aor/scope";
 import { prisma } from "@/lib/database/client";
@@ -21,6 +25,7 @@ export interface CompetitorObservationDto {
   competitorModelId: string | null;
   brandName: string | null;
   modelName: string | null;
+  category: string | null;
   price: number | null;
   promotion: string | null;
   notes: string | null;
@@ -49,6 +54,7 @@ function toDto(row: CompetitorObservationListItem): CompetitorObservationDto {
     competitorModelId: row.competitorModelId,
     brandName: row.brandName,
     modelName: row.modelName,
+    category: row.category,
     price: row.price != null ? Number(row.price) : null,
     promotion: row.promotion,
     notes: row.notes,
@@ -65,20 +71,22 @@ function toDto(row: CompetitorObservationListItem): CompetitorObservationDto {
 async function resolveScopedBranchIds(
   tenantId: string,
   userId: string,
-  hasFullAccess: boolean,
+  permissions: string[] | undefined,
 ): Promise<string[] | null> {
-  if (hasFullAccess) return null;
-  return getUserBranchIds(tenantId, userId);
+  const aorBranchIds = isMarketSurveyUnrestricted(permissions)
+    ? null
+    : await getUserBranchIds(tenantId, userId);
+  return resolveMarketSurveyBranchScope(permissions, aorBranchIds);
 }
 
 function assertBranchInScope(branchId: string | null | undefined, scopedBranchIds: string[] | null) {
-  if (!branchId || !scopedBranchIds || scopedBranchIds.length === 0) return;
+  if (!branchId || scopedBranchIds === null) return;
   if (!scopedBranchIds.includes(branchId)) {
     throw new Error("Branch is outside your area of responsibility");
   }
 }
 
-/** Writes never bypass AOR via hasFullAccess. The chosen branch must be assigned to the user. */
+/** Writes stay inside the signed-in account's area of responsibility. */
 async function assertAorBranch(tenantId: string, userId: string, branchId: string): Promise<void> {
   const branchIds = await getUserBranchIds(tenantId, userId);
   if (!branchIds?.includes(branchId)) {
@@ -97,68 +105,26 @@ async function resolveActiveCompetitor(tenantId: string, competitorId: string) {
   return competitor;
 }
 
-async function resolveCompetitorBrandAndModel(
+async function resolveCompetitorBrand(
   tenantId: string,
-  competitorBrandId: string | null | undefined,
-  competitorModelId: string | null | undefined,
-): Promise<{
-  competitorBrandId: string | null;
-  competitorModelId: string | null;
-  brandName: string | null;
-  modelName: string | null;
-}> {
-  let brandName: string | null = null;
-  let modelName: string | null = null;
-  let resolvedBrandId: string | null = competitorBrandId ?? null;
-  let resolvedModelId: string | null = competitorModelId ?? null;
-
-  if (resolvedBrandId) {
-    const brand = await prisma.competitorBrand.findFirst({
-      where: { id: resolvedBrandId, tenantId, recordStatus: "active" },
-      select: { id: true, name: true },
-    });
-    if (!brand) throw new Error("Competitor brand not found or inactive");
-    brandName = brand.name;
-  }
-
-  if (resolvedModelId) {
-    const model = await prisma.competitorModel.findFirst({
-      where: { id: resolvedModelId, tenantId, recordStatus: "active" },
-      select: { id: true, name: true, competitorBrandId: true },
-    });
-    if (!model) throw new Error("Competitor model not found or inactive");
-    if (resolvedBrandId && model.competitorBrandId !== resolvedBrandId) {
-      throw new Error("Model does not belong to the selected competitor brand");
-    }
-    if (!resolvedBrandId) {
-      const brand = await prisma.competitorBrand.findFirst({
-        where: { id: model.competitorBrandId, tenantId },
-        select: { id: true, name: true },
-      });
-      if (!brand) throw new Error("Competitor brand not found for model");
-      resolvedBrandId = brand.id;
-      brandName = brand.name;
-    }
-    resolvedModelId = model.id;
-    modelName = model.name;
-  }
-
-  return {
-    competitorBrandId: resolvedBrandId,
-    competitorModelId: resolvedModelId,
-    brandName,
-    modelName,
-  };
+  competitorBrandId: string,
+): Promise<{ competitorBrandId: string; brandName: string }> {
+  const brand = await prisma.competitorBrand.findFirst({
+    where: { id: competitorBrandId, tenantId, recordStatus: "active" },
+    select: { id: true, name: true },
+  });
+  if (!brand) throw new Error("Competitor brand not found or inactive");
+  return { competitorBrandId: brand.id, brandName: brand.name };
 }
 
 export const competitorService = {
   async list(
     tenantId: string,
     userId: string,
-    hasFullAccess: boolean,
+    permissions: string[] | undefined,
     filter: Omit<CompetitorListFilter, "scopedBranchIds"> = {},
   ) {
-    const scopedBranchIds = await resolveScopedBranchIds(tenantId, userId, hasFullAccess);
+    const scopedBranchIds = await resolveScopedBranchIds(tenantId, userId, permissions);
     if (filter.branchId) {
       assertBranchInScope(filter.branchId, scopedBranchIds);
     }
@@ -169,23 +135,22 @@ export const competitorService = {
     return rows.map(toDto);
   },
 
-  async getKpis(tenantId: string, userId: string, hasFullAccess: boolean): Promise<CompetitorKpis> {
-    const scopedBranchIds = await resolveScopedBranchIds(tenantId, userId, hasFullAccess);
+  async getKpis(
+    tenantId: string,
+    userId: string,
+    permissions: string[] | undefined,
+  ): Promise<CompetitorKpis> {
+    const scopedBranchIds = await resolveScopedBranchIds(tenantId, userId, permissions);
     return competitorRepository.getKpis(tenantId, scopedBranchIds);
   },
 
-  async listFormOptions(tenantId: string, userId: string, hasFullAccess: boolean) {
-    const scopedBranchIds = await resolveScopedBranchIds(tenantId, userId, hasFullAccess);
-    const [allBranches, brands, models, competitors] = await Promise.all([
+  async listFormOptions(tenantId: string, userId: string, permissions: string[] | undefined) {
+    const scopedBranchIds = await resolveScopedBranchIds(tenantId, userId, permissions);
+    const [allBranches, brands, competitors] = await Promise.all([
       branchRepository.listByTenant(tenantId),
       prisma.competitorBrand.findMany({
         where: { tenantId, recordStatus: "active" },
         select: { id: true, name: true },
-        orderBy: { name: "asc" },
-      }),
-      prisma.competitorModel.findMany({
-        where: { tenantId, recordStatus: "active" },
-        select: { id: true, name: true, competitorBrandId: true },
         orderBy: { name: "asc" },
       }),
       prisma.competitor.findMany({
@@ -196,9 +161,9 @@ export const competitorService = {
     ]);
 
     const branches =
-      scopedBranchIds && scopedBranchIds.length > 0
-        ? allBranches.filter((b) => scopedBranchIds.includes(b.id))
-        : allBranches;
+      scopedBranchIds === null
+        ? allBranches
+        : allBranches.filter((b) => scopedBranchIds.includes(b.id));
 
     const aorIds = new Set((await getUserBranchIds(tenantId, userId)) ?? []);
     const toBranchOption = (b: (typeof allBranches)[number]) => ({
@@ -216,12 +181,6 @@ export const competitorService = {
         name: b.name,
         label: b.name,
       })),
-      models: models.map((m) => ({
-        id: m.id,
-        name: m.name,
-        competitorBrandId: m.competitorBrandId,
-        label: m.name,
-      })),
       competitors: competitors.map((c) => ({
         id: c.id,
         name: c.name,
@@ -235,9 +194,10 @@ export const competitorService = {
     actorUserId: string;
     competitorId: string;
     branchId: string;
-    competitorBrandId?: string | null;
-    competitorModelId?: string | null;
-    price?: number | null;
+    competitorBrandId: string;
+    modelName: string;
+    category: string;
+    price: number;
     promotion?: string | null;
     notes?: string | null;
     observedAt: Date;
@@ -249,20 +209,17 @@ export const competitorService = {
 
     await assertAorBranch(input.tenantId, input.actorUserId, parsed.data.branchId);
     const competitor = await resolveActiveCompetitor(input.tenantId, parsed.data.competitorId);
-    const brandModel = await resolveCompetitorBrandAndModel(
-      input.tenantId,
-      parsed.data.competitorBrandId,
-      parsed.data.competitorModelId,
-    );
+    const brand = await resolveCompetitorBrand(input.tenantId, parsed.data.competitorBrandId);
 
     const row = await competitorRepository.create(input.tenantId, {
       competitorId: competitor.id,
       competitorName: competitor.name,
       branchId: parsed.data.branchId,
-      competitorBrandId: brandModel.competitorBrandId,
-      competitorModelId: brandModel.competitorModelId,
-      brandName: brandModel.brandName,
-      modelName: brandModel.modelName,
+      competitorBrandId: brand.competitorBrandId,
+      competitorModelId: null,
+      brandName: brand.brandName,
+      modelName: parsed.data.modelName,
+      category: parsed.data.category,
       price: parsed.data.price,
       promotion: parsed.data.promotion,
       notes: parsed.data.notes,
@@ -288,9 +245,10 @@ export const competitorService = {
     id: string;
     competitorId: string;
     branchId: string;
-    competitorBrandId?: string | null;
-    competitorModelId?: string | null;
-    price?: number | null;
+    competitorBrandId: string;
+    modelName: string;
+    category: string;
+    price: number;
     promotion?: string | null;
     notes?: string | null;
     observedAt: Date;
@@ -310,20 +268,17 @@ export const competitorService = {
     await assertAorBranch(input.tenantId, input.actorUserId, parsed.data.branchId);
 
     const competitor = await resolveActiveCompetitor(input.tenantId, parsed.data.competitorId);
-    const brandModel = await resolveCompetitorBrandAndModel(
-      input.tenantId,
-      parsed.data.competitorBrandId,
-      parsed.data.competitorModelId,
-    );
+    const brand = await resolveCompetitorBrand(input.tenantId, parsed.data.competitorBrandId);
 
     const row = await competitorRepository.update(input.tenantId, parsed.data.id, {
       competitorId: competitor.id,
       competitorName: competitor.name,
       branchId: parsed.data.branchId,
-      competitorBrandId: brandModel.competitorBrandId,
-      competitorModelId: brandModel.competitorModelId,
-      brandName: brandModel.brandName,
-      modelName: brandModel.modelName,
+      competitorBrandId: brand.competitorBrandId,
+      competitorModelId: null,
+      brandName: brand.brandName,
+      modelName: parsed.data.modelName,
+      category: parsed.data.category,
       price: parsed.data.price,
       promotion: parsed.data.promotion,
       notes: parsed.data.notes,

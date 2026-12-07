@@ -52,6 +52,7 @@ import {
   listSpecialOrderModelsAction,
 } from "@/features/orders/actions/order-worksheet.actions";
 import { BRANCH_ORDER_TYPE_LABELS } from "@/features/orders/constants/order-status";
+import { createOrderHasOffPlanQuantity } from "@/features/orders/lib/create-order-special";
 import { buildOrderCreateDetails } from "@/features/orders/lib/order-create-details";
 import {
   branchDealer,
@@ -91,10 +92,10 @@ const ORDER_PARTY_BLOCK_CLASS =
   "rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-xs text-destructive";
 
 const SPECIAL_ORDER_NOTICE =
-  "This order is Special because it has items that are not on the shelf plan. Supply Planning approves it. Remove those items to make it Manual again.";
+  "This order is Special because it has items that are not on the planogram. Supply Planning approves it. Remove those items to make it Manual again.";
 
 const SPECIAL_ONLY_ORDER_NOTICE =
-  "This order is Special because it has items that are not on the shelf plan. Supply Planning approves it.";
+  "This order is Special because it has items that are not on the planogram. Supply Planning approves it.";
 
 type CreatableOrderType = "manual" | "special";
 
@@ -275,30 +276,18 @@ export function CreateOrderForm({
   }, [catalog, worksheet]);
   // Off-plan lines of this brand that are still on the sheet with a quantity of at least 1.
   // Quantity 0 or a removed line does not keep the order Special. Other brands do not.
-  const hasAdditionalItem = useMemo(() => {
-    if (!activeBrandId) return false;
-    const removed = new Set(removedIds);
-    const onSheet = new Set(
-      sheetLines
-        .filter((line) => line.brandId === activeBrandId)
-        .map((line) => line.modelId),
-    );
-    const candidates = new Set<string>(onSheet);
-    for (const modelId of additionalIds) {
-      if (removed.has(modelId)) continue;
-      if (brandByModelId.get(modelId) === activeBrandId) candidates.add(modelId);
-    }
-    for (const modelId of candidates) {
-      if (removed.has(modelId)) continue;
-      const draft = drafts[modelId];
-      const additional = additionalIds.includes(modelId) || Boolean(draft?.additionalItem);
-      if (!additional) continue;
-      if (!onSheet.has(modelId) && !additionalIds.includes(modelId)) continue;
-      const qty = draft?.requestedQty ?? 0;
-      if (Number.isFinite(qty) && qty >= 1) return true;
-    }
-    return false;
-  }, [activeBrandId, additionalIds, brandByModelId, drafts, removedIds, sheetLines]);
+  const hasAdditionalItem = useMemo(
+    () =>
+      createOrderHasOffPlanQuantity({
+        activeBrandId,
+        removedIds,
+        sheetLines,
+        additionalIds,
+        brandByModelId,
+        drafts,
+      }),
+    [activeBrandId, additionalIds, brandByModelId, drafts, removedIds, sheetLines],
+  );
   const orderType: CreatableOrderType =
     hasAdditionalItem && canCreateSpecial ? "special" : baseType;
   const branchIdRef = useRef(branchId);
@@ -821,7 +810,7 @@ export function CreateOrderForm({
       disabled={!canCreateSpecial || !worksheet || pending}
       title={
         canCreateSpecial
-          ? "Add a model that is not on the shelf plan. The order becomes Special."
+          ? "Add a model that is not on the planogram. The order becomes Special."
           : "You do not have permission to order an extra item."
       }
       onClick={() => setAdditionalOpen(true)}
@@ -906,7 +895,7 @@ export function CreateOrderForm({
                 <div className="min-w-0">
                   <OrderReadout label="Order type" value={BRANCH_ORDER_TYPE_LABELS[orderType]} />
                   <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-                    Set automatically. Adding an item that is not on the shelf plan makes it
+                    Set automatically. Adding an item that is not on the planogram makes it
                     Special.
                   </p>
                 </div>

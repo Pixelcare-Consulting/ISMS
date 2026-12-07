@@ -5,18 +5,14 @@ import { LookupTable } from "@/app/(app)/settings/master-data/_components/lookup
 
 export default async function MasterDataCompetitorBrandsPage() {
   await requirePermission("master_data.manage");
-  const [rows, models] = await Promise.all([
-    listLookupsAction("competitorBrand"),
-    listLookupsAction("competitorModel"),
-  ]);
+  const rows = await listLookupsAction("competitorBrand");
 
   return (
     <div className="space-y-4">
       <SectionPageLead>
-        Competitor brands with nested models for market observations (name and active status
-        only).
+        Competitor brands for market observations (name and active status only).
       </SectionPageLead>
-      <LookupTable entity="competitorBrand" rows={rows} childRows={models} />
+      <LookupTable entity="competitorBrand" rows={rows} />
     </div>
   );
 }

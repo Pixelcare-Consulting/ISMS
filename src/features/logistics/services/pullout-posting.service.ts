@@ -327,7 +327,8 @@ export async function writePulloutHistory(
   tx: PostingDb,
   input: {
     tenantId: string;
-    userId: string;
+    /** Null for the scheduled Check SAP. */
+    userId: string | null;
     pulloutNo: string;
     serialNumberIds: string[];
     /** Null when the event does not change the unit's status. */

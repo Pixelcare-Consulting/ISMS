@@ -7,6 +7,7 @@ import {
 import { InventoryListRefreshProvider } from "@/features/inventory/components/inventory-list-refresh";
 import { InventoryApprovalBranchIdsProvider } from "@/features/inventory/components/inventory-unit-status-cell";
 import { InventoryKpisStrip } from "@/features/inventory/components/inventory-kpis";
+import { CHANGE_TO_STOCK_PERMISSION } from "@/features/inventory/lib/change-to-stock";
 import { defectApprovalBranchIds } from "@/features/inventory/lib/defect-approver";
 import { InventorySeriesSummaryPanel } from "@/features/inventory/components/inventory-series-summary";
 import {
@@ -22,7 +23,7 @@ import { ModuleGuide } from "@/components/module-guide";
 import { INVENTORY_MODULE_GUIDE } from "@/content/module-guides/inventory";
 import { canSyncFromSap } from "@/features/sap/constants/sap-permissions";
 import { getUserBranchIds } from "@/lib/aor/scope";
-import { requirePermission } from "@/lib/auth/permissions";
+import { hasPermission, requirePermission } from "@/lib/auth/permissions";
 import { InventoryGroupedTable } from "@/app/(app)/inventory/_components/inventory-grouped-table";
 import { InventoryTable } from "@/app/(app)/inventory/_components/inventory-table";
 import { buildStockUnitsHref } from "@/app/(app)/inventory/_components/stock-units-url";
@@ -45,6 +46,7 @@ interface InventoryPageProps {
 
 export default async function InventoryPage({ searchParams }: InventoryPageProps) {
   const session = await requirePermission("inventory.view");
+  const canChangeToStock = hasPermission(session.user.permissions, CHANGE_TO_STOCK_PERMISSION);
   const params = await searchParams;
   const view = parseStockUnitsView(params.view);
   const page = Number(params.page) || 1;
@@ -112,7 +114,10 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
           <InventoryKpisStrip kpis={kpis} filter={kpiFilter} />
         </ModuleGuide>
         <InventorySeriesSummaryPanel summary={seriesSummary} />
-        <InventoryApprovalBranchIdsProvider approvalBranchIds={approvalBranchIds}>
+        <InventoryApprovalBranchIdsProvider
+          approvalBranchIds={approvalBranchIds}
+          canChangeToStock={canChangeToStock}
+        >
           <InventoryListRefreshProvider>
             <InventoryTable
               result={result}
@@ -149,7 +154,10 @@ export default async function InventoryPage({ searchParams }: InventoryPageProps
         <InventoryKpisStrip kpis={kpis} filter={kpiFilter} />
       </ModuleGuide>
       <InventorySeriesSummaryPanel summary={seriesSummary} />
-      <InventoryApprovalBranchIdsProvider approvalBranchIds={approvalBranchIds}>
+      <InventoryApprovalBranchIdsProvider
+        approvalBranchIds={approvalBranchIds}
+        canChangeToStock={canChangeToStock}
+      >
         <InventoryListRefreshProvider>
           <InventoryGroupedTable
             key={[

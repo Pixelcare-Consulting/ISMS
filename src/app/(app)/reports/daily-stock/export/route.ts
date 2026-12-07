@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { manilaTodayIso } from "@/features/orders/utils/manila-calendar";
-import { resolveReportBranchScope } from "@/features/reports/lib/report-branch-scope";
+import { narrowBranchScope, resolveReportBranchScope } from "@/features/reports/lib/report-branch-scope";
 import {
   dailyStockReportService,
   resolveDailyStockRange,
@@ -16,10 +16,16 @@ export async function GET(request: Request) {
   if ("error" in range) {
     return NextResponse.json({ error: range.error }, { status: 400 });
   }
-  const branchIds = await resolveReportBranchScope(
-    { tenantId: session.user.tenantId, userId: session.user.id, permissions: session.user.permissions ?? [] },
-    "NO_BRANCHES",
+  const branchIds = narrowBranchScope(
+    await resolveReportBranchScope(
+      { tenantId: session.user.tenantId, userId: session.user.id, permissions: session.user.permissions ?? [] },
+      "NO_BRANCHES",
+    ),
+    searchParams.get("branchId")?.trim() || undefined,
   );
+  if (branchIds === null) {
+    return NextResponse.json({ error: "Branch is outside your assigned area" }, { status: 403 });
+  }
 
   const csv = await dailyStockReportService.generateCsv(session.user.tenantId, {
     from: range.from,

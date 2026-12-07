@@ -27,7 +27,7 @@ import {
   requireAuth,
   requirePermission,
 } from "@/lib/auth/permissions";
-import type { PaginatedResult } from "@/lib/shared/pagination";
+import { parseListSearch, type PaginatedResult } from "@/lib/shared/pagination";
 
 /** DTO row returned by listInventoryAction (ISO dates, sku alias). */
 export type InventoryListItem = {
@@ -264,6 +264,57 @@ export async function listInventoryAction(input?: {
     ...result,
     items: result.items.map((r) => mapEnrichedToListItem(r)),
   };
+}
+
+/** One serial on the branches this person can see. */
+export type BranchInventorySerialSearchHit = {
+  id: string;
+  serialNo: string;
+  branchId: string;
+  branchName: string;
+  modelSku: string;
+  modelName: string;
+  statusCode: string;
+  statusName: string;
+  statusColor: string | null;
+};
+
+const BRANCH_SERIAL_SEARCH_LIMIT = 20;
+
+/**
+ * Serial lookup for Inventory home. Reuses the inventory list serial-number
+ * filter and stays inside the branches this person can open.
+ */
+export async function searchBranchInventorySerialsAction(
+  query: string,
+): Promise<BranchInventorySerialSearchHit[]> {
+  const serialNo = parseListSearch(query);
+  if (!serialNo) return [];
+
+  const session = await requirePermission("inventory.view");
+  const unrestricted = isUnrestricted(session.user.permissions);
+  const result = await inventoryService.listForUser(
+    session.user.tenantId,
+    session.user.id,
+    unrestricted,
+    { page: 1, limit: BRANCH_SERIAL_SEARCH_LIMIT },
+    { serialNo, sort: "serial", sortDir: "asc" },
+  );
+
+  return result.items.map((row) => {
+    const item = mapEnrichedToListItem(row);
+    return {
+      id: item.id,
+      serialNo: item.serialNumber.serialNo,
+      branchId: item.branch.id,
+      branchName: item.branch.name,
+      modelSku: item.serialNumber.model.sku,
+      modelName: item.serialNumber.model.name,
+      statusCode: item.statusCode.code,
+      statusName: item.statusCode.name,
+      statusColor: item.statusCode.color,
+    };
+  });
 }
 
 export async function listInventoryGroupsAction(input: {

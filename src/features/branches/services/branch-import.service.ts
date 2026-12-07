@@ -225,6 +225,58 @@ function resolveByCodeOrName<T extends Lookupable>(
   return index.get(lookupKey(raw)) ?? null;
 }
 
+type DealerRef = { id: string; name: string; sapCode: string | null };
+
+type DealerIndex = {
+  byCode: Map<string, DealerRef>;
+  byName: Map<string, DealerRef[]>;
+};
+
+/**
+ * Dealers get their own index because names repeat in SAP (see the Dealer model). The
+ * template writes dealer names, so a first-writer-wins name lookup could silently move a
+ * branch to a same-named (often dead) dealer on re-import.
+ */
+function indexDealers(dealers: DealerRef[]): DealerIndex {
+  const byCode = new Map<string, DealerRef>();
+  const byName = new Map<string, DealerRef[]>();
+  for (const dealer of dealers) {
+    const code = dealer.sapCode ? lookupKey(dealer.sapCode) : "";
+    if (code && !byCode.has(code)) byCode.set(code, dealer);
+    const name = lookupKey(dealer.name);
+    if (!name) continue;
+    const sameName = byName.get(name);
+    if (sameName) sameName.push(dealer);
+    else byName.set(name, [dealer]);
+  }
+  return { byCode, byName };
+}
+
+/**
+ * A SAP code always resolves. A repeated name resolves only to the branch's current
+ * dealer (an untouched template row); changing to such a dealer needs its SAP code.
+ */
+function resolveDealer(
+  index: DealerIndex,
+  raw: string,
+  currentDealerId: string | null | undefined,
+): { dealer: DealerRef } | { error: string } {
+  const key = lookupKey(raw);
+  const byCode = index.byCode.get(key);
+  if (byCode) return { dealer: byCode };
+
+  const matches = index.byName.get(key) ?? [];
+  if (matches.length === 1) return { dealer: matches[0] };
+  if (matches.length === 0) {
+    return { error: `Dealer "${raw}" was not found (use the dealer name or SAP code).` };
+  }
+  const current = matches.find((dealer) => dealer.id === currentDealerId);
+  if (current) return { dealer: current };
+  return {
+    error: `Dealer "${raw}" matches ${matches.length} dealers. Use the dealer's SAP code instead.`,
+  };
+}
+
 function plannedResultFor(
   preview: BranchImportPreview,
   echoed: BranchImportResult | undefined,
@@ -430,7 +482,7 @@ export const branchImportService = {
         sapCode: branch.sapCode,
         name: branch.name,
         status: branch.status,
-        dealer: branch.dealer?.sapCode?.trim() || branch.dealer?.name || "",
+        dealer: branch.dealer?.name || "",
         primaryWarehouse: branch.primaryWarehouse?.code || branch.primaryWarehouse?.name || "",
         branchArea: branch.branchArea?.name || "",
         area: branch.area?.code || branch.area?.name || "",
@@ -563,7 +615,7 @@ export const branchImportService = {
     const branchBySapCode = new Map(branches.map((b) => [lookupKey(b.sapCode), b]));
     const modelBySku = new Map(models.map((m) => [lookupKey(m.skuCode), m]));
     const frequencyByCode = new Map(frequencyCodes.map((f) => [lookupKey(f.code), f]));
-    const dealerIndex = indexByCodeOrName(dealers);
+    const dealerIndex = indexDealers(dealers);
     const warehouseIndex = indexByCodeOrName(warehouses);
     const areaIndex = indexByCodeOrName(areas);
     const regionIndex = indexByCodeOrName(regions);
@@ -665,19 +717,18 @@ export const branchImportService = {
       if (cellPresent("dealer")) {
         const raw = row.values.dealer?.trim() ?? "";
         if (!isBlankOrDash(raw)) {
-          const dealer = resolveByCodeOrName(dealerIndex, raw);
-          if (!dealer) {
+          const resolved = resolveDealer(dealerIndex, raw, existing?.dealerId);
+          if ("error" in resolved) {
             errors.push({
               sheet: sheetLabel,
               rowNumber: row.rowNumber,
               sapCode,
-              message: `Dealer "${raw}" was not found (use SAP code or name).`,
+              message: resolved.error,
             });
             rowHasError = true;
-          } else if (isCreate || existing?.dealerId !== dealer.id) {
-            fields.dealerId = dealer.id;
-            const from = existing?.dealer?.sapCode || existing?.dealer?.name || null;
-            pushChange(changes, "dealer", display(from), dealer.sapCode || dealer.name);
+          } else if (isCreate || existing?.dealerId !== resolved.dealer.id) {
+            fields.dealerId = resolved.dealer.id;
+            pushChange(changes, "dealer", display(existing?.dealer?.name ?? null), resolved.dealer.name);
           }
         }
       }

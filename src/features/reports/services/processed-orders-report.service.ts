@@ -39,6 +39,23 @@ function totalCbmText(cbm: { toString(): string } | number | null | undefined, q
   return (perUnit * qty).toFixed(4);
 }
 
+const SAP_DOC_REF = /^(ITR|SO)-(\d+)$/;
+
+/** `ITR 12345` or `SO 97580`. Blank when SAP has no document. */
+export function processedOrderSapDocument(order: {
+  sapDocType?: string | null;
+  sapDocNum?: number | null;
+  sapDocRef?: string | null;
+}): string {
+  const type = order.sapDocType?.trim() ?? "";
+  if (type.length > 0 && order.sapDocNum != null) {
+    return `${type} ${order.sapDocNum}`;
+  }
+  const match = SAP_DOC_REF.exec(order.sapDocRef?.trim() ?? "");
+  if (!match?.[1] || !match[2]) return "";
+  return `${match[1]} ${match[2]}`;
+}
+
 function orderWhere(tenantId: string, filters: ProcessedOrdersReportFilters) {
   const q = filters.q?.trim();
   return {
@@ -128,6 +145,8 @@ export interface ProcessedOrdersReportRow {
   branch: string;
   brand: string;
   soNumber: string;
+  /** `ITR 12345` or `SO 97580`. Blank when SAP has no document. */
+  sapDocument: string;
   skuCode: string;
   orderedQty: number;
   approvedQty: number;
@@ -155,6 +174,54 @@ function paymentColumns(
   const override = orderPaymentName?.trim() ?? "";
   if (override.length === 0) return org;
   return { ...org, modeOfPayment: override };
+}
+
+export type ProcessedOrdersWorkbookSource = {
+  processedAt: Date | null;
+  branchName: string;
+  brandName: string;
+  orderNumber: string;
+  sapDocType: string | null;
+  sapDocNum: number | null;
+  sapDocRef: string | null;
+  skuCode: string;
+  quantity: number;
+  approvedQty: number;
+  notes: string | null;
+  spaRemarks: string | null;
+  createdBy: { name: string | null; email: string } | null;
+  spaName: string;
+  spaApprovedAt: Date | null;
+  deliveryDueDate: Date | null;
+  cbm: { toString(): string } | number | null;
+  org: ReportOrgColumns;
+};
+
+/** One workbook row in {@link WORKBOOK_PROCESSED_ORDERS_HEADERS} order. */
+export function processedOrdersWorkbookCells(source: ProcessedOrdersWorkbookSource): string[] {
+  const cells = [
+    formatDate(source.processedAt),
+    source.org.dealerName,
+    source.branchName,
+    source.brandName,
+    source.orderNumber,
+    processedOrderSapDocument(source),
+    source.skuCode,
+    String(source.quantity),
+    String(source.approvedQty),
+    source.notes ?? "",
+    source.spaRemarks ?? "",
+    personName(source.createdBy),
+    source.spaName,
+    formatDateTime(source.spaApprovedAt ?? source.processedAt),
+    formatDate(source.deliveryDueDate),
+    totalCbmText(source.cbm, source.approvedQty),
+    ...reportOrgCells(source.org),
+  ];
+  if (cells.length !== WORKBOOK_PROCESSED_ORDERS_HEADERS.length) {
+    throw new Error("Processed Orders row does not match the workbook headers");
+  }
+  return cells;
 }
 
 export const processedOrdersReportService = {
@@ -213,6 +280,7 @@ export const processedOrdersReportService = {
           branch: order.branch.name,
           brand: order.brand?.name ?? detail.model.brand?.name ?? "",
           soNumber: order.orderNumber,
+          sapDocument: processedOrderSapDocument(order),
           skuCode: detail.model.skuCode,
           orderedQty: detail.quantity,
           approvedQty,
@@ -278,26 +346,29 @@ export const processedOrdersReportService = {
       );
 
       for (const detail of order.details) {
-        const approvedQty = detail.approvedQty ?? detail.quantity;
-        rows.push([
-          formatDate(order.processedAt),
-          org.dealerName,
-          order.branch.name,
-          order.brand?.name ?? detail.model.brand?.name ?? "",
-          order.orderNumber,
-          detail.model.skuCode,
-          String(detail.quantity),
-          String(approvedQty),
-          order.notes ?? "",
-          order.spaRemarks ?? "",
-          // BranchOrder has no updatedBy. Last updated user is the person who created the order.
-          personName(order.createdBy),
-          spa?.name ?? "",
-          formatDateTime(spa?.approvedAt ?? order.processedAt),
-          formatDate(order.deliveryDueDate),
-          totalCbmText(detail.model.cbm, approvedQty),
-          ...reportOrgCells(org),
-        ]);
+        rows.push(
+          processedOrdersWorkbookCells({
+            processedAt: order.processedAt,
+            branchName: order.branch.name,
+            brandName: order.brand?.name ?? detail.model.brand?.name ?? "",
+            orderNumber: order.orderNumber,
+            sapDocType: order.sapDocType,
+            sapDocNum: order.sapDocNum,
+            sapDocRef: order.sapDocRef,
+            skuCode: detail.model.skuCode,
+            quantity: detail.quantity,
+            approvedQty: detail.approvedQty ?? detail.quantity,
+            notes: order.notes,
+            spaRemarks: order.spaRemarks,
+            // BranchOrder has no updatedBy. Last updated user is the person who created the order.
+            createdBy: order.createdBy,
+            spaName: spa?.name ?? "",
+            spaApprovedAt: spa?.approvedAt ?? null,
+            deliveryDueDate: order.deliveryDueDate,
+            cbm: detail.model.cbm,
+            org,
+          }),
+        );
       }
     }
 

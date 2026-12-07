@@ -15,6 +15,34 @@ const optionalPromotion = z
   .nullable()
   .transform((v) => (v && v.length > 0 ? v : null));
 
+function requiredUppercase(label: string, max: number) {
+  return z
+    .string()
+    .trim()
+    .min(1, `${label} is required`)
+    .max(max, `${label} must be ${max} characters or fewer`)
+    .transform((value) => value.toUpperCase());
+}
+
+const requiredPrice = z
+  .union([z.string(), z.number(), z.null(), z.undefined()])
+  .transform((value, ctx): number => {
+    if (value == null || value === "") {
+      ctx.addIssue({ code: "custom", message: "Price is required" });
+      return z.NEVER;
+    }
+    const amount = typeof value === "number" ? value : Number(value);
+    if (!Number.isFinite(amount)) {
+      ctx.addIssue({ code: "custom", message: "Price is required" });
+      return z.NEVER;
+    }
+    if (amount < 0) {
+      ctx.addIssue({ code: "custom", message: "Price must be zero or greater" });
+      return z.NEVER;
+    }
+    return amount;
+  });
+
 export const competitorListFilterSchema = z.object({
   branchId: optionalId,
   competitorBrandId: optionalId,
@@ -26,16 +54,10 @@ export const competitorListFilterSchema = z.object({
 export const createCompetitorObservationSchema = z.object({
   competitorId: z.string().trim().min(1, "Competitor is required"),
   branchId: z.string().trim().min(1, "Branch is required"),
-  competitorBrandId: optionalId,
-  competitorModelId: optionalId,
-  price: z
-    .union([z.string(), z.number(), z.null(), z.undefined()])
-    .transform((v) => {
-      if (v == null || v === "") return null;
-      const n = typeof v === "number" ? v : Number(v);
-      return Number.isFinite(n) ? n : null;
-    })
-    .pipe(z.number().nonnegative().nullable()),
+  competitorBrandId: z.string().trim().min(1, "Brand is required"),
+  modelName: requiredUppercase("Model", 255),
+  category: requiredUppercase("Category", 120),
+  price: requiredPrice,
   promotion: optionalPromotion,
   notes: z
     .string()

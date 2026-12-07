@@ -8,7 +8,6 @@ import { toast } from "sonner";
 import {
   SC_ORDERS_HREF,
   ScOrderSetupDialog,
-  primaryWarehouseCode,
   scOrderSetupHref,
   useScOrderSetup,
   warehouseLabel,
@@ -75,7 +74,7 @@ export function ScCreateOrderForm({
 }: {
   serviceCenterId: string;
   cardCode: string;
-  /** A listed source warehouse; empty means the primary one. */
+  /** A listed source warehouse, chosen in the setup popup. */
   warehouseCode: string;
 }) {
   const router = useRouter();
@@ -127,9 +126,8 @@ export function ScCreateOrderForm({
 
   const center = centers.find((row) => row.id === serviceCenterId) ?? null;
   const customer = setup?.customers.find((row) => row.cardCode === cardCode) ?? null;
-  const chosenWarehouseCode = primaryWarehouseCode(setup, warehouseCode);
   const warehouse =
-    setup?.warehouses.find((row) => row.warehouseCode === chosenWarehouseCode) ?? null;
+    setup?.warehouses.find((row) => row.warehouseCode === warehouseCode) ?? null;
   const brands = useMemo(() => {
     const byId = new Map<string, string>();
     for (const line of worksheet?.lines ?? []) {
@@ -161,9 +159,11 @@ export function ScCreateOrderForm({
       ? "This service center is not available to you. Choose another with Change."
       : !customer
         ? `${cardCode || "No customer"} is not a service center ordering customer. Choose another with Change.`
-        : !warehouse
-          ? `${chosenWarehouseCode || "No warehouse"} is not a service center ordering warehouse. Choose another with Change.`
-          : null;
+        : !warehouseCode
+          ? "Choose the source warehouse with Change."
+          : !warehouse
+            ? `${warehouseCode} is not a service center ordering warehouse. Choose another with Change.`
+            : null;
   const totalQuantity = orderLines.reduce((sum, line) => sum + line.quantity, 0);
   const submitDisabled =
     pending || !ready || !setup || !worksheet || setupBlock !== null || orderLines.length === 0;
@@ -487,7 +487,7 @@ export function ScCreateOrderForm({
         setup={setup}
         initialServiceCenterId={serviceCenterId}
         initialCardCode={cardCode}
-        initialWarehouseCode={chosenWarehouseCode}
+        initialWarehouseCode={warehouseCode}
         onOpenChange={(open) => {
           if (!open && !ready) {
             router.push(SC_ORDERS_HREF);

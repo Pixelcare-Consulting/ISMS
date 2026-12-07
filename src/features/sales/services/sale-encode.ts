@@ -52,8 +52,11 @@ export const saleDetailSchema = z.object({
   modelId: z.string().min(1),
   // Accept either a real serial id or the TO-FOLLOW placeholder from the UI.
   serialNumberId: z.string().min(1),
-  // 0 is allowed for free items; negatives are not.
-  saleAmount: z.coerce.number().nonnegative(),
+  // Required: a missing or blank amount must not coerce to 0. 0 is allowed for free items.
+  saleAmount: z
+    .union([z.number(), z.string().trim().min(1)], { error: "Sale amount is required" })
+    .transform(Number)
+    .pipe(z.number().nonnegative("Sale amount must be 0 or more")),
   modelPrice: z.coerce.number().nonnegative().optional(),
   deliveryNo: deliveryNoSchema.optional(),
   deliveryDate: deliveryDateSchema.optional(),

@@ -129,6 +129,22 @@ export function branchChangeableStatus(code: string): BranchChangeableStatus | n
   return null;
 }
 
+/**
+ * Defective to stock is its own permission. Display to stock stays on the
+ * existing path. A unit still waiting for the team leader cannot move.
+ */
+export function canReturnDefectiveUnitToStock(input: {
+  statusCode: string;
+  pendingDefectInspection: boolean;
+  canChangeToStock: boolean;
+}): boolean {
+  return (
+    input.canChangeToStock &&
+    input.statusCode === "DEF" &&
+    !input.pendingDefectInspection
+  );
+}
+
 /** Immediate DU from stock, immediate STK from display, and a defect report from either. */
 export function branchStatusTargets(
   source: BranchChangeableStatus,

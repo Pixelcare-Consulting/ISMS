@@ -251,7 +251,6 @@ export const LOOKUP_ENTITIES: Record<LookupEntityKey, LookupEntityConfig> = {
     group: "Sales",
     auditEntity: "CompetitorBrand",
     auditKey: "competitor_brand",
-    child: "competitorModel",
   },
   competitorModel: {
     key: "competitorModel",

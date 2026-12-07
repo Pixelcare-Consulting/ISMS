@@ -24,15 +24,25 @@ import {
 } from "@/features/inventory/actions/defect.actions";
 import {
   markBranchInventoryStatusReadAction,
+  updateInventoryStatusAction,
   type InventoryListItem,
 } from "@/features/inventory/actions/inventory.actions";
 import { listUnitHistoryAction } from "@/features/inventory/actions/unit-history.actions";
 import type { UnitHistoryEvent } from "@/features/inventory/lib/unit-history-events";
-import { useInventoryApprovalBranchIds } from "@/features/inventory/components/inventory-unit-status-cell";
+import {
+  ChangeToStockDialog,
+  DefectPictureList,
+  useDefectReportPicture,
+} from "@/features/inventory/components/defect-report-picture";
+import {
+  useCanChangeDefectiveToStock,
+  useInventoryApprovalBranchIds,
+} from "@/features/inventory/components/inventory-unit-status-cell";
 import { StatusCodeBadge } from "@/features/reason-status/components/status-code-badge";
 import {
   branchSerialLabel,
   branchSerialSelectionBlock,
+  canReturnDefectiveUnitToStock,
   type BranchSerialSelectionBlock,
 } from "@/features/inventory/utils/branch-inventory-v2";
 import { NO_MODEL_SERIES_LABEL } from "@/features/inventory/utils/group-stock-by-model-series";
@@ -178,6 +188,7 @@ export function BranchInventoryUnitDrawer({
 }: UnitDrawerProps) {
   const router = useRouter();
   const approvalBranchIds = useInventoryApprovalBranchIds();
+  const canChangeToStock = useCanChangeDefectiveToStock();
   const inventoryId = unit?.id ?? null;
   const statusCode = unit?.statusCode.code ?? null;
   const serialId = unit?.serialNumber.id ?? null;
@@ -190,6 +201,9 @@ export function BranchInventoryUnitDrawer({
   });
   const [pendingUnitId, setPendingUnitId] = useState<string | null>(null);
   const [applied, setApplied] = useState<{ unitId: string; kind: DefectDecision } | null>(null);
+  const [stockOpen, setStockOpen] = useState(false);
+  const [stockBusy, setStockBusy] = useState(false);
+  const [returnedUnitId, setReturnedUnitId] = useState<string | null>(null);
   const busy = pendingUnitId != null && pendingUnitId === inventoryId;
   const decision = applied?.unitId === inventoryId ? applied.kind : null;
 
@@ -243,7 +257,22 @@ export function BranchInventoryUnitDrawer({
     };
   }, [inventoryId, onMarkedRead, statusCode]);
 
-  const shown = unit == null || decision == null ? unit : unitAfterDecision(unit, decision);
+  const decided = unit == null || decision == null ? unit : unitAfterDecision(unit, decision);
+  const shown =
+    decided != null && returnedUnitId === decided.id
+      ? {
+          ...decided,
+          pendingDefectInspection: false,
+          pendingDefectReportId: null,
+          statusUpdatedAt: new Date().toISOString(),
+          statusCode: {
+            ...decided.statusCode,
+            code: "STK",
+            name: "Stock",
+            color: null,
+          },
+        }
+      : decided;
   const serial = shown ? branchSerialLabel(shown.serialNumber.serialNo) : "";
   const changeBlock = shown
     ? branchSerialSelectionBlock({
@@ -257,6 +286,30 @@ export function BranchInventoryUnitDrawer({
     shown.pendingDefectInspection &&
     shown.pendingDefectReportId != null &&
     canApproveTransferAt(approvalBranchIds, shown.branch.id);
+  const canReturnToStock =
+    shown != null &&
+    canReturnDefectiveUnitToStock({
+      statusCode: shown.statusCode.code,
+      pendingDefectInspection: shown.pendingDefectInspection,
+      canChangeToStock,
+    });
+  const openPicture = useDefectReportPicture(canDecide && shown ? shown.id : null, "open");
+
+  async function confirmReturnToStock() {
+    const inventoryIdToReturn = shown?.id;
+    if (!inventoryIdToReturn || stockBusy || !canReturnToStock) return;
+    setStockBusy(true);
+    const result = await updateInventoryStatusAction(inventoryIdToReturn, "STK");
+    setStockBusy(false);
+    if ("error" in result && result.error) {
+      toast.error(result.error);
+      return;
+    }
+    setReturnedUnitId(inventoryIdToReturn);
+    setStockOpen(false);
+    toast.success("Returned to stock");
+    router.refresh();
+  }
 
   async function decide(kind: DefectDecision) {
     const reportId = shown?.pendingDefectReportId;
@@ -327,7 +380,9 @@ export function BranchInventoryUnitDrawer({
                 >
                   Not on the branch planogram.{" "}
                   {shown.statusCode.code === "DEF"
-                    ? "A defective unit stays defective."
+                    ? canReturnToStock
+                      ? "Change to stock returns this unit to stock."
+                      : "A defective unit stays defective."
                     : `Its stock status stays ${shown.statusCode.code} until you change it.`}
                 </div>
               ) : null}
@@ -363,7 +418,7 @@ export function BranchInventoryUnitDrawer({
               <p className="w-full text-center text-xs text-muted-foreground">
                 Changes apply to this serialized unit only.
               </p>
-              {changeBlock && !canDecide ? (
+              {changeBlock && !canDecide && !canReturnToStock ? (
                 <p
                   className="w-full rounded-lg border border-sky-200 bg-sky-50/80 px-3 py-2 text-sm text-sky-950 dark:border-sky-900/50 dark:bg-sky-950/30 dark:text-sky-100"
                   role="status"
@@ -372,7 +427,9 @@ export function BranchInventoryUnitDrawer({
                 </p>
               ) : null}
               {canDecide ? (
-                <div className="flex w-full gap-2">
+                <div className="flex w-full flex-col gap-2">
+                  <DefectPictureList state={openPicture} />
+                  <div className="flex w-full gap-2">
                   <Button
                     type="button"
                     className="flex-1"
@@ -394,17 +451,28 @@ export function BranchInventoryUnitDrawer({
                   >
                     Reject
                   </Button>
+                  </div>
                 </div>
               ) : null}
               <div className="flex w-full gap-2">
                 <Button
                   type="button"
                   variant="outline"
-                  className={changeBlock ? "w-full" : "flex-1"}
+                  className={changeBlock && !canReturnToStock ? "w-full" : "flex-1"}
                   onClick={() => onOpenChange(false)}
                 >
                   Close details
                 </Button>
+                {canReturnToStock ? (
+                  <Button
+                    type="button"
+                    className="flex-1 bg-teal-600 hover:bg-teal-700 dark:bg-teal-500"
+                    disabled={stockBusy}
+                    onClick={() => setStockOpen(true)}
+                  >
+                    Change to Stock
+                  </Button>
+                ) : null}
                 {changeBlock ? null : (
                   <Button
                     type="button"
@@ -416,6 +484,15 @@ export function BranchInventoryUnitDrawer({
                 )}
               </div>
             </SheetFooter>
+            <ChangeToStockDialog
+              open={stockOpen}
+              busy={stockBusy}
+              branchInventoryId={shown.id}
+              onOpenChange={setStockOpen}
+              onConfirm={() => {
+                void confirmReturnToStock();
+              }}
+            />
           </>
         ) : null}
       </SheetContent>

@@ -1,5 +1,6 @@
 import { manilaDateTime } from "@/features/orders/utils/manila-calendar";
 import { WORKBOOK_PULLOUT_HEADERS } from "@/features/reports/constants/report-headers";
+import { reportModelName } from "@/features/reports/lib/report-display";
 import {
   emptyReportOrgColumns,
   loadReportOrgColumns,
@@ -217,7 +218,7 @@ function workbookRow(row: PulloutReportRow, context: PulloutCsvContext): string[
     org.dealerName,
     row.branch,
     "",
-    row.model || row.skuCode,
+    reportModelName({ name: row.model, skuCode: row.skuCode }),
     row.serialNo,
     row.remarks,
     row.status,

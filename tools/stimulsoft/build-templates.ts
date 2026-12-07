@@ -537,9 +537,12 @@ function write(relative: string, json: string) {
 
 async function main() {
   const sti = await loadStimulsoft();
+  const onlyReport = process.env.REPORT_TEMPLATE?.trim();
   for (const [key, def] of Object.entries(REPORT_DEFINITIONS) as [ReportKey, ReportDefinition][]) {
+    if (onlyReport && key !== onlyReport) continue;
     write(`reports/${key}.mrt.json`, buildReport(sti, key, def));
   }
+  if (onlyReport) return;
   for (const [key, dashboard] of Object.entries(READY_MADE_DASHBOARDS) as [ReadyMadeDashboardKey, ReadyMadeDashboard][]) {
     write(`dashboards/ready-made/${key}.mrt.json`, buildDashboard(sti, key, dashboard.spec));
   }

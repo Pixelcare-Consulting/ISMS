@@ -648,7 +648,7 @@ export function OrdersTable({
         header: "Lines",
         enableSorting: false,
         cell: ({ row }) => <OrderLinesCell details={row.original.details} />,
-        meta: { mobile: "detail", className: "max-w-64" },
+        meta: { mobile: "detail", detailFullWidth: true, className: "max-w-64" },
       }),
       orderColumn.display({
         id: "actions",
@@ -715,7 +715,12 @@ export function OrdersTable({
           );
         },
         // Phones open the buttons from the row details so Order # and Status fit.
-        meta: { mobile: "detail", align: "end", className: "w-px whitespace-nowrap" },
+        meta: {
+          mobile: "detail",
+          detailFullWidth: true,
+          align: "end",
+          className: "w-px whitespace-nowrap",
+        },
       }),
     ];
     return cols;
@@ -1098,7 +1103,7 @@ interface OrderReviewButtonProps {
 
 function orderLineSummary(detail: OrderRow["details"][number]): string {
   const label = `${detail.model.skuCode}×${detail.quantity}`;
-  return detail.onPlanogram === false ? `${label} (Not on shelf)` : label;
+  return detail.onPlanogram === false ? `${label} (Not on Planogram)` : label;
 }
 
 function OrderLinesCell({ details }: { details: OrderRow["details"] }) {
@@ -1115,7 +1120,7 @@ function OrderLinesCell({ details }: { details: OrderRow["details"] }) {
               variant="outline"
               className="ml-1 border-amber-200 bg-amber-50 px-1.5 py-0 align-middle font-normal text-amber-800"
             >
-              Not on shelf
+              Not on Planogram
             </Badge>
           ) : null}
         </span>

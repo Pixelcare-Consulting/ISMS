@@ -8,20 +8,12 @@ import {
   updateCompetitorObservationSchema,
 } from "@/features/competitors/schemas/competitor.schema";
 import {
-  hasPermission,
   requirePermission,
   requireTenantSetupAdminOrAnyPermission,
 } from "@/lib/auth/permissions";
 
 function revalidateCompetitors() {
   revalidatePath("/competitors");
-}
-
-function hasFullAccess(permissions: string[] | undefined) {
-  return (
-    hasPermission(permissions, "competitors.manage") ||
-    hasPermission(permissions, "branches.manage")
-  );
 }
 
 function requireCompetitorView() {
@@ -37,7 +29,7 @@ export async function listCompetitorObservationsAction(filter?: {
   return competitorService.list(
     session.user.tenantId,
     session.user.id,
-    hasFullAccess(session.user.permissions),
+    session.user.permissions,
     {
       branchId: filter?.branchId ?? null,
       competitorBrandId: filter?.competitorBrandId ?? null,
@@ -51,7 +43,7 @@ export async function getCompetitorKpisAction() {
   return competitorService.getKpis(
     session.user.tenantId,
     session.user.id,
-    hasFullAccess(session.user.permissions),
+    session.user.permissions,
   );
 }
 
@@ -60,7 +52,7 @@ export async function listCompetitorFormOptionsAction() {
   return competitorService.listFormOptions(
     session.user.tenantId,
     session.user.id,
-    hasFullAccess(session.user.permissions),
+    session.user.permissions,
   );
 }
 

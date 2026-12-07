@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import * as XLSX from "xlsx";
 
 import { prisma } from "@/lib/database/client";
 import {
@@ -12,15 +13,16 @@ jest.mock("@/lib/database/client", () => ({
   prisma: {
     stockCountSession: { findFirst: jest.fn() },
     serialNumber: { findMany: jest.fn() },
+    branchInventory: { findMany: jest.fn() },
     branchDeliveryLine: { findMany: jest.fn() },
     branchTransferLine: { findMany: jest.fn() },
   },
 }));
 
 describe("P-Count blank template and upload parser", () => {
-  it("downloads only Branch, Serial Number, and P-Count with no data rows", async () => {
+  it("names the branch on the title and the first data row", async () => {
     (prisma.stockCountSession.findFirst as jest.Mock).mockResolvedValue({
-      branch: { sapCode: "BR01" },
+      branch: { name: "Main Branch", sapCode: "BR01" },
     });
 
     const { buffer } = await buildMonthlySirBlankTemplate({
@@ -31,17 +33,20 @@ describe("P-Count blank template and upload parser", () => {
     await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
     const sheet = workbook.worksheets[0];
     expect(sheet).toBeDefined();
+    expect(sheet!.getRow(1).getCell(1).value).toBe("P-COUNT - ( Main Branch )");
     const header = ["BRANCH", "SERIAL NUMBER", "P-COUNT"];
     header.forEach((label, index) => {
-      expect(sheet!.getRow(1).getCell(index + 1).value).toBe(label);
+      expect(sheet!.getRow(2).getCell(index + 1).value).toBe(label);
     });
-    expect(sheet!.getRow(2).getCell(1).value).toBeNull();
+    expect(sheet!.getRow(3).getCell(1).value).toBe("Main Branch");
+    expect(sheet!.getRow(3).getCell(2).value).toBeNull();
+    expect(sheet!.getRow(3).getCell(3).value).toBeNull();
     expect(sheet!.columnCount).toBe(3);
   });
 
   it("parses the blank template once the user fills P-Count", async () => {
     (prisma.stockCountSession.findFirst as jest.Mock).mockResolvedValue({
-      branch: { sapCode: "BR01" },
+      branch: { name: "Main Branch", sapCode: "BR01" },
     });
     const { buffer } = await buildMonthlySirBlankTemplate({
       tenantId: "tenant-1",
@@ -49,11 +54,13 @@ describe("P-Count blank template and upload parser", () => {
     });
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
-    workbook.worksheets[0]!.addRow(["Main", "SN-NEW", "DU"]);
+    const sheet = workbook.worksheets[0]!;
+    sheet.getRow(3).getCell(2).value = "SN-NEW";
+    sheet.getRow(3).getCell(3).value = "DU";
     const filled = Buffer.from(await workbook.xlsx.writeBuffer());
 
     await expect(parseMonthlySirUpload(filled)).resolves.toEqual([
-      { rowNumber: 2, serialNo: "SN-NEW", pcount: "DU" },
+      { rowNumber: 3, serialNo: "SN-NEW", pcount: "DU" },
     ]);
   });
 
@@ -72,6 +79,91 @@ describe("P-Count blank template and upload parser", () => {
       { rowNumber: 6, serialNo: "SN-1", pcount: "STK" },
     ]);
   });
+
+  it("reads csv and xlsx files and maps For Transfer to FTR", async () => {
+    const csv = Buffer.from(
+      "BRANCH,SERIAL NO.,STATUS\nMain,SN-9,For Transfer\nMain,,\n",
+    );
+    await expect(parseMonthlySirUpload(csv)).resolves.toEqual([
+      { rowNumber: 2, serialNo: "SN-9", pcount: "FTR" },
+    ]);
+
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet("Count");
+    sheet.addRow(["Notes"]);
+    sheet.addRow(["SN", "P COUNT"]);
+    sheet.addRow(["SN-2", "FOR_TRANSFER"]);
+    const xlsx = Buffer.from(await workbook.xlsx.writeBuffer());
+    await expect(parseMonthlySirUpload(xlsx)).resolves.toEqual([
+      { rowNumber: 3, serialNo: "SN-2", pcount: "FTR" },
+    ]);
+
+    const xlsBook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(
+      xlsBook,
+      XLSX.utils.aoa_to_sheet([
+        ["SERIAL", "COUNT STATUS"],
+        ["SN-XLS", "PO"],
+      ]),
+      "P-COUNT",
+    );
+    const xls = XLSX.write(xlsBook, { type: "buffer", bookType: "xls" }) as Buffer;
+    await expect(parseMonthlySirUpload(xls)).resolves.toEqual([
+      { rowNumber: 2, serialNo: "SN-XLS", pcount: "PO" },
+    ]);
+  });
+
+  it("reads the status text from P-COUNT when two upload-date columns follow it", async () => {
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet("P-COUNT");
+    sheet.addRow(["P-COUNT - ( Branch )"]);
+    sheet.addRow(["DATETIME"]);
+    sheet.addRow(["BY"]);
+    sheet.addRow([]);
+    sheet.addRow([
+      "BRANCH",
+      "DR_DATE",
+      "DR_NO",
+      "BRAND",
+      "ITEM/MODEL",
+      "SERIAL NUMBER",
+      "AGING",
+      "REMARKS",
+      "ACCTG REMARKS",
+      "SAP/SYSTEM STOCK",
+      "LAST UPDATE DATE",
+      "LAST UPDATE BY",
+      "P-COUNT",
+      "UPLOAD DATE",
+      "UPLOADED BY",
+      "PENDING",
+      "UPLOAD DATE",
+    ]);
+    sheet.addRow([
+      "Main",
+      "2026-01-15",
+      "DR-1",
+      "Brand",
+      "SKU",
+      "SN-DU",
+      42,
+      "IN FILE NOT IN DU",
+      "",
+      "STK",
+      "2026-11-10",
+      "Ada",
+      "DU",
+      "2026-12-07",
+      "Ada",
+      "",
+      "2026-12-07",
+    ]);
+    const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+
+    await expect(parseMonthlySirUpload(buffer)).resolves.toEqual([
+      { rowNumber: 6, serialNo: "SN-DU", pcount: "DU" },
+    ]);
+  });
 });
 
 function cellText(sheet: ExcelJS.Worksheet, row: number, column: number): string {
@@ -79,9 +171,17 @@ function cellText(sheet: ExcelJS.Worksheet, row: number, column: number): string
   return value == null ? "" : String(value);
 }
 
+function columnByHeader(sheet: ExcelJS.Worksheet, header: string): number {
+  for (let column = 1; column <= sheet.columnCount; column += 1) {
+    if (cellText(sheet, 5, column) === header) return column;
+  }
+  throw new Error(`Header ${header} was not found`);
+}
+
 describe("P-Count filled sheet and variance workbook", () => {
   beforeEach(() => {
     (prisma.serialNumber.findMany as jest.Mock).mockResolvedValue([]);
+    (prisma.branchInventory.findMany as jest.Mock).mockResolvedValue([]);
     (prisma.branchDeliveryLine.findMany as jest.Mock).mockResolvedValue([]);
     (prisma.branchTransferLine.findMany as jest.Mock).mockResolvedValue([]);
   });
@@ -139,20 +239,26 @@ describe("P-Count filled sheet and variance workbook", () => {
     await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
     const sheet = workbook.worksheets[0]!;
 
+    expect(cellText(sheet, 6, 5)).toBe("W");
     expect(cellText(sheet, 6, 6)).toBe("SN-1");
     expect(cellText(sheet, 6, 8)).toBe("IN FILE AND IN STK");
+    expect(cellText(sheet, 6, 10)).toBe("STK");
+    expect(cellText(sheet, 6, 13)).toBe("STK");
+    expect(cellText(sheet, 7, 5)).toBe("W");
     expect(cellText(sheet, 7, 6)).toBe("SN-MISSING");
     expect(cellText(sheet, 7, 8)).toBe("STK NOT IN FILE");
+    expect(cellText(sheet, 7, 13)).toBe("");
 
     const unknownRows = [8, 9].map((row) => ({
       model: cellText(sheet, row, 5),
       serial: cellText(sheet, row, 6),
       remark: cellText(sheet, row, 8),
+      pcount: cellText(sheet, row, 13),
     }));
     expect(unknownRows).toEqual(
       expect.arrayContaining([
-        { model: "", serial: "GHOST-1", remark: "IN FILE NOT IN STK" },
-        { model: "", serial: "GHOST-2", remark: "IN FILE NOT IN STK" },
+        { model: "", serial: "GHOST-1", remark: "", pcount: "" },
+        { model: "", serial: "GHOST-2", remark: "IN FILE NOT IN STK", pcount: "" },
       ]),
     );
   });
@@ -211,6 +317,129 @@ describe("P-Count filled sheet and variance workbook", () => {
     expect(cellText(sheet, 6, 3)).toBe("DR-XFR");
   });
 
+  it("prints the model code, the live status, and the file status", async () => {
+    (prisma.stockCountSession.findFirst as jest.Mock).mockResolvedValue({
+      branchId: "branch-1",
+      branch: { name: "Main", sapCode: "BR01" },
+      lines: [
+        {
+          expectedInCount: true,
+          status: "variance",
+          notes: "IN FILE NOT IN DEF",
+          countedStatusCode: "DEF",
+          variance: { varianceType: "status_mismatch" },
+          serialNumber: { id: "s1", serialNo: "SN-1" },
+          model: { name: "Long widget name", skuCode: "SKU-1", brand: { name: "Brand" } },
+          branchInventory: {
+            branchId: "branch-1",
+            createdAt: new Date("2026-01-01T00:00:00.000Z"),
+            updatedAt: new Date("2026-02-01T00:00:00.000Z"),
+            updatedBy: null,
+            statusCode: { code: "STK" },
+          },
+        },
+      ],
+      variances: [
+        {
+          lineId: null,
+          varianceType: "surplus",
+          description: "Unexpected serial found during physical count (GHOST-9) P-COUNT: DU",
+        },
+      ],
+    });
+    (prisma.branchInventory.findMany as jest.Mock).mockResolvedValue([
+      {
+        branchId: "branch-1",
+        createdAt: new Date("2026-04-01T00:00:00.000Z"),
+        updatedAt: new Date("2026-04-02T00:00:00.000Z"),
+        updatedBy: null,
+        statusCode: { code: "OFS" },
+        serialNumber: {
+          id: "s-ofs",
+          serialNo: "SN-OFS",
+          model: { skuCode: "SKU-OFS", brand: { name: "Brand" } },
+        },
+      },
+    ]);
+
+    const { buffer } = await buildMonthlySirTemplate({
+      tenantId: "tenant-1",
+      sessionId: "session-1",
+      generatedBy: "Ada",
+      uploadedAt: new Date("2026-12-07T00:00:00.000Z"),
+      uploadedBy: "Ada",
+    });
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
+    const sheet = workbook.worksheets[0]!;
+
+    const systemColumn = columnByHeader(sheet, "SAP/SYSTEM STOCK");
+    const pcountColumn = columnByHeader(sheet, "P-COUNT");
+    expect(pcountColumn).toBeLessThan(columnByHeader(sheet, "UPLOAD DATE"));
+    expect(cellText(sheet, 6, 5)).toBe("SKU-1");
+    expect(cellText(sheet, 6, 8)).toBe("IN FILE NOT IN DEF");
+    expect(cellText(sheet, 6, systemColumn)).toBe("STK");
+    expect(cellText(sheet, 6, pcountColumn)).toBe("DEF");
+    expect(cellText(sheet, 7, 5)).toBe("SKU-OFS");
+    expect(cellText(sheet, 7, 6)).toBe("SN-OFS");
+    expect(cellText(sheet, 7, 8)).toBe("OFS NOT IN FILE");
+    expect(cellText(sheet, 7, systemColumn)).toBe("OFS");
+    expect(cellText(sheet, 7, pcountColumn)).toBe("");
+    expect(cellText(sheet, 8, 6)).toBe("GHOST-9");
+    expect(cellText(sheet, 8, systemColumn)).toBe("");
+    expect(cellText(sheet, 8, pcountColumn)).toBe("DU");
+  });
+
+  it("writes the uploaded DU status as text and keeps the live STK status", async () => {
+    (prisma.stockCountSession.findFirst as jest.Mock).mockResolvedValue({
+      branchId: "branch-1",
+      branch: { name: "Main", sapCode: "BR01" },
+      lines: [
+        {
+          expectedInCount: true,
+          status: "variance",
+          notes: "IN FILE NOT IN DU",
+          countedStatusCode: "DU",
+          variance: { varianceType: "status_mismatch", description: "System STK; P-COUNT DU" },
+          serialNumber: { id: "s1", serialNo: "SN-DU" },
+          model: { name: "Widget", skuCode: "SKU-DU", brand: { name: "Brand" } },
+          branchInventory: {
+            branchId: "branch-1",
+            createdAt: new Date("2026-01-01T00:00:00.000Z"),
+            updatedAt: new Date("2026-11-10T00:00:00.000Z"),
+            updatedBy: { name: "Ada", email: "a@b.c" },
+            statusCode: { code: "STK" },
+          },
+        },
+      ],
+      variances: [],
+    });
+
+    const { buffer } = await buildMonthlySirTemplate({
+      tenantId: "tenant-1",
+      sessionId: "session-1",
+      generatedBy: "Ada",
+      uploadedAt: new Date("2026-12-07T00:00:00.000Z"),
+      uploadedBy: "Ada",
+    });
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
+    const sheet = workbook.worksheets[0]!;
+    const systemColumn = columnByHeader(sheet, "SAP/SYSTEM STOCK");
+    const pcountColumn = columnByHeader(sheet, "P-COUNT");
+    const uploadDateColumn = columnByHeader(sheet, "UPLOAD DATE");
+    const cell = sheet.getRow(6).getCell(pcountColumn);
+
+    expect(pcountColumn).toBe(uploadDateColumn - 1);
+    expect(cell.value).toBe("DU");
+    expect(typeof cell.value).toBe("string");
+    expect(cell.numFmt).toBe("@");
+    expect(cellText(sheet, 6, systemColumn)).toBe("STK");
+    expect(cellText(sheet, 6, uploadDateColumn)).toBe("2026-12-07");
+    expect(cell.value).not.toBe(1);
+    expect(cell.value).not.toBe("VAR");
+  });
+
   it("lists a catalog-unknown surplus on the variance sheet with a blank model", async () => {
     (prisma.stockCountSession.findFirst as jest.Mock).mockResolvedValue({
       status: "counting_complete",
@@ -232,7 +461,10 @@ describe("P-Count filled sheet and variance workbook", () => {
             notes: "P-COUNT: VAR",
             serialNumber: { serialNo: "SN-MISSING" },
             model: { name: "Widget", skuCode: "W" },
-            branchInventory: { createdAt: new Date("2026-01-01T00:00:00.000Z") },
+            branchInventory: {
+              createdAt: new Date("2026-01-01T00:00:00.000Z"),
+              statusCode: { code: "STK" },
+            },
           },
         },
       ],
@@ -249,10 +481,99 @@ describe("P-Count filled sheet and variance workbook", () => {
 
     expect(cellText(sheet, 6, 2)).toBe("GHOST-2");
     expect(cellText(sheet, 6, 3)).toBe("");
+    expect(cellText(sheet, 6, 5)).toBe("");
     expect(cellText(sheet, 6, 6)).toBe("IN FILE NOT IN STK");
     expect(cellText(sheet, 6, 8)).toBe("IN FILE NOT IN STK");
     expect(cellText(sheet, 7, 2)).toBe("SN-MISSING");
-    expect(cellText(sheet, 7, 3)).toBe("Widget");
+    expect(cellText(sheet, 7, 3)).toBe("W");
+    expect(cellText(sheet, 7, 5)).toBe("STK");
     expect(cellText(sheet, 7, 6)).toBe("STK NOT IN FILE");
+  });
+
+  it("lists every unit at the branch plus the file, with the model code and live status", async () => {
+    (prisma.stockCountSession.findFirst as jest.Mock).mockResolvedValue({
+      branchId: "branch-1",
+      status: "counting_complete",
+      branch: { name: "Main", sapCode: "BR01" },
+      lines: [
+        {
+          expectedInCount: true,
+          status: "counted",
+          notes: "IN FILE AND IN SLD",
+          countedStatusCode: "SLD",
+          variance: null,
+          serialNumber: { serialNo: "SN-SOLD" },
+          model: { skuCode: "SKU-SLD" },
+          branchInventory: {
+            branchId: "branch-1",
+            createdAt: new Date("2026-01-01T00:00:00.000Z"),
+            statusCode: { code: "SLD" },
+          },
+        },
+      ],
+      variances: [
+        {
+          varianceType: "surplus",
+          description: "Unexpected serial found during physical count (GHOST-3) P-COUNT: DU",
+          investigationNotes: null,
+          line: null,
+        },
+      ],
+    });
+    (prisma.branchInventory.findMany as jest.Mock).mockResolvedValue([
+      {
+        branchId: "branch-1",
+        createdAt: new Date("2026-03-01T00:00:00.000Z"),
+        statusCode: { code: "PO" },
+        serialNumber: {
+          serialNo: "SN-PULLED",
+          model: { skuCode: "SKU-PO" },
+        },
+      },
+      {
+        branchId: "branch-1",
+        createdAt: new Date("2026-01-01T00:00:00.000Z"),
+        statusCode: { code: "SLD" },
+        serialNumber: {
+          serialNo: "SN-SOLD",
+          model: { skuCode: "SKU-SLD" },
+        },
+      },
+    ]);
+
+    const { buffer } = await buildMonthlySirVarianceWorkbook({
+      tenantId: "tenant-1",
+      sessionId: "session-1",
+      generatedBy: "Ada",
+    });
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
+    const sheet = workbook.worksheets[0]!;
+    const rows = [6, 7, 8].map((row) => ({
+      serial: cellText(sheet, row, 2),
+      model: cellText(sheet, row, 3),
+      status: cellText(sheet, row, 5),
+      remark: cellText(sheet, row, 6),
+    }));
+    expect(rows).toEqual([
+      {
+        serial: "SN-PULLED",
+        model: "SKU-PO",
+        status: "PO",
+        remark: "PO NOT IN FILE",
+      },
+      {
+        serial: "SN-SOLD",
+        model: "SKU-SLD",
+        status: "SLD",
+        remark: "IN FILE AND IN SLD",
+      },
+      {
+        serial: "GHOST-3",
+        model: "",
+        status: "",
+        remark: "IN FILE NOT IN DU",
+      },
+    ]);
   });
 });

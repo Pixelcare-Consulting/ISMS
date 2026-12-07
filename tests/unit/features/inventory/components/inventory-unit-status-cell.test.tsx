@@ -5,10 +5,14 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 
 import {
+  getLatestDefectReportForInventoryAction,
   listActiveProblemDescriptionsAction,
   reportInventoryDefectAction,
 } from "@/features/inventory/actions/defect.actions";
-import { InventoryUnitStatusCell } from "@/features/inventory/components/inventory-unit-status-cell";
+import {
+  InventoryApprovalBranchIdsProvider,
+  InventoryUnitStatusCell,
+} from "@/features/inventory/components/inventory-unit-status-cell";
 import {
   InventoryListRefreshProvider,
   useInventoryListRefreshSubscription,
@@ -35,10 +39,14 @@ jest.mock("@/features/inventory/actions/defect.actions", () => ({
   approveInventoryDefectAction: jest.fn(),
   rejectInventoryDefectAction: jest.fn(),
   listActiveProblemDescriptionsAction: jest.fn(),
+  getLatestDefectReportForInventoryAction: jest.fn(),
+  getOpenDefectReportForInventoryAction: jest.fn(),
+  uploadDefectReportPhotoDraftAction: jest.fn(),
 }));
 
 const listProblems = jest.mocked(listActiveProblemDescriptionsAction);
 const reportDefect = jest.mocked(reportInventoryDefectAction);
+const getLatestReport = jest.mocked(getLatestDefectReportForInventoryAction);
 
 const updateStatus = jest.mocked(updateInventoryStatusAction);
 
@@ -144,6 +152,47 @@ describe("InventoryUnitStatusCell", () => {
         branchInventoryId: "inv-1",
         reason: "Cracked panel; No power",
       });
+    });
+  });
+
+  it("confirms a defective unit before changing it to stock", async () => {
+    getLatestReport.mockResolvedValue({
+      report: {
+        id: "rep-9",
+        status: "approved",
+        reason: "Cracked panel",
+        reportedAt: "2026-11-01T00:00:00.000Z",
+        photos: [{ fileName: "crack.jpg", url: "/api/inventory/defect-photos?path=crack" }],
+      },
+    });
+
+    render(
+      <InventoryApprovalBranchIdsProvider approvalBranchIds={[]} canChangeToStock>
+        <InventoryUnitStatusCell
+          unit={{
+            id: "inv-def",
+            branchId: "branch-1",
+            statusCode: { code: "DEF", name: "Defective", color: null },
+            pendingDefectInspection: false,
+            pendingDefectReportId: null,
+          }}
+        />
+      </InventoryApprovalBranchIdsProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Change to Stock" }));
+
+    expect(updateStatus).not.toHaveBeenCalled();
+    expect(
+      await screen.findByRole("heading", { name: "Change this unit to stock?" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "crack.jpg" })).toBeInTheDocument();
+    expect(updateStatus).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+
+    await waitFor(() => {
+      expect(updateStatus).toHaveBeenCalledWith("inv-def", "STK");
     });
   });
 });

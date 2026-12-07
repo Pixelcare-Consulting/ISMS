@@ -1,4 +1,5 @@
 import type { ManilaDayWindow } from "@/features/orders/utils/manila-calendar";
+import { reportModelName } from "@/features/reports/lib/report-display";
 import { prisma } from "@/lib/database/client";
 
 interface ProcessedOrdersFilters {
@@ -126,6 +127,10 @@ export const reportsService = {
 
   async exportProcessedOrdersCsv(tenantId: string, filters: ProcessedOrdersFilters = {}) {
     const rows = await this.listProcessedOrders(tenantId, filters);
+    const downloadRows = rows.map((row) => ({
+      ...row,
+      model: reportModelName({ name: row.model, skuCode: row.skuCode }),
+    }));
     const columns = [
       "dateProcessed",
       "soNumber",
@@ -152,7 +157,7 @@ export const reportsService = {
       "tl",
       "spa",
     ];
-    return toCsv(rows, columns);
+    return toCsv(downloadRows, columns);
   },
 
   async listDailyStock(tenantId: string, filters: DailyStockFilters) {
@@ -245,7 +250,13 @@ export const reportsService = {
 
   async exportDailyStockCsv(tenantId: string, filters: DailyStockFilters) {
     const rows = await this.listDailyStock(tenantId, filters);
-    return toCsv(rows, ["date", "branch", "skuCode", "model", "invQty", "soldQty"]);
+    return toCsv(
+      rows.map((row) => ({
+        ...row,
+        model: reportModelName({ name: row.model, skuCode: row.skuCode }),
+      })),
+      ["date", "branch", "skuCode", "model", "invQty", "soldQty"],
+    );
   },
 
   async listTransfers(tenantId: string, filters: TransferFilters = {}) {

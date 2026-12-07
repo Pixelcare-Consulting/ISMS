@@ -1,18 +1,24 @@
 import { NextResponse } from "next/server";
 
+import { narrowBranchScope, resolveReportBranchScope } from "@/features/reports/lib/report-branch-scope";
 import { salesReportService } from "@/features/reports/services/sales-report.service";
 import { requireAnyPermission } from "@/lib/auth/permissions";
-import { resolveReportBranchScope } from "@/features/reports/lib/report-branch-scope";
 
 export async function GET(request: Request) {
   const session = await requireAnyPermission(["reports.view", "sales.create"]);
   const { searchParams } = new URL(request.url);
   const from = searchParams.get("from");
   const to = searchParams.get("to");
-  const branchIds = await resolveReportBranchScope(
-    { tenantId: session.user.tenantId, userId: session.user.id, permissions: session.user.permissions ?? [] },
-    "NO_BRANCHES",
+  const branchIds = narrowBranchScope(
+    await resolveReportBranchScope(
+      { tenantId: session.user.tenantId, userId: session.user.id, permissions: session.user.permissions ?? [] },
+      "NO_BRANCHES",
+    ),
+    searchParams.get("branchId")?.trim() || undefined,
   );
+  if (branchIds === null) {
+    return NextResponse.json({ error: "Branch is outside your assigned area" }, { status: 403 });
+  }
 
   const csv = await salesReportService.generateCsv(session.user.tenantId, {
     from: from ? new Date(from) : undefined,

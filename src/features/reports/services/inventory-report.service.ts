@@ -1,6 +1,7 @@
 import { wholeDaysBetween } from "@/features/inventory/utils/sku-series";
 import { pcountDisplayRemark } from "@/features/monthly-sir/constants/pcount-upload";
 import { reportAgeingAnchor, reportAgeingDays } from "@/features/reports/lib/report-ageing";
+import { reportModelName } from "@/features/reports/lib/report-display";
 import {
   findLatestDeliveryReceiptsForSerials,
   type LatestDeliveryReceipt,
@@ -305,7 +306,7 @@ function workbookDetailRow(
     formatDate(delivery?.deliveryDate),
     delivery?.deliveryNo ?? "",
     model.brand?.name ?? "",
-    model.name || model.skuCode,
+    reportModelName(model),
     item.serialNumber.serialNo,
     item.statusCode.name ?? item.statusCode.code,
     formatDate(item.statusUpdatedAt),

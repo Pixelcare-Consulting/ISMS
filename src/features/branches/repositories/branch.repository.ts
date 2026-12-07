@@ -440,7 +440,7 @@ export const branchRepository = {
         sapCode: true,
         name: true,
         status: true,
-        dealer: { select: { sapCode: true, name: true } },
+        dealer: { select: { name: true } },
         primaryWarehouse: { select: { code: true, name: true } },
         branchArea: { select: { name: true } },
         area: { select: { code: true, name: true } },

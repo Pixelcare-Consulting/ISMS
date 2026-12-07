@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { parseTablePageSize } from "@/components/data-table/table-page-size";
+import { defectReportPhotoUrl } from "@/features/inventory/lib/defect-report-photo";
 import {
   decideDefectSchema,
   reportDefectSchema,
@@ -201,16 +202,18 @@ export async function listPendingInventoryDefectsAction(input?: {
   };
 }
 
-export async function getOpenDefectReportForInventoryAction(
+async function loadDefectPicture(
   branchInventoryId: string,
+  scope: "open" | "latest",
 ) {
   const session = await requirePermission("inventory.view");
   if (!branchInventoryId) {
     return { report: null as null };
   }
-  const report = await defectService.getOpenPendingForInventory(
+  const report = await defectService.getDefectPicture(
     session.user.tenantId,
     branchInventoryId,
+    scope,
   );
   if (!report) {
     return { report: null as null };
@@ -221,8 +224,25 @@ export async function getOpenDefectReportForInventoryAction(
       status: report.status,
       reason: report.reason,
       reportedAt: report.reportedAt.toISOString(),
+      photos: report.photos.map((photo) => ({
+        fileName: photo.fileName,
+        url: defectReportPhotoUrl(photo.storagePath),
+      })),
     },
   };
+}
+
+export async function getOpenDefectReportForInventoryAction(
+  branchInventoryId: string,
+) {
+  return loadDefectPicture(branchInventoryId, "open");
+}
+
+/** Latest report for a unit, including an approved defect and its pictures. */
+export async function getLatestDefectReportForInventoryAction(
+  branchInventoryId: string,
+) {
+  return loadDefectPicture(branchInventoryId, "latest");
 }
 
 /** Pre-upload helper: managers with view can stage photos before report id exists. */

@@ -1,4 +1,5 @@
 import { DEFAULT_TABLE_PAGE_SIZE } from "@/components/data-table/table-page-size";
+import type { DateRangeFilter } from "@/utils/date-range-filter";
 
 export const LOGISTICS_DELIVERIES_PATH = "/logistics/deliveries";
 export const LOGISTICS_TRANSFERS_PATH = "/logistics/transfers";
@@ -16,10 +17,14 @@ export function buildLogisticsPageHref(
   q?: string,
   /** Status KPI card filter (`?status=`). */
   status?: string | null,
+  /** List date range (`?from=&to=`), e.g. the Deliveries SP approval date. */
+  dateRange?: DateRangeFilter,
 ): string {
   const params = new URLSearchParams();
   if (q?.trim()) params.set("q", q.trim());
   if (status) params.set("status", status);
+  if (dateRange?.from) params.set("from", dateRange.from);
+  if (dateRange?.to) params.set("to", dateRange.to);
   if (page > 1) params.set("page", String(page));
   if (limit !== DEFAULT_TABLE_PAGE_SIZE) params.set("limit", String(limit));
   if (sort) params.set("sort", sort);

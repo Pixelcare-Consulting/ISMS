@@ -60,7 +60,7 @@ import {
   NO_PLANNING_SUGGESTION_MESSAGE,
   worksheetLineCbm,
 } from "@/features/orders/lib/order-worksheet-metrics";
-import { displayModelName } from "@/features/orders/lib/worksheet-model-display";
+import { displayModelName, offShelfPlanLabel } from "@/features/orders/lib/worksheet-model-display";
 import {
   OFF_PLANOGRAM_SUGGESTION_REASON,
   type OrderAnalyticsBrand,
@@ -810,11 +810,12 @@ function CreateModelRow({
       ) : (
         <span />
       )}
-      <div className="min-w-0">
+      <div className="min-w-0 space-y-1">
         <p className="break-words font-medium leading-5">{row.skuCode}</p>
         {modelName ? (
           <p className="break-words text-sm leading-5 text-muted-foreground">{modelName}</p>
         ) : null}
+        <OffShelfMark onPlanogram={row.onPlanogram} />
       </div>
       <p
         className="truncate text-right text-sm tabular-nums"
@@ -928,6 +929,7 @@ function CreateModelCard({
           {modelName ? (
             <p className="break-words text-sm leading-5 text-muted-foreground">{modelName}</p>
           ) : null}
+          <OffShelfMark onPlanogram={row.onPlanogram} />
         </div>
         {onRemoveAdditional ? (
           <Button
@@ -1464,11 +1466,25 @@ const LINE_TAG_CLASS: Record<WorksheetLineTag, string> = {
   Added: "border-sky-200 bg-sky-50 text-sky-800",
 };
 
+function OffShelfMark({ onPlanogram }: { onPlanogram: boolean }) {
+  const label = offShelfPlanLabel(onPlanogram);
+  if (!label) return null;
+  return (
+    <Badge
+      variant="outline"
+      className="border-amber-200 bg-amber-50 font-normal text-amber-800"
+    >
+      {label}
+    </Badge>
+  );
+}
+
 function SkuCodeColumnCell({ row }: WorksheetBodyCellProps) {
   const tag = worksheetLineTag(row.original);
   return (
     <div className="space-y-1">
       <p className="break-words font-medium">{row.original.skuCode}</p>
+      <OffShelfMark onPlanogram={row.original.onPlanogram} />
       {tag ? (
         <Badge variant="outline" className={cn("font-normal", LINE_TAG_CLASS[tag])}>
           {tag}
@@ -1763,7 +1779,12 @@ function bodyCellClass(meta: DataTableColumnMeta | undefined): string {
 }
 
 function ModelCell({ row }: { row: ProjectedWorksheetLine }) {
-  return <WorksheetModelLabel skuCode={row.skuCode} name={row.name} />;
+  return (
+    <div className="min-w-0 space-y-1">
+      <WorksheetModelLabel skuCode={row.skuCode} name={row.name} />
+      <OffShelfMark onPlanogram={row.onPlanogram} />
+    </div>
+  );
 }
 
 function ShelfMaxLine({ shelfMax }: { shelfMax: number | null }) {
@@ -1847,8 +1868,8 @@ function LineDetails({
   const source = row.additionalItem
     ? "Added for this order"
     : row.onPlanogram
-      ? "On the shelf plan"
-      : "Not on the shelf plan";
+      ? "On the planogram"
+      : "Not on the planogram";
 
   return (
     <Popover modal>
@@ -2522,7 +2543,7 @@ function shelfSuggestionCaption(row: ProjectedWorksheetLine): string {
   if (row.sugQty != null) return formula;
   const why =
     row.suggestionUnavailableReason === OFF_PLANOGRAM_SUGGESTION_REASON
-      ? "This model is not on the shelf plan."
+      ? "This model is not on the planogram."
       : (row.suggestionUnavailableReason ?? "No suggestion for this model.");
   return `${why} ${formula}`;
 }

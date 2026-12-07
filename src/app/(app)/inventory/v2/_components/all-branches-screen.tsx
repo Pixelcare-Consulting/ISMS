@@ -2,7 +2,7 @@
 
 import { createColumnHelper } from "@tanstack/react-table";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import {
   aggregateBranchInventory,
@@ -18,7 +18,11 @@ import { SidebarNavCountBadge } from "@/app/(app)/_components/sidebar-nav-count-
 import { useClientTablePagination } from "@/components/data-table";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import type { InventoryGroupBranchItemDto } from "@/features/inventory/actions/inventory.actions";
+import {
+  searchBranchInventorySerialsAction,
+  type BranchInventorySerialSearchHit,
+  type InventoryGroupBranchItemDto,
+} from "@/features/inventory/actions/inventory.actions";
 import {
   branchInventoryUnitTotal,
   isBranchInventoryV2HiddenStatus,
@@ -44,6 +48,71 @@ interface AllBranchesScreenProps {
 }
 
 const branchColumn = createColumnHelper<DataTableFeatures, InventoryGroupBranchItemDto>();
+const SERIAL_SEARCH_DEBOUNCE_MS = 300;
+
+type SerialSearchStatus = "idle" | "loading" | "ready" | "error";
+
+function serialModelLabel(hit: BranchInventorySerialSearchHit): string {
+  const name = hit.modelName.trim();
+  const sku = hit.modelSku.trim();
+  if (name && sku && name !== sku) return `${sku} · ${name}`;
+  return name || sku;
+}
+
+function MatchingSerials({
+  query,
+  hits,
+  status,
+}: {
+  query: string;
+  hits: readonly BranchInventorySerialSearchHit[];
+  status: SerialSearchStatus;
+}) {
+  if (query.trim().length === 0 || status === "idle") return null;
+
+  return (
+    <section aria-label="Matching serials" className="border-b px-4 py-3">
+      <h2 className="text-sm font-medium">Matching serials</h2>
+      {status === "loading" ? (
+        <p className="mt-2 text-sm text-muted-foreground">Searching serials…</p>
+      ) : null}
+      {status === "error" ? (
+        <p className="mt-2 text-sm text-muted-foreground">Serial search could not be completed.</p>
+      ) : null}
+      {status === "ready" && hits.length === 0 ? (
+        <p className="mt-2 text-sm text-muted-foreground">No serial matched.</p>
+      ) : null}
+      {hits.length > 0 ? (
+        <ul className="mt-2 divide-y">
+          {hits.map((hit) => (
+            <li
+              key={hit.id}
+              className="flex flex-col gap-1 py-2 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3"
+            >
+              <span className="break-all font-mono font-medium">{hit.serialNo}</span>
+              <span>{hit.branchName}</span>
+              <span className="text-muted-foreground">{serialModelLabel(hit)}</span>
+              <StatusCodeBadge
+                code={hit.statusCode}
+                name={hit.statusName}
+                color={hit.statusColor}
+                codeOnly
+              />
+              <V2TealLink
+                href={branchInventoryV2Href({
+                  branchId: hit.branchId,
+                  q: hit.serialNo,
+                })}
+              >
+                Open branch →
+              </V2TealLink>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
 
 function statusColumns(branches: InventoryGroupBranchItemDto[]): InventoryGroupStatusCount[] {
   const withStatuses = branches.find((row) => (row.counts.statuses?.length ?? 0) > 0);
@@ -64,6 +133,16 @@ function branchListEmptyMessage(offPlanogramOnly: boolean): string {
   return "No branches match your search.";
 }
 
+function serialSearchView(
+  query: string,
+  searchedFor: string,
+  status: SerialSearchStatus,
+): SerialSearchStatus {
+  if (query.length === 0) return "idle";
+  if (searchedFor !== query) return "loading";
+  return status;
+}
+
 export function BranchInventoryAllBranchesScreen({
   branches,
   offPlanogramBranches,
@@ -74,6 +153,10 @@ export function BranchInventoryAllBranchesScreen({
 }: AllBranchesScreenProps) {
   const router = useRouter();
   const [query, setQuery] = useState("");
+  const [serialHits, setSerialHits] = useState<BranchInventorySerialSearchHit[]>([]);
+  const [serialSearchStatus, setSerialSearchStatus] = useState<SerialSearchStatus>("idle");
+  /** Query the latest serial lookup finished for. A newer box value stays loading. */
+  const [searchedFor, setSearchedFor] = useState("");
   const [offPlanogramOnly, setOffPlanogramOnly] = useState(initialOffPlanogram);
   const statusCols = statusColumns(branches);
   const aggregates = useMemo(() => aggregateBranchInventory(branches), [branches]);
@@ -86,7 +169,41 @@ export function BranchInventoryAllBranchesScreen({
     () => topOffPlanogramBranch(offPlanogramBranches),
     [offPlanogramBranches],
   );
-  const unfilteredSearch = query.trim().length === 0 && !offPlanogramOnly;
+  const serialQuery = query.trim();
+  const unfilteredSearch = serialQuery.length === 0 && !offPlanogramOnly;
+  const visibleSerialHits = searchedFor === serialQuery ? serialHits : [];
+  const visibleSerialSearchStatus = serialSearchView(
+    serialQuery,
+    searchedFor,
+    serialSearchStatus,
+  );
+
+  useEffect(() => {
+    const needle = query.trim();
+    if (!needle) return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void searchBranchInventorySerialsAction(needle)
+        .then((hits) => {
+          if (cancelled) return;
+          setSerialHits(hits);
+          setSearchedFor(needle);
+          setSerialSearchStatus("ready");
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setSerialHits([]);
+          setSearchedFor(needle);
+          setSerialSearchStatus("error");
+        });
+    }, SERIAL_SEARCH_DEBOUNCE_MS);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [query]);
 
   const offPlanogramCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -164,10 +281,18 @@ export function BranchInventoryAllBranchesScreen({
                   · {defectiveCount.toLocaleString()} defective
                 </span>
               ) : null}
+              <V2TealLink
+                href={branchInventoryV2Href({
+                  branchId: row.original.branch.id,
+                })}
+                className="mt-1.5 md:hidden"
+              >
+                Open branch →
+              </V2TealLink>
             </div>
           );
         },
-        meta: { wrap: true, mobile: "primary", className: "min-w-[10rem]" },
+        meta: { wrap: true, mobile: "primary", className: "min-w-0 md:min-w-[10rem]" },
       }),
       branchColumn.accessor((row) => branchInventoryUnitTotal(row.counts), {
         id: "total",
@@ -229,10 +354,14 @@ export function BranchInventoryAllBranchesScreen({
               branchId: row.original.branch.id,
             })}
           >
-            Open branch →
+            Open<span className="hidden md:inline"> branch</span> →
           </V2TealLink>
         ),
-        meta: { align: "end", mobile: "primary" },
+        meta: {
+          align: "end",
+          mobile: "primary",
+          className: "hidden whitespace-nowrap md:table-cell",
+        },
       }),
     );
 
@@ -255,7 +384,7 @@ export function BranchInventoryAllBranchesScreen({
         subtitle="Browse stock across all branches. Open a branch to explore models and individual units."
       />
 
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <V2MetricCard
           variant="white"
           label="Total inventory"
@@ -305,12 +434,19 @@ export function BranchInventoryAllBranchesScreen({
         stickyHeader
         chrome="card"
         className="overflow-x-auto"
-        tableClassName="min-w-[56rem]"
+        tableClassName="md:min-w-[56rem]"
         search={{
           value: query,
           onChange: setQuery,
-          placeholder: "Search branch name or SAP code…",
+          placeholder: "Search branch, SAP code, or serial…",
         }}
+        banner={
+          <MatchingSerials
+            query={query}
+            hits={visibleSerialHits}
+            status={visibleSerialSearchStatus}
+          />
+        }
         pageSize={{ value: pageSize, onChange: setPageSize }}
         pagination={{
           total,

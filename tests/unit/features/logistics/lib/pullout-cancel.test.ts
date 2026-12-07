@@ -87,83 +87,38 @@ describe("planPulloutCancel after Send", () => {
     });
   });
 
-  it("cancels a linked IT and restores its units", () => {
-    const result = plan(
-      "pulled_out",
-      [unit({ serialNumberId: "s1", inventoryCode: "PO", linked: { type: "IT", docEntry: 10 } })],
-      [doc()],
-    );
-    expect(result).toMatchObject({
-      ok: true,
-      restores: [{ serialNumberId: "s1", fromCode: "PO", restoreCode: "STK" }],
-      keptPulledOutIds: [],
-      sapActions: [{ type: "IT", docEntry: 10, docNum: 494405, action: "Cancel" }],
-    });
+  it("refuses once a unit is linked to a SAP document", () => {
+    for (const linked of [
+      { type: "IT" as const, docEntry: 10 },
+      { type: "RETURN" as const, docEntry: 20 },
+    ]) {
+      const result = plan("pulled_out", [unit({ serialNumberId: "s1", inventoryCode: "PO", linked })], [doc()]);
+      expect(result).toEqual({ ok: false, error: expect.stringContaining("already on a SAP document") });
+    }
   });
 
-  it("closes a linked Return once and keeps its units Pulled out", () => {
-    const returnDoc = doc({
-      type: "RETURN",
-      docEntry: 20,
-      docNum: 12631,
-      lines: [{ lineNum: 0, udfs: {}, pulloutRef: "plt-1 ", baseType: null, baseEntry: null, branchCode: "", serialNos: ["S1", "S2"] }],
-    });
-    const result = plan(
-      "pulled_out",
-      [
-        unit({ serialNumberId: "s1", inventoryCode: "PO", linked: { type: "RETURN", docEntry: 20 } }),
-        unit({ serialNumberId: "s2", inventoryCode: "PO", linked: { type: "RETURN", docEntry: 20 } }),
-      ],
-      [returnDoc],
-    );
-    expect(result).toMatchObject({
-      ok: true,
-      restores: [],
-      keptPulledOutIds: ["s1", "s2"],
-      sapActions: [{ type: "RETURN", docEntry: 20, action: "Close" }],
-    });
-  });
-
-  it("skips closing a Return SAP already closed", () => {
-    const result = plan(
-      "pulled_out",
-      [unit({ serialNumberId: "s1", inventoryCode: "PO", linked: { type: "RETURN", docEntry: 20 } })],
-      [doc({ type: "RETURN", docEntry: 20, closed: true })],
-    );
-    expect(result).toMatchObject({ ok: true, keptPulledOutIds: ["s1"], sapActions: [] });
-  });
-
-  it("restores units whose linked document SAP already cancelled, with no SAP call", () => {
+  it("refuses even when the linked document was cancelled in SAP", () => {
     const result = plan(
       "pulled_out",
       [unit({ serialNumberId: "s1", inventoryCode: "PO", linked: { type: "IT", docEntry: 10 } })],
       [doc({ cancelled: true })],
     );
+    expect(result).toEqual({ ok: false, error: expect.stringContaining("already on a SAP document") });
+  });
+
+  it("refuses when SAP has a live document ISMS has not linked yet", () => {
+    const result = plan("in_transit", [unit({ serialNumberId: "s1" })], [doc()]);
+    expect(result).toEqual({ ok: false, error: expect.stringContaining("IT: 494405") });
+  });
+
+  it("ignores documents SAP already cancelled when no unit is linked", () => {
+    const result = plan("in_transit", [unit({ serialNumberId: "s1" })], [doc({ cancelled: true })]);
     expect(result).toMatchObject({
       ok: true,
-      restores: [{ serialNumberId: "s1", fromCode: "PO", restoreCode: "STK" }],
+      restores: [{ serialNumberId: "s1", fromCode: "DIT", restoreCode: "STK" }],
+      keptPulledOutIds: [],
       sapActions: [],
     });
-  });
-
-  it("refuses a document that also holds another pull-out's rows", () => {
-    const shared = doc({
-      lines: [
-        { lineNum: 0, udfs: {}, pulloutRef: "PLT-1", baseType: null, baseEntry: null, branchCode: "", serialNos: ["S1"] },
-        { lineNum: 0, udfs: {}, pulloutRef: "PLT-2", baseType: null, baseEntry: null, branchCode: "", serialNos: ["S9"] },
-      ],
-    });
-    const result = plan(
-      "pulled_out",
-      [unit({ serialNumberId: "s1", inventoryCode: "PO", linked: { type: "IT", docEntry: 10 } })],
-      [shared],
-    );
-    expect(result).toEqual({ ok: false, error: expect.stringContaining("other pull-outs") });
-  });
-
-  it("asks for Check SAP when SAP has a document ISMS has not linked", () => {
-    const result = plan("in_transit", [unit({ serialNumberId: "s1" })], [doc()]);
-    expect(result).toEqual({ ok: false, error: expect.stringContaining("Run Check SAP first") });
   });
 
   it("refuses once a unit was redelivered", () => {

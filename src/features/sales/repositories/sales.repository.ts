@@ -1,5 +1,8 @@
 import { SERVICE_DOCUMENT_TYPE_NAMES } from "@/features/sales/constants/process-return";
-import { salesListDetailWhere } from "@/features/sales/constants/sales-list-status";
+import {
+  salesListDetailWhere,
+  type SaleDateRange,
+} from "@/features/sales/constants/sales-list-status";
 import { saleLineReturnRequestsSelect } from "@/features/sales/services/sale-return-requests";
 import { prisma } from "@/lib/database/client";
 import {
@@ -244,9 +247,14 @@ export const salesRepository = {
     branchIds: string[] | null,
     pagination?: { page?: number; limit?: number },
     sort?: { field?: SalesListSort; dir?: SalesListSortDir },
+    saleDate?: SaleDateRange,
   ) {
     const { limit, page, skip } = resolvePagination(pagination);
-    const where = salesListDetailWhere(tenantId, { includeReturnHistory: true, branchIds });
+    const where = salesListDetailWhere(tenantId, {
+      includeReturnHistory: true,
+      branchIds,
+      saleDate,
+    });
     const orderBy = salesDetailListOrderBy(sort);
 
     const [items, total] = await Promise.all([
@@ -271,9 +279,10 @@ export const salesRepository = {
     tenantId: string,
     branchIds: string[] | null,
     sort?: { field?: SalesListSort; dir?: SalesListSortDir },
+    saleDate?: SaleDateRange,
   ) {
     return prisma.branchSalesTransactionDetail.findMany({
-      where: salesListDetailWhere(tenantId, { includeReturnHistory: true, branchIds }),
+      where: salesListDetailWhere(tenantId, { includeReturnHistory: true, branchIds, saleDate }),
       select: salesDetailStatusSourceSelect,
       orderBy: salesDetailListOrderBy(sort),
     });

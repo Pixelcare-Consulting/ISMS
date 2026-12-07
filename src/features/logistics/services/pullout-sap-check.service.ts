@@ -16,8 +16,10 @@ import {
   authorizePosting,
   claimHeader,
   claimInventory,
+  isScheduledSapActor,
   resolvePostingBranchScope,
   type PostingActor,
+  type SapCheckActor,
 } from "@/features/logistics/services/posting-support";
 import {
   PULLOUT_LINE_CHECKLIST_SELECT,
@@ -26,9 +28,12 @@ import {
 import { writePulloutHistory } from "@/features/logistics/services/pullout-posting.service";
 import {
   PULLOUT_SAP_CHECK_CLAIM_LOST as CLAIM_LOST,
+  pulloutCheckOrder,
   pulloutSapCheckCodeIds,
   runPulloutSapCheck,
-  runPulloutSapCheckAll,
+  runPulloutSapCheckPage,
+  type PulloutCheckPage,
+  type PulloutCheckPageOptions,
   type PulloutRedeliveryTarget,
   type PulloutSapCheckLedger,
 } from "@/features/logistics/services/pullout-sap-check.runner";
@@ -45,7 +50,7 @@ import { prisma } from "@/lib/database/client";
 
 type LoadedPullout = Awaited<ReturnType<typeof loadPullout>>;
 
-async function loadPullout(actor: PostingActor, pulloutId: string) {
+async function loadPullout(actor: SapCheckActor, pulloutId: string) {
   const pullout = await prisma.branchPullout.findFirst({
     where: { id: pulloutId, tenantId: actor.tenantId },
     select: {
@@ -68,7 +73,7 @@ async function loadPullout(actor: PostingActor, pulloutId: string) {
     },
   });
   if (!pullout) throw new Error("Pull-out not found");
-  await authorizePosting(actor, "pullout.checkSap", pullout.branchId);
+  if (!isScheduledSapActor(actor)) await authorizePosting(actor, "pullout.checkSap", pullout.branchId);
   if (!(PULLOUT_SETTLED_CODES as readonly string[]).includes(pullout.statusCode.code)) {
     throw new Error("Check SAP only after the pull-out is sent");
   }
@@ -93,7 +98,7 @@ async function loadPullout(actor: PostingActor, pulloutId: string) {
 }
 
 async function applyLinks(
-  actor: PostingActor,
+  actor: SapCheckActor,
   pullout: LoadedPullout,
   plan: PulloutLinkPlan,
   finishHeader: boolean,
@@ -185,7 +190,7 @@ async function applyLinks(
 
 /** One redelivery DR: a new ISMS delivery at the DR's branch, units PO → DIT there. */
 async function applyRedelivery(
-  actor: PostingActor,
+  actor: SapCheckActor,
   pullout: LoadedPullout,
   redelivery: PulloutRedeliveryTarget,
   codes: { DIT: string; PO: string },
@@ -312,7 +317,7 @@ async function appliedDrEntries(tenantId: string, docEntries: number[]): Promise
 }
 
 export async function checkPulloutInSap(
-  actor: PostingActor,
+  actor: SapCheckActor,
   pulloutId: string,
 ): Promise<PulloutSapCheckResult> {
   const pullout = await loadPullout(actor, pulloutId);
@@ -349,16 +354,32 @@ export async function checkPulloutInSap(
 
 /** List-level Check SAP: every In transit branch pull-out in the actor's area of responsibility. */
 export async function checkInTransitPulloutsInSap(actor: PostingActor): Promise<PulloutSapCheckAllResult> {
-  await authorizePosting(actor, "pullout.checkSap", null);
-  const scope = await resolvePostingBranchScope(actor);
+  return (await checkInTransitPulloutsPage(actor)).result;
+}
+
+/**
+ * Check SAP on In transit branch pull-outs, oldest first: a person's area of responsibility,
+ * or every branch for the scheduled check, which carries on from `options.after`.
+ */
+export async function checkInTransitPulloutsPage(
+  actor: SapCheckActor,
+  options?: PulloutCheckPageOptions,
+): Promise<PulloutCheckPage> {
+  let scope: string[] | null = null;
+  if (!isScheduledSapActor(actor)) {
+    await authorizePosting(actor, "pullout.checkSap", null);
+    scope = await resolvePostingBranchScope(actor);
+  }
+  const order = pulloutCheckOrder(options?.after);
   const pullouts = await prisma.branchPullout.findMany({
     where: {
       tenantId: actor.tenantId,
       statusCode: { code: PULLOUT_WORKFLOW_CODE.in_transit },
       ...(scope === null ? {} : { branchId: { in: scope } }),
+      ...order.where,
     },
-    select: { id: true, pulloutNo: true },
-    orderBy: { createdAt: "asc" },
+    select: { id: true, pulloutNo: true, createdAt: true },
+    orderBy: order.orderBy,
   });
-  return runPulloutSapCheckAll(actor.tenantId, pullouts, (id) => checkPulloutInSap(actor, id));
+  return runPulloutSapCheckPage(actor.tenantId, pullouts, (id) => checkPulloutInSap(actor, id), options);
 }

@@ -723,7 +723,7 @@ function pulloutSaveConfirmCopy(confirm: PulloutSaveConfirm): { question: string
       return {
         question: "Are you sure you want to cancel this pull-out?",
         detail: confirm.sent
-          ? "ISMS checks SAP first. A linked IT is cancelled in SAP and its units go back to STK or DEF. A linked Return is closed in SAP and its units stay Pulled out. Units not in SAP yet go back to STK or DEF. Nothing changes if a SAP document also holds other units or is not linked yet."
+          ? "ISMS checks SAP first. The pull-out becomes Cancelled and its units go back to STK or DEF. Nothing changes if SAP already has an IT or Return for it."
           : "The pull-out becomes Cancelled and its units go back to STK or DEF. Nothing is in SAP yet.",
       };
     case "approve-unit":
@@ -907,8 +907,13 @@ export function PulloutDetailView({
   const showApprove = isReserve && capabilities.canApproveTl;
   const showReject = showApprove && capabilities.canRejectTransfer;
   const showSend = canEditList && detail.status.code === PULLOUT_WORKFLOW_CODE.pending_logistics;
+  // Once Check SAP links a document the pull-out was processed in SAP and can no longer be cancelled.
+  const inSap = detail.lines.some((line) => Boolean(line.sapDocument || line.redelivery));
   const canCancel =
-    capabilities.canManage && inScope(placeScope, detail.place.id) && isPulloutCancellable(detail.status.code);
+    capabilities.canManage &&
+    inScope(placeScope, detail.place.id) &&
+    isPulloutCancellable(detail.status.code) &&
+    !inSap;
   const inTransit = detail.status.code === PULLOUT_WORKFLOW_CODE.in_transit;
   // Receipts and in-transit rejections only exist on pull-outs from before receiving was dropped.
   const showReceipts = detail.lines.some((line) => line.receivedAt || line.rejectedAt);
@@ -1188,7 +1193,7 @@ export function PulloutDetailView({
     if (detail.status.code === PULLOUT_WORKFLOW_CODE.pending_logistics) {
       return (
         <p className="text-sm text-muted-foreground">
-          {returnSlip
+          {returnSlip || !capabilities.canPrint
             ? "Sending puts the units in transit and ends the pull-out."
             : "Save the waybill, courier and schedule to print the slip. Sending puts the units in transit and ends the pull-out."}
         </p>
@@ -1412,7 +1417,9 @@ export function PulloutDetailView({
                 Cancel pull-out
               </Button>
             ) : null}
-            <SlipPrintButton slips={returnSlip ? [returnSlip] : null} />
+            {capabilities.canPrint ? (
+              <SlipPrintButton slips={returnSlip ? [returnSlip] : null} />
+            ) : null}
           </>
         }
       />

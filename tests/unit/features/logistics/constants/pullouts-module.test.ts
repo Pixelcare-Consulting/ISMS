@@ -58,6 +58,7 @@ describe("pull-outs permission module", () => {
       { id: "2b", slug: "pullouts.create", name: "Create branch pull-outs" },
       { id: "2c", slug: "pullouts.approve", name: "Approve branch pull-outs" },
       { id: "2d", slug: "pullouts.manage", name: "Manage branch pull-outs" },
+      { id: "2e", slug: "pullouts.print", name: "Print branch pull-out return slip" },
       {
         id: "3",
         slug: "service_centers.logistics.view",
@@ -82,9 +83,10 @@ describe("pull-outs permission module", () => {
       "Create",
       "Approve",
       "Manage",
+      "Print Return Slip",
     ]);
     expect(groups[1]?.description).toBe(
-      "Opens Pull-outs in Inventory. Create, Approve, and Manage cover new pull-outs, approval, and sending.",
+      "Opens Pull-outs in Inventory. Create, Approve, and Manage cover new pull-outs, approval, and sending. Print shows the Return Slip.",
     );
   });
 
@@ -142,7 +144,7 @@ describe("pull-outs permission module", () => {
       "inventory.monthly_sir.upload_slots",
     ]);
     expect(groups.find((group) => group.moduleName === "Branch inventory")?.description).toBe(
-      "Opens branch Inventory. Approve defect reports decides defects for branches in the person's area of responsibility.",
+      "Opens branch Inventory. Approve defect reports decides defects for branches in the person's area of responsibility. Change to stock returns one defective unit to stock for a branch in that area.",
     );
 
     const monthlySir = flattenNavLinks(
@@ -162,6 +164,7 @@ describe("pull-outs permission module", () => {
       "pullouts.create",
       "pullouts.approve",
       "pullouts.manage",
+      "pullouts.print",
     ]);
     const serviceCenterLogistics = groups.find(
       (group) => group.moduleName === "Service center deliveries and pull-outs",
@@ -224,6 +227,7 @@ describe("pull-outs permission module", () => {
     expect(caps.canApproveTl).toBe(false);
     expect(caps.canRejectTransfer).toBe(false);
     expect(caps.canManage).toBe(false);
+    expect(caps.canPrint).toBe(false);
     expect(resolveLogisticsCapabilities(["pullouts.view"]).canCreate).toBe(false);
     expect(resolveLogisticsCapabilities(["pullouts.view"]).canManage).toBe(false);
   });
@@ -292,6 +296,7 @@ describe("pull-outs permission module", () => {
       canManage: false,
       canApproveTl: false,
       canRejectTransfer: false,
+      canPrint: false,
     });
 
     const transfer = resolveLogisticsCapabilities([slug]);
@@ -336,6 +341,26 @@ describe("pull-outs permission module", () => {
     expect(postingPermissionError(["pullouts.manage"], "pullout.checkSap")).toBeNull();
     expect(postingPermissionError(["pullouts.manage"], "transfer.release")).toMatch(/permission/i);
     expect(postingPermissionError(["pullouts.approve"], "pullout.approve")).toBeNull();
+  });
+
+  it("shows the Return Slip Print button only with Pull-outs Print", () => {
+    for (const permissions of [["pullouts.view"], ["pullouts.create"], ["pullouts.manage"]]) {
+      expect(resolvePulloutCapabilities(permissions).canPrint).toBe(false);
+    }
+    expect(resolvePulloutCapabilities(["pullouts.print"]).canPrint).toBe(true);
+    expect(resolveScPulloutCapabilities([]).canPrint).toBe(true);
+  });
+
+  it("keeps Print on every seeded role and template that could print with View", () => {
+    for (const role of ROLES) {
+      const granted = role.permissions as readonly string[];
+      if (granted.includes("pullouts.view")) expect(granted).toContain("pullouts.print");
+    }
+    for (const template of ROLE_TEMPLATES) {
+      if (template.permissionSlugs.includes("pullouts.view")) {
+        expect(template.permissionSlugs).toContain("pullouts.print");
+      }
+    }
   });
 
   it("gates service center pull-out Approve and Create on their own checkboxes", () => {

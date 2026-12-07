@@ -398,7 +398,7 @@ export function MonthlySirPanel({
   }
 
   function previewUpload() {
-    if (!uploadRow || !uploadFile) return toast.error("Select an Excel file");
+    if (!uploadRow || !uploadFile) return toast.error("Select a spreadsheet file");
     startTransition(async () => {
       const formData = new FormData();
       formData.set("requestId", uploadRow.id);
@@ -847,12 +847,12 @@ export function MonthlySirPanel({
           <DialogHeader>
             <DialogTitle>Upload P-COUNT file</DialogTitle>
             <DialogDescription>
-              Preview checks that each P-Count is DEF, STK, or DU. Serials that are not in the system yet are still accepted.
+              Preview checks that each P-Count is an inventory status. For Transfer is saved as FTR. Excel and CSV files are accepted. Serials that are not in the system yet are still accepted.
             </DialogDescription>
           </DialogHeader>
           <Input
             type="file"
-            accept=".xlsx"
+            accept=".xls,.xlsx,.xlsm,.csv"
             onChange={(event) => {
               setUploadFile(event.target.files?.[0] ?? null);
               setPreview(null);

@@ -133,7 +133,7 @@ export function ScInventoryHomeScreen({
         enableSorting: false,
         cell: ({ row }) => (
           <V2TealLink href={scInventoryHref({ centerId: row.original.center.id, series: seriesId })}>
-            Open service center →
+            Open<span className="hidden md:inline"> service center</span> →
           </V2TealLink>
         ),
         meta: { align: "end", mobile: "primary" },
@@ -150,7 +150,7 @@ export function ScInventoryHomeScreen({
 
   return (
     <div className="space-y-6">
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Inventory totals">
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Inventory totals">
         <V2MetricCard
           variant="white"
           label="Total inventory"
@@ -194,7 +194,7 @@ export function ScInventoryHomeScreen({
         stickyHeader
         chrome="card"
         className="overflow-x-auto"
-        tableClassName="min-w-[48rem]"
+        tableClassName="md:min-w-[48rem]"
         search={{
           value: query,
           onChange: setQuery,

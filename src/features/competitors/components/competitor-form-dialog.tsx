@@ -27,11 +27,6 @@ export interface CompetitorFormOption {
   label: string;
 }
 
-export interface CompetitorModelOption extends CompetitorFormOption {
-  competitorBrandId: string;
-  name: string;
-}
-
 interface CompetitorFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -39,7 +34,6 @@ interface CompetitorFormDialogProps {
   competitors: CompetitorFormOption[];
   branches: CompetitorFormOption[];
   brands: CompetitorFormOption[];
-  models: CompetitorModelOption[];
 }
 
 function toDateInputValue(iso: string) {
@@ -51,6 +45,10 @@ function toDateInputValue(iso: string) {
   return `${yyyy}-${mm}-${dd}`;
 }
 
+function storedModelName(observation?: CompetitorObservationDto | null) {
+  return (observation?.competitorModel?.name ?? observation?.modelName ?? "").toUpperCase();
+}
+
 export function CompetitorFormDialog({
   open,
   onOpenChange,
@@ -58,7 +56,6 @@ export function CompetitorFormDialog({
   competitors,
   branches,
   brands,
-  models,
 }: CompetitorFormDialogProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -75,9 +72,8 @@ export function CompetitorFormDialog({
   const [competitorBrandId, setCompetitorBrandId] = useState(
     observation?.competitorBrandId ?? "",
   );
-  const [competitorModelId, setCompetitorModelId] = useState(
-    observation?.competitorModelId ?? "",
-  );
+  const [modelName, setModelName] = useState(storedModelName(observation));
+  const [category, setCategory] = useState((observation?.category ?? "").toUpperCase());
   const [price, setPrice] = useState(
     observation?.price != null ? String(observation.price) : "",
   );
@@ -88,11 +84,6 @@ export function CompetitorFormDialog({
       ? toDateInputValue(observation.observedAt)
       : toDateInputValue(new Date().toISOString()),
   );
-
-  const filteredModels = useMemo(() => {
-    if (!competitorBrandId) return models;
-    return models.filter((m) => m.competitorBrandId === competitorBrandId);
-  }, [models, competitorBrandId]);
 
   const competitorOptions = useMemo(() => {
     if (!observation?.competitorId) return competitors;
@@ -118,22 +109,6 @@ export function CompetitorFormDialog({
     ];
   }, [brands, observation]);
 
-  const modelOptions = useMemo(() => {
-    if (!observation?.competitorModelId) return filteredModels;
-    if (filteredModels.some((m) => m.id === observation.competitorModelId)) {
-      return filteredModels;
-    }
-    return [
-      {
-        id: observation.competitorModelId,
-        label: `${observation.modelName ?? "Unknown"} (inactive)`,
-        competitorBrandId: observation.competitorBrandId ?? "",
-        name: observation.modelName ?? "",
-      },
-      ...filteredModels,
-    ];
-  }, [filteredModels, observation]);
-
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!competitorId) {
@@ -152,13 +127,30 @@ export function CompetitorFormDialog({
       toast.error("Observed date is required");
       return;
     }
+    if (!competitorBrandId) {
+      toast.error("Brand is required");
+      return;
+    }
+    if (!modelName.trim()) {
+      toast.error("Model is required");
+      return;
+    }
+    if (!category.trim()) {
+      toast.error("Category is required");
+      return;
+    }
+    if (price.trim() === "" || !Number.isFinite(Number(price)) || Number(price) < 0) {
+      toast.error(price.trim() === "" ? "Price is required" : "Price must be zero or greater");
+      return;
+    }
 
     const payload = {
       competitorId,
       branchId,
-      competitorBrandId: competitorBrandId || null,
-      competitorModelId: competitorModelId || null,
-      price: price === "" ? null : price,
+      competitorBrandId,
+      modelName: modelName.trim(),
+      category: category.trim(),
+      price,
       promotion: promotion.trim() || null,
       notes: notes.trim() || null,
       observedAt: new Date(`${observedAt}T12:00:00`),
@@ -224,35 +216,46 @@ export function CompetitorFormDialog({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <SearchableSelect
-              label="Brand (optional)"
+              label="Brand"
               id="competitorBrandId"
               options={brandOptions.map((b) => ({ id: b.id, label: b.label }))}
               value={competitorBrandId}
-              onChange={(next) => {
-                setCompetitorBrandId(next);
-                setCompetitorModelId("");
-              }}
-              allowClear
-              placeholder="—"
+              onChange={setCompetitorBrandId}
+              placeholder="Select brand"
               searchPlaceholder="Search brands…"
               disabled={pending}
             />
-            <SearchableSelect
-              label="Model (optional)"
-              id="competitorModelId"
-              options={modelOptions.map((m) => ({ id: m.id, label: m.label }))}
-              value={competitorModelId}
-              onChange={setCompetitorModelId}
-              allowClear
-              placeholder="—"
-              searchPlaceholder="Search models…"
-              disabled={pending}
-            />
+            <div className="space-y-2">
+              <Label htmlFor="modelName">Model</Label>
+              <Input
+                id="modelName"
+                value={modelName}
+                onChange={(e) => setModelName(e.target.value.toUpperCase())}
+                maxLength={255}
+                placeholder="MODEL"
+                autoCapitalize="characters"
+                className="uppercase"
+                disabled={pending}
+              />
+            </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="price">Price (optional)</Label>
+              <Label htmlFor="category">Category</Label>
+              <Input
+                id="category"
+                value={category}
+                onChange={(e) => setCategory(e.target.value.toUpperCase())}
+                maxLength={120}
+                placeholder="CATEGORY"
+                autoCapitalize="characters"
+                className="uppercase"
+                disabled={pending}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="price">Price</Label>
               <Input
                 id="price"
                 type="number"
@@ -261,18 +264,21 @@ export function CompetitorFormDialog({
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
                 placeholder="0.00"
+                disabled={pending}
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="promotion">Promotion (optional)</Label>
-              <Input
-                id="promotion"
-                value={promotion}
-                onChange={(e) => setPromotion(e.target.value)}
-                maxLength={255}
-                placeholder="Promo name or offer"
-              />
-            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="promotion">Promotion (optional)</Label>
+            <Input
+              id="promotion"
+              value={promotion}
+              onChange={(e) => setPromotion(e.target.value)}
+              maxLength={255}
+              placeholder="Promo name or offer"
+              disabled={pending}
+            />
           </div>
 
           <div className="space-y-2">

@@ -270,7 +270,7 @@ export function ScInventoryCenterScreen({
         stickyHeader
         chrome="card"
         className="overflow-x-auto"
-        tableClassName="min-w-[48rem]"
+        tableClassName="md:min-w-[48rem]"
         renderRowActions={renderRowActions}
         search={{
           value: query,

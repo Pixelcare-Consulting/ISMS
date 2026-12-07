@@ -14,6 +14,12 @@ describe("buildSalesPageHref", () => {
     ).toBe("/sales?tab=service-center&page=2&status=service_returned&q=SI+9");
   });
 
+  it("keeps branch and date filters after search", () => {
+    expect(
+      buildSalesPageHref({ q: "SI", branch: "b1", from: "2026-12-01", to: "2026-12-31" }),
+    ).toBe("/sales?q=SI&branch=b1&from=2026-12-01&to=2026-12-31");
+  });
+
   it("is the bare list path with nothing set", () => {
     expect(buildSalesPageHref({})).toBe("/sales");
   });

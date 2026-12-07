@@ -5,6 +5,7 @@ import type { SalesListSort } from "@/features/sales/repositories/sales.reposito
 import { toSaleDetailsPayload } from "@/features/sales/services/sale-details-payload";
 import { computeSalesKpis } from "@/features/sales/services/sales-kpi.service";
 import { listSalesLines } from "@/features/sales/services/sales-list.service";
+import { parseSalesListFilters } from "@/features/sales/utils/sales-list-filters";
 import { SC_SALES_ACCESS } from "@/features/service-center-ops/constants/sc-permissions";
 import { scSalesRepository } from "@/features/service-center-ops/repositories/sc-sales.repository";
 import { resolveScIdsForUser } from "@/features/service-center-ops/services/sc-scope";
@@ -37,7 +38,10 @@ async function scScopeForSession(session: {
   );
 }
 
+/** Service center tab: the date filter applies; Branch does not (the sold place is a service center). */
 export async function listScSalesAction(input?: {
+  from?: string;
+  to?: string;
   page?: number;
   limit?: number;
   sort?: string;
@@ -49,12 +53,14 @@ export async function listScSalesAction(input?: {
   const tenantId = session.user.tenantId;
   const scopedIds = await scScopeForSession(session);
   const field = input?.sort as SalesListSort | undefined;
+  const { from, to } = parseSalesListFilters(input ?? {});
+  const saleDate = { from, to };
   return listSalesLines(
     {
       listLines: (pagination, sort) =>
-        scSalesRepository.listLines(tenantId, scopedIds, pagination, sort),
+        scSalesRepository.listLines(tenantId, scopedIds, pagination, sort, saleDate),
       listStatusSources: (sort) =>
-        scSalesRepository.listStatusSources(tenantId, scopedIds, sort),
+        scSalesRepository.listStatusSources(tenantId, scopedIds, sort, saleDate),
       listLinesByIds: (ids) => scSalesRepository.listLinesByIds(tenantId, scopedIds, ids),
     },
     {
@@ -71,11 +77,19 @@ export async function listScSalesAction(input?: {
   );
 }
 
-export async function getScSalesKpisAction(q?: string) {
+export async function getScSalesKpisAction(
+  input: { q?: string; from?: string; to?: string } = {},
+) {
   const session = await requireAnyPermission([...SC_SALES_ACCESS]);
   const scopedIds = await scScopeForSession(session);
-  const sources = await scSalesRepository.listStatusSources(session.user.tenantId, scopedIds);
-  return computeSalesKpis(session.user.tenantId, sources, q);
+  const { from, to } = parseSalesListFilters(input);
+  const sources = await scSalesRepository.listStatusSources(
+    session.user.tenantId,
+    scopedIds,
+    undefined,
+    { from, to },
+  );
+  return computeSalesKpis(session.user.tenantId, sources, input.q, Boolean(from || to));
 }
 
 export async function getScSaleDetailsAction(saleId: string) {

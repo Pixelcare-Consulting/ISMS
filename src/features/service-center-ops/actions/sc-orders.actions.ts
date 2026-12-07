@@ -16,6 +16,7 @@ import { scOpsRepository } from "@/features/service-center-ops/repositories/sc-o
 import {
   SAP_CODE_MAX,
   SC_ORDER_PO_NUMBER_MAX,
+  SC_ORDER_WAREHOUSE_REQUIRED,
   isScOrderApprovable,
 } from "@/features/service-center-ordering/constants";
 import { loadScOrderWorksheet } from "@/features/service-center-ordering/services/sc-order-worksheet";
@@ -67,7 +68,7 @@ const createOrderSchema = z.object({
   serviceCenterId: z.string().min(1),
   serviceCenterLocationId: z.string().min(1).optional().nullable(),
   cardCode: z.string().trim().max(SAP_CODE_MAX).optional().nullable(),
-  warehouseCode: z.string().trim().max(SAP_CODE_MAX).optional().nullable(),
+  warehouseCode: z.string().trim().min(1, SC_ORDER_WAREHOUSE_REQUIRED).max(SAP_CODE_MAX),
   poNumber: z.string().trim().max(SC_ORDER_PO_NUMBER_MAX).optional().nullable(),
   projectCode: z.string().trim().max(SAP_CODE_MAX).optional().nullable(),
   notes: z.string().max(500).optional().nullable(),
@@ -253,16 +254,17 @@ export async function listModelsForScOrderAction(query?: string) {
 
 /**
  * The models the service-center order form lists: what SAP has available in the chosen
- * source warehouse (a listed one; empty means the primary).
+ * source warehouse, which must be a listed one.
  */
 export async function getScOrderWorksheetAction(warehouseCode: unknown) {
   const session = await requirePermission(SC_ORDERS_CREATE);
   const parsed = z.string().trim().max(SAP_CODE_MAX).safeParse(warehouseCode ?? "");
   if (!parsed.success) return { error: "Invalid warehouse code" };
+  if (!parsed.data) return { error: SC_ORDER_WAREHOUSE_REQUIRED };
   try {
     const code = await scOrderingSettingsService.resolveWarehouseCode(
       session.user.tenantId,
-      parsed.data || null,
+      parsed.data,
     );
     return { success: true as const, data: await loadScOrderWorksheet(session.user.tenantId, code) };
   } catch (e) {

@@ -68,6 +68,270 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.106.1",
+    date: "2026-12-07",
+    releasedAt: "2026-12-07T18:45:00+08:00",
+    title: "Sales report and shelf-plan markers",
+    highlights: [
+      "Sales & Returns now includes the sales from My sales, and you can pick a branch.",
+      "The sales report shows the model code and the model name separately, and the sale amount is the model price.",
+      "On create order, a model that is not on the planogram is marked on its row.",
+    ],
+    changes: [
+      {
+        type: "improvement",
+        description:
+          "My sales is part of Sales & Returns. Pick one branch, or leave it on all of your branches. The old My sales page opens Sales & Returns.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Sales & Returns lists the model code and the model name in their own columns. The sale amount is the model price. You also see who created the sale, the sale type, the payment type, and the date it was created. A sale still waiting for a serial shows TO-FOLLOW.",
+      },
+      {
+        type: "improvement",
+        description:
+          "When you create an order, each model that is not on the planogram is marked Not on Planogram on that row.",
+      },
+    ],
+  },
+  {
+    version: "0.106.0",
+    date: "2026-12-07",
+    releasedAt: "2026-12-07T17:10:00+08:00",
+    title: "Return a defective unit to stock",
+    highlights: [
+      "A defective unit can go back into stock when you are allowed to.",
+      "Inventory search and problem lists are easier to scan.",
+      "Branch inventory is easier to open on a phone.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Someone allowed to change a unit to stock can put a defective unit back in stock and see the picture that was attached.",
+      },
+      {
+        type: "improvement",
+        description: "Searching a serial on Inventory shows the branch that has it.",
+      },
+      {
+        type: "improvement",
+        description: "Defect problem lists can be searched.",
+      },
+      {
+        type: "fix",
+        description:
+          "On a phone, each branch has Open branch, and after you open it the serial number is on the screen.",
+      },
+    ],
+  },
+  {
+    version: "0.105.0",
+    date: "2026-12-07",
+    releasedAt: "2026-12-07T16:50:00+08:00",
+    title: "Check SAP runs on a schedule",
+    highlights: [
+      "ISMS now runs Check SAP for deliveries and pull-outs on its own, so new ITs, DRs, and Returns show up without anyone pressing the button.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Settings → SAP integration has a Scheduled checks section. By default, deliveries are checked every 10 minutes and pull-outs at 10:00 AM and 10:00 PM, Philippine time.",
+      },
+      {
+        type: "feature",
+        description:
+          "Each check can run every few minutes or hours, or at the times of day you choose. You can also turn it off. The section shows when each check last ran and what it found.",
+      },
+      {
+        type: "feature",
+        description:
+          "When a scheduled check brings something in or finds a problem, the people who handle that module get a notification.",
+      },
+      {
+        type: "improvement",
+        description:
+          "A new Manage scheduled checks option in Roles decides who can change the schedule. Roles that already manage the SAP integration have it.",
+      },
+      {
+        type: "improvement",
+        description: "The Check SAP buttons still work any time.",
+      },
+    ],
+  },
+  {
+    version: "0.104.1",
+    date: "2026-12-07",
+    releasedAt: "2026-12-07T16:48:00+08:00",
+    title: "Order, pull-out, and sale rules, and tidier phone screens",
+    highlights: [
+      "Service center orders no longer pick a source warehouse for you.",
+      "Printing the Return Slip has its own option in Roles.",
+    ],
+    changes: [
+      {
+        type: "improvement",
+        description:
+          "When you create a service center order, choose the source warehouse yourself. No warehouse is preselected, and the order cannot be created without one.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Print Return Slip on branch pull-outs is a separate option in Roles. Every role that could view pull-outs keeps it until an administrator turns it off.",
+      },
+      {
+        type: "improvement",
+        description:
+          "A pull-out can no longer be cancelled once SAP has an IT or Return for it. The Cancel button is hidden from then on.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The sale amount must be filled in when you add transaction details. Enter 0 for a free item.",
+      },
+      {
+        type: "improvement",
+        description:
+          "On phones, status cards and row details show in two columns across all modules, so more fits on the screen. Long serial numbers on Sales wrap instead of being cut off.",
+      },
+      {
+        type: "fix",
+        description:
+          "The branch template lists each branch's dealer by name. On import, a dealer name shared by more than one dealer keeps the branch's current dealer. To move a branch to one of those dealers, enter the dealer's SAP code.",
+      },
+    ],
+  },
+  {
+    version: "0.104.0",
+    date: "2026-12-07",
+    releasedAt: "2026-12-07T16:46:00+08:00",
+    title: "Filter Sales, Deliveries, and reports by branch and date",
+    highlights: [
+      "Sales can be narrowed to a branch and a date range, with This month and Last month shortcuts.",
+      "Deliveries can be filtered by the date Supply Planning approved the order.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "On Sales, filter by branch and by sale date. The status cards count only the matching sales, and the amount under each card covers the dates you picked.",
+      },
+      {
+        type: "feature",
+        description:
+          "On Deliveries, filter by SP approval date and by status, and sort by the SP approved column.",
+      },
+      {
+        type: "feature",
+        description:
+          "The Order summary and Daily stock reports have a branch selector. Leave it empty to include all your assigned branches.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The Sales and Deliveries filters sit in the table toolbar, next to search.",
+      },
+    ],
+  },
+  {
+    version: "0.103.0",
+    date: "2026-12-07",
+    releasedAt: "2026-12-07T12:21:00+08:00",
+    title: "Guides on Profile Settings",
+    highlights: ["Profile Settings now includes guides."],
+    changes: [
+      {
+        type: "feature",
+        description: "Open a guide to watch a video or follow a link.",
+      },
+      {
+        type: "feature",
+        description:
+          "Add a video or a link, change it, or remove it. An administrator decides who can change guides and who can only open them.",
+      },
+    ],
+  },
+  {
+    version: "0.102.3",
+    date: "2026-12-07",
+    releasedAt: "2026-12-07T11:00:00+08:00",
+    title: "P-Count from your spreadsheet",
+    highlights: [
+      "Start a P-Count from a spreadsheet you already have.",
+      "The filled count and the variance file cover the whole branch, with remarks that name the real status.",
+      "Downloads line up with the model code, and Processed Orders includes the SAP document number.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "You can upload a P-Count from Excel or CSV, not only the sheet downloaded from Monthly SIR.",
+      },
+      {
+        type: "feature",
+        description: "Processed Orders shows the SAP ITR or SO number.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The filled P-Count and the variance file list every unit at the branch together with the units on the uploaded file.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Remarks name the real status, such as IN FILE NOT IN DEF and IN FILE NOT IN DU.",
+      },
+      {
+        type: "improvement",
+        description: "The blank template shows the branch name.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Downloaded reports show the model code, not the long description.",
+      },
+      {
+        type: "fix",
+        description:
+          "The system status on the sheet stays the status in ISMS. The P-Count column shows the status from the file.",
+      },
+    ],
+  },
+  {
+    version: "0.102.2",
+    date: "2026-12-07",
+    releasedAt: "2026-12-07T10:00:00+08:00",
+    title: "Market Survey stays on your branches",
+    highlights: [
+      "Log a category with each competitor price, saved in capital letters.",
+      "Market Survey shows only the branches assigned to your account.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Each market observation has a category. It is stored in capital letters and appears in the list and the downloaded report.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Brand, model, and price are required. Type the model in capital letters. Promotion and notes stay optional.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Competitor brands are a brand list only. Observations already saved still show their model name.",
+      },
+      {
+        type: "fix",
+        description:
+          "Market Survey, its totals, and the branch filter no longer open every branch when you can log observations. With no branches assigned, the list is empty. People who manage branches still see every branch.",
+      },
+    ],
+  },
+  {
     version: "0.102.1",
     date: "2026-12-06",
     releasedAt: "2026-12-06T15:55:00+08:00",

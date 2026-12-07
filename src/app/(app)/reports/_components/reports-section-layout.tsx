@@ -21,10 +21,10 @@ function resolveReportsDescription(pathname: string): string {
     return "Upload dealer DR files to a staging table, then process SALE (STK→SLD) or RETURN (SLD/RSV→STK) per serial.";
   }
   if (pathname.startsWith("/reports/my-sales")) {
-    return "Your branch's sales for a period, with each unit's status and a model total, as a PDF.";
+    return "Each sale line, including your branches' sales, with price, who created it, and branch details.";
   }
   if (pathname.startsWith("/reports/sales")) {
-    return "Each sale line with customer, price, delivery receipt, and branch details.";
+    return "Each sale line, including your branches' sales, with price, who created it, and branch details.";
   }
   if (pathname.startsWith("/reports/order-summary")) {
     return "Every order request for a day or range, by status, with requested and approved totals.";

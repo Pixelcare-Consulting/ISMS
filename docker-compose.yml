@@ -96,8 +96,23 @@ services:
         condition: service_healthy
     entrypoint: ["/bin/sh", "-c"]
     # $$ defers to the container's shell, so both values come from the env file.
+    # Two loops, so a long scheduled check never delays the others:
+    # - every minute: sap-schedule, which runs the delivery and pull-out Check SAP when the
+    #   schedules in Settings -> SAP integration say so (ticks with nothing due print nothing);
+    # - every SAP_CHECK_INTERVAL_SECONDS: SAP change notices, AI automations, idle accounts.
     command:
       - |
+        while true; do
+          sleep 60
+          out="$$(curl -fsS -m 290 \
+            -H "Authorization: Bearer $$CRON_SECRET" \
+            http://app:3000/api/cron/sap-schedule)" \
+            || echo "[cron] sap-schedule failed ($$(date -u +%FT%TZ))"
+          case "$$out" in
+            ""|*'"tenants":[]'*) ;;
+            *) echo "$$out" ;;
+          esac
+        done &
         interval="$${SAP_CHECK_INTERVAL_SECONDS:-600}"
         while true; do
           sleep "$$interval"
@@ -105,11 +120,6 @@ services:
             -H "Authorization: Bearer $$CRON_SECRET" \
             http://app:3000/api/cron/sap-check \
             || echo "[cron] sap-check failed ($(date -u +%FT%TZ))"
-          echo
-          curl -fsS -m 290 \
-            -H "Authorization: Bearer $$CRON_SECRET" \
-            http://app:3000/api/cron/sap-follow \
-            || echo "[cron] sap-follow failed ($(date -u +%FT%TZ))"
           echo
           curl -fsS -m 290 \
             -H "Authorization: Bearer $$CRON_SECRET" \

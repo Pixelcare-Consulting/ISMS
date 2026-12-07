@@ -13,6 +13,10 @@ import {
 } from "@/components/ui/dialog";
 import { DefectProblemChecklist } from "@/features/inventory/components/defect-problem-checklist";
 import {
+  DefectPhotoPicker,
+  type StagedDefectPhoto,
+} from "@/features/inventory/components/defect-photo-picker";
+import {
   branchStatusTargets,
   projectDisplayUnitMove,
   projectReturnToStockMove,
@@ -32,7 +36,7 @@ interface StatusConfirmDialogProps {
   sourceStatus: BranchChangeableStatus;
   initialKind?: StatusConfirmKind;
   onOpenChange: (open: boolean) => void;
-  onConfirm: (kind: StatusConfirmKind, reason: string) => void;
+  onConfirm: (kind: StatusConfirmKind, reason: string, photos: StagedDefectPhoto[]) => void;
 }
 
 const TARGET_COPY: Record<
@@ -110,6 +114,7 @@ export function StatusConfirmDialog({
   const startingKind = legalKind(initialKind, sourceStatus);
   const [kind, setKind] = useState<StatusConfirmKind>(startingKind);
   const [reason, setReason] = useState("");
+  const [photos, setPhotos] = useState<StagedDefectPhoto[]>([]);
 
   const targets = branchStatusTargets(sourceStatus);
   const displayMove = projectDisplayUnitMove(units.length, statuses);
@@ -130,6 +135,7 @@ export function StatusConfirmDialog({
         onOpenChange(next);
         if (!next) {
           setReason("");
+          setPhotos([]);
           setKind(startingKind);
         }
       }}
@@ -192,7 +198,10 @@ export function StatusConfirmDialog({
         </div>
 
         {kind === "defect" ? (
-          <DefectProblemChecklist disabled={busy} onReasonChange={setReason} />
+          <>
+            <DefectProblemChecklist disabled={busy} onReasonChange={setReason} />
+            <DefectPhotoPicker disabled={busy} photos={photos} onPhotosChange={setPhotos} />
+          </>
         ) : null}
 
         <div className="rounded-lg border border-amber-200 bg-amber-50/90 px-3 py-3 text-sm text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100">
@@ -233,7 +242,9 @@ export function StatusConfirmDialog({
                 "bg-teal-600 hover:bg-teal-700 dark:bg-teal-500",
               kind === "defect" && "bg-rose-700 hover:bg-rose-800 dark:bg-rose-600",
             )}
-            onClick={() => onConfirm(kind, kind === "defect" ? reason.trim() : "")}
+            onClick={() =>
+              onConfirm(kind, kind === "defect" ? reason.trim() : "", kind === "defect" ? photos : [])
+            }
           >
             {confirmLabel(kind, busy)}
           </Button>

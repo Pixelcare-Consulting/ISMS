@@ -386,4 +386,22 @@ export const defectService = {
       branchInventoryId,
     );
   },
+
+  getDefectPicture(
+    tenantId: string,
+    branchInventoryId: string,
+    scope: "open" | "latest",
+  ) {
+    if (!branchInventoryId) return Promise.resolve(null);
+    switch (scope) {
+      case "open":
+        return defectRepository.findOpenPendingWithPhotos(tenantId, branchInventoryId);
+      case "latest":
+        return defectRepository.findLatestWithPhotos(tenantId, branchInventoryId);
+      default: {
+        const unexpected: never = scope;
+        return unexpected;
+      }
+    }
+  },
 };

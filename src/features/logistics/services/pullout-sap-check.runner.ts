@@ -32,7 +32,7 @@ import { logger } from "@/lib/shared/logger";
  * create the IT or Return by hand with the pull-out number in the row UDF; this finds them,
  * links each unit (DIT → PO, header Pulled out once every unit is in SAP), then follows any
  * DR that redelivers a pulled-out unit. Each pull-out kind supplies its own ledger writes.
- * Manual on purpose: SAP reads only run when a person asks.
+ * Runs when a person asks, or on the schedule set in Settings → SAP integration.
  */
 
 const NOT_CONNECTED =
@@ -247,4 +247,53 @@ export async function runPulloutSapCheckAll(
     }
   }
   return result;
+}
+
+/** Where a list-level run that ran out of time carries on: the last pull-out it checked. */
+export type PulloutCheckCursor = {
+  createdAt: string;
+  id: string;
+};
+
+export interface PulloutCheckPage {
+  result: PulloutSapCheckAllResult;
+  /** Every pull-out in the list was checked. */
+  finished: boolean;
+  /** When not finished: the next run starts after this one (null = from the start). */
+  resumeAfter: PulloutCheckCursor | null;
+}
+
+export interface PulloutCheckPageOptions {
+  /** Start after this pull-out (a scheduled run carrying on). */
+  after?: PulloutCheckCursor | null;
+  budgetMs?: number;
+}
+
+/** In transit pull-outs, oldest first, after `after`: the order a list-level run checks them. */
+export function pulloutCheckOrder(after: PulloutCheckCursor | null | undefined) {
+  const createdAt = after ? new Date(after.createdAt) : null;
+  return {
+    where:
+      after && createdAt
+        ? { OR: [{ createdAt: { gt: createdAt } }, { createdAt, id: { gt: after.id } }] }
+        : {},
+    orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }],
+  };
+}
+
+/** `runPulloutSapCheckAll`, plus where to carry on when the budget ran out. */
+export async function runPulloutSapCheckPage(
+  tenantId: string,
+  pullouts: readonly { id: string; pulloutNo: string; createdAt: Date }[],
+  checkOne: (pulloutId: string) => Promise<PulloutSapCheckResult>,
+  options?: PulloutCheckPageOptions,
+): Promise<PulloutCheckPage> {
+  const result = await runPulloutSapCheckAll(tenantId, pullouts, checkOne, { budgetMs: options?.budgetMs });
+  if (result.checked >= result.total) return { result, finished: true, resumeAfter: null };
+  const last = result.checked > 0 ? pullouts[result.checked - 1] : undefined;
+  return {
+    result,
+    finished: false,
+    resumeAfter: last ? { createdAt: last.createdAt.toISOString(), id: last.id } : (options?.after ?? null),
+  };
 }

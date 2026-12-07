@@ -1,4 +1,5 @@
 import { DEFAULT_TABLE_PAGE_SIZE } from "@/components/data-table/table-page-size";
+import type { SalesListFilters } from "@/features/sales/utils/sales-list-filters";
 
 /**
  * Sales Transactions tabs. Branch sales are the default; the Service Center tab lists the
@@ -16,8 +17,11 @@ export function parseSalesPageTab(value: string | null | undefined): SalesPageTa
     : null;
 }
 
-/** Sales list URL. Omits default page, page size, and tab. Status and search are omitted when cleared. */
-export function buildSalesPageHref(input: {
+/**
+ * Sales list URL. Omits default page, page size, and tab. Status, search, branch, and
+ * dates are omitted when cleared.
+ */
+export function buildSalesPageHref(input: SalesListFilters & {
   /** List page path. Defaults to branch Sales (`/sales`). */
   basePath?: string;
   /** Sales Transactions tab; the branch tab is the default and is left out. */
@@ -41,6 +45,9 @@ export function buildSalesPageHref(input: {
   if (input.status) params.set("status", input.status);
   const q = input.q?.trim();
   if (q) params.set("q", q);
+  if (input.branch) params.set("branch", input.branch);
+  if (input.from) params.set("from", input.from);
+  if (input.to) params.set("to", input.to);
   const basePath = input.basePath ?? "/sales";
   const query = params.toString();
   return query ? `${basePath}?${query}` : basePath;

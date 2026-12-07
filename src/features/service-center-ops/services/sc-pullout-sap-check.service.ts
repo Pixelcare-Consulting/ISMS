@@ -10,7 +10,11 @@ import {
   type PulloutSapCheckResult,
 } from "@/features/logistics/lib/pullout-sap-document";
 import type { PulloutSapCheckAllResult } from "@/features/logistics/lib/pullout-sap-check-all";
-import type { PostingActor } from "@/features/logistics/services/posting-support";
+import {
+  isScheduledSapActor,
+  type PostingActor,
+  type SapCheckActor,
+} from "@/features/logistics/services/posting-support";
 import {
   PULLOUT_LINE_CHECKLIST_SELECT,
   pulloutLineDetailsBySerial,
@@ -19,9 +23,12 @@ import {
 import { writePulloutHistory } from "@/features/logistics/services/pullout-posting.service";
 import {
   PULLOUT_SAP_CHECK_CLAIM_LOST as CLAIM_LOST,
+  pulloutCheckOrder,
   pulloutSapCheckCodeIds,
   runPulloutSapCheck,
-  runPulloutSapCheckAll,
+  runPulloutSapCheckPage,
+  type PulloutCheckPage,
+  type PulloutCheckPageOptions,
   type PulloutRedeliveryApplied,
   type PulloutRedeliveryTarget,
 } from "@/features/logistics/services/pullout-sap-check.runner";
@@ -53,7 +60,7 @@ type Codes = { DIT: string; PO: string };
 type DeliveryCodes = { pending: string; partial: string; accepted: string };
 type LoadedPullout = Awaited<ReturnType<typeof loadPullout>>;
 
-async function loadPullout(actor: PostingActor, pulloutId: string) {
+async function loadPullout(actor: SapCheckActor, pulloutId: string) {
   const pullout = await prisma.serviceCenterPullout.findFirst({
     where: { id: pulloutId, tenantId: actor.tenantId },
     select: {
@@ -74,7 +81,7 @@ async function loadPullout(actor: PostingActor, pulloutId: string) {
     },
   });
   if (!pullout?.statusCode) throw new Error("Pull-out not found");
-  await authorizeScPullout(actor, "checkSap", pullout.serviceCenterId);
+  if (!isScheduledSapActor(actor)) await authorizeScPullout(actor, "checkSap", pullout.serviceCenterId);
   if (!(PULLOUT_SETTLED_CODES as readonly string[]).includes(pullout.statusCode.code)) {
     throw new Error("Check SAP only after the pull-out is sent");
   }
@@ -100,7 +107,7 @@ async function loadPullout(actor: PostingActor, pulloutId: string) {
 }
 
 async function applyLinks(
-  actor: PostingActor,
+  actor: SapCheckActor,
   pullout: LoadedPullout,
   plan: PulloutLinkPlan,
   finishHeader: boolean,
@@ -203,7 +210,7 @@ async function deliveryCodeIds(tenantId: string): Promise<DeliveryCodes> {
  * adds to the delivery made the first time.
  */
 async function applyRedelivery(
-  actor: PostingActor,
+  actor: SapCheckActor,
   pullout: LoadedPullout,
   redelivery: PulloutRedeliveryTarget,
   codes: Codes,
@@ -320,7 +327,7 @@ async function applyRedelivery(
 }
 
 export async function checkScPulloutInSap(
-  actor: PostingActor,
+  actor: SapCheckActor,
   pulloutId: string,
 ): Promise<PulloutSapCheckResult> {
   const pullout = await loadPullout(actor, pulloutId);
@@ -364,16 +371,32 @@ export async function checkScPulloutInSap(
 
 /** List-level Check SAP: every In transit SC pull-out in the actor's area of responsibility. */
 export async function checkInTransitScPulloutsInSap(actor: PostingActor): Promise<PulloutSapCheckAllResult> {
-  await authorizeScPullout(actor, "checkSap", null);
-  const scope = await resolveScIdsForUser(actor.tenantId, actor.userId, actor.permissions);
+  return (await checkInTransitScPulloutsPage(actor)).result;
+}
+
+/**
+ * Check SAP on In transit SC pull-outs, oldest first: a person's area of responsibility, or
+ * every center for the scheduled check, which carries on from `options.after`.
+ */
+export async function checkInTransitScPulloutsPage(
+  actor: SapCheckActor,
+  options?: PulloutCheckPageOptions,
+): Promise<PulloutCheckPage> {
+  let scope: string[] | null = null;
+  if (!isScheduledSapActor(actor)) {
+    await authorizeScPullout(actor, "checkSap", null);
+    scope = await resolveScIdsForUser(actor.tenantId, actor.userId, actor.permissions);
+  }
+  const order = pulloutCheckOrder(options?.after);
   const pullouts = await prisma.serviceCenterPullout.findMany({
     where: {
       tenantId: actor.tenantId,
       statusCode: { code: PULLOUT_WORKFLOW_CODE.in_transit },
       ...(scope === null ? {} : { serviceCenterId: { in: scope } }),
+      ...order.where,
     },
-    select: { id: true, pulloutNo: true },
-    orderBy: { createdAt: "asc" },
+    select: { id: true, pulloutNo: true, createdAt: true },
+    orderBy: order.orderBy,
   });
-  return runPulloutSapCheckAll(actor.tenantId, pullouts, (id) => checkScPulloutInSap(actor, id));
+  return runPulloutSapCheckPage(actor.tenantId, pullouts, (id) => checkScPulloutInSap(actor, id), options);
 }

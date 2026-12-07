@@ -29,6 +29,21 @@ export type DefectReportListRow = Prisma.BranchDefectReportGetPayload<{
   include: typeof reportListInclude;
 }>;
 
+const defectPictureSelect = {
+  id: true,
+  status: true,
+  reason: true,
+  reportedAt: true,
+  photos: {
+    orderBy: { sortOrder: "asc" as const },
+    select: { fileName: true, storagePath: true },
+  },
+} satisfies Prisma.BranchDefectReportSelect;
+
+export type DefectPictureRow = Prisma.BranchDefectReportGetPayload<{
+  select: typeof defectPictureSelect;
+}>;
+
 export const defectRepository = {
   findOpenPendingByBranchInventoryId(
     tenantId: string,
@@ -40,6 +55,26 @@ export const defectRepository = {
         branchInventoryId,
         status: "pending_inspection",
       },
+    });
+  },
+
+  findOpenPendingWithPhotos(tenantId: string, branchInventoryId: string) {
+    return prisma.branchDefectReport.findFirst({
+      where: {
+        tenantId,
+        branchInventoryId,
+        status: "pending_inspection",
+      },
+      orderBy: { reportedAt: "desc" },
+      select: defectPictureSelect,
+    });
+  },
+
+  findLatestWithPhotos(tenantId: string, branchInventoryId: string) {
+    return prisma.branchDefectReport.findFirst({
+      where: { tenantId, branchInventoryId },
+      orderBy: { reportedAt: "desc" },
+      select: defectPictureSelect,
     });
   },
 

@@ -48,7 +48,7 @@ function actionError(error: unknown, fallback: string) {
 async function uploadBuffer(formData: FormData) {
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) {
-    throw new Error("Select a P-COUNT Excel file");
+    throw new Error("Select a P-COUNT spreadsheet (.xls, .xlsx, .xlsm, or .csv)");
   }
   if (file.size > MAX_UPLOAD_BYTES) {
     throw new Error("The file is larger than 10 MB");

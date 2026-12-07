@@ -25,7 +25,7 @@ export default async function CompetitorsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Competitors"
-        description="Manual market price observations by competitor and product. Choose a branch from your AOR."
+        description="Manual market price observations for the branches in your area of responsibility."
       />
       <CompetitorKpisStrip kpis={kpis} />
       <CompetitorsTable
@@ -35,7 +35,6 @@ export default async function CompetitorsPage() {
         branches={options.branches}
         aorBranches={options.aorBranches}
         brands={options.brands}
-        models={options.models}
       />
     </div>
   );

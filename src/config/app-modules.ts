@@ -196,8 +196,12 @@ export const appModules: AppModule[] = [
     route: "/settings/sap-integration",
     slugPrefix: "sap",
     navPermission: "sap.manage",
-    description: "SAP outbound integration queue",
-    actions: permissionActions("view", "manage"),
+    description:
+      "SAP outbound integration queue. Scheduled checks sets when ISMS checks SAP on its own for deliveries and pull-outs.",
+    actions: [
+      ...permissionActions("view", "manage"),
+      { value: "schedule", label: "Manage scheduled checks" },
+    ],
   },
   {
     id: "master_data",
@@ -243,10 +247,11 @@ export const appModules: AppModule[] = [
     navPermission: "inventory.view",
     area: "Inventory",
     description:
-      "Opens branch Inventory. Approve defect reports decides defects for branches in the person's area of responsibility.",
+      "Opens branch Inventory. Approve defect reports decides defects for branches in the person's area of responsibility. Change to stock returns one defective unit to stock for a branch in that area.",
     actions: [
       ...permissionActions("view", "manage"),
       { value: "defect.approve", label: "Approve defect reports" },
+      { value: "change_to_stock", label: "Change to stock" },
     ],
   },
   {
@@ -329,8 +334,11 @@ export const appModules: AppModule[] = [
     navPermission: "pullouts.view",
     area: "Inventory",
     description:
-      "Opens Pull-outs in Inventory. Create, Approve, and Manage cover new pull-outs, approval, and sending.",
-    actions: permissionActions("view", "create", "approve", "manage"),
+      "Opens Pull-outs in Inventory. Create, Approve, and Manage cover new pull-outs, approval, and sending. Print shows the Return Slip.",
+    actions: [
+      ...permissionActions("view", "create", "approve", "manage"),
+      { value: "print", label: "Print Return Slip" },
+    ],
   },
   {
     id: "service_centers_inventory",
@@ -538,6 +546,15 @@ export const appModules: AppModule[] = [
     slugPrefix: "competitors",
     navPermission: "competitors.view",
     description: "Competitor price and market observations",
+    actions: permissionActions("view", "manage"),
+  },
+  {
+    id: "guides",
+    name: "Guides",
+    route: "/settings/profile",
+    slugPrefix: "guides",
+    navPermission: "guides.view",
+    description: "Videos and links on Profile Settings",
     actions: permissionActions("view", "manage"),
   },
 ];

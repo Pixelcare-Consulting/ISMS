@@ -1,6 +1,7 @@
 import { auditService } from "@/features/audit/services/audit.service";
 import { aorService } from "@/features/aors/services/aor.service";
 import { branchRepository } from "@/features/branches/repositories/branch.repository";
+import { CHANGE_TO_STOCK_PERMISSION } from "@/features/inventory/lib/change-to-stock";
 import { defectRepository } from "@/features/inventory/repositories/defect.repository";
 import { inventoryStatusSeenService } from "@/features/inventory/services/inventory-status-seen.service";
 import type {
@@ -82,6 +83,8 @@ export type InventoryListOptions = {
   offPlanogramOnly?: boolean;
   statusCodes?: readonly string[];
   q?: string;
+  /** Serial number only. Does not match a model name or SKU. */
+  serialNo?: string;
   sort?: InventoryListSort;
   sortDir?: InventoryListSortDir;
 };
@@ -162,13 +165,22 @@ async function assertBranchInAor(
   }
 }
 
-function assertImmediateStatusChange(currentCode: string, targetCode: string) {
+function assertImmediateStatusChange(
+  currentCode: string,
+  targetCode: string,
+  permissions: string[] | undefined,
+) {
   switch (currentCode) {
     case "STK":
       if (targetCode === "DU") return;
       break;
     case "DU":
       if (targetCode === "STK") return;
+      break;
+    case "DEF":
+      if (targetCode === "STK" && hasPermission(permissions, CHANGE_TO_STOCK_PERMISSION)) {
+        return;
+      }
       break;
     default:
       break;
@@ -222,6 +234,7 @@ function trimmedSeriesId(seriesId?: string): string | undefined {
 }
 
 function toListFilters(filters?: InventoryListOptions): InventoryListFilters {
+  const serialNo = filters?.serialNo?.trim();
   return {
     branchId: filters?.branchId,
     skuCode: filters?.skuCode,
@@ -230,6 +243,7 @@ function toListFilters(filters?: InventoryListOptions): InventoryListFilters {
     offPlanogramOnly: filters?.offPlanogramOnly,
     statusCodes: filters?.statusCodes,
     q: filters?.q,
+    ...(serialNo ? { serialNo } : {}),
   };
 }
 
@@ -824,7 +838,7 @@ export const inventoryService = {
       current.branchId,
       input.permissions,
     );
-    assertImmediateStatusChange(current.statusCode.code, target.code);
+    assertImmediateStatusChange(current.statusCode.code, target.code, input.permissions);
 
     const pending = await defectRepository.findOpenPendingByBranchInventoryId(
       input.tenantId,

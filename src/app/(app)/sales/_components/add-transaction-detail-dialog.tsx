@@ -488,10 +488,15 @@ export function AddTransactionDetailDialog({
         toast.error(RESERVED_SALE_NEEDS_REAL_SERIAL);
         return;
       }
-      const saleAmount = Number(set.saleAmount);
-      // Allow 0 for free items; reject only negative / invalid numbers.
+      const saleAmountRaw = set.saleAmount.trim();
+      // Must be typed in (Number("") would silently save 0). 0 stays valid for free items.
+      if (saleAmountRaw === "") {
+        toast.error(`Set ${i + 1}: sale amount is required`);
+        return;
+      }
+      const saleAmount = Number(saleAmountRaw);
       if (!Number.isFinite(saleAmount) || saleAmount < 0) {
-        toast.error(`Set ${i + 1}: sale amount cannot be negative`);
+        toast.error(`Set ${i + 1}: sale amount must be 0 or more`);
         return;
       }
       const modelPriceRaw = set.modelPrice.trim();
@@ -728,6 +733,8 @@ export function AddTransactionDetailDialog({
                         type="number"
                         min="0"
                         step="0.01"
+                        required
+                        aria-required="true"
                         value={set.saleAmount}
                         onChange={(e) =>
                           updateSet(index, { saleAmount: e.target.value })

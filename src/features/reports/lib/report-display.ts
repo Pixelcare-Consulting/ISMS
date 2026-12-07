@@ -9,12 +9,14 @@ export function reportPersonName(
   return person?.email?.trim() ?? "";
 }
 
+/** Download model column: the SKU code, or the name when that code is blank. */
 export function reportModelName(
-  model: { name: string; skuCode: string } | null | undefined,
+  model: { name?: string | null; skuCode?: string | null } | null | undefined,
 ): string {
   if (!model) return "";
-  const name = model.name.trim();
-  return name.length > 0 ? name : model.skuCode.trim();
+  const skuCode = model.skuCode?.trim() ?? "";
+  if (skuCode.length > 0) return skuCode;
+  return model.name?.trim() ?? "";
 }
 
 /** Blank when the amount was never stored. Zero stays `0.00`. */

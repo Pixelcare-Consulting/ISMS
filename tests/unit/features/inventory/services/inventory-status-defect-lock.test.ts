@@ -153,6 +153,76 @@ describe("inventoryService.updateStatus allow-list", () => {
     expect(updateStatus).not.toHaveBeenCalled();
   });
 
+  it("returns a defective unit to stock when Change to stock is granted", async () => {
+    findById.mockResolvedValue(unit("DEF", "Defective"));
+
+    await inventoryService.updateStatus({
+      tenantId: "t1",
+      actorUserId: "user-1",
+      permissions: ["inventory.view", "inventory.change_to_stock"],
+      inventoryId: "inv-1",
+      statusCodeId: "STK-id",
+    });
+
+    expect(updateStatus).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statusCodeId: "STK-id",
+        historyDetails: "Status changed from Defective (DEF) to Stock (STK)",
+        historyStatus: "STK",
+      }),
+    );
+  });
+
+  it("still refuses a defective unit outside the caller's area", async () => {
+    findById.mockResolvedValue(unit("DEF", "Defective"));
+    getBranchIds.mockResolvedValue(["other-branch"]);
+
+    await expect(
+      inventoryService.updateStatus({
+        tenantId: "t1",
+        actorUserId: "user-1",
+        permissions: ["inventory.view", "inventory.change_to_stock"],
+        inventoryId: "inv-1",
+        statusCodeId: "STK-id",
+      }),
+    ).rejects.toThrow(/area of responsibility/);
+
+    expect(updateStatus).not.toHaveBeenCalled();
+  });
+
+  it("still refuses a defective unit that is waiting for the team leader", async () => {
+    findById.mockResolvedValue(unit("DEF", "Defective"));
+    findPending.mockResolvedValue({ id: "open-1" });
+
+    await expect(
+      inventoryService.updateStatus({
+        tenantId: "t1",
+        actorUserId: "user-1",
+        permissions: ["inventory.view", "inventory.change_to_stock"],
+        inventoryId: "inv-1",
+        statusCodeId: "STK-id",
+      }),
+    ).rejects.toThrow(/waiting for the team leader/);
+
+    expect(updateStatus).not.toHaveBeenCalled();
+  });
+
+  it("still refuses moving a defective unit to display", async () => {
+    findById.mockResolvedValue(unit("DEF", "Defective"));
+
+    await expect(
+      inventoryService.updateStatus({
+        tenantId: "t1",
+        actorUserId: "user-1",
+        permissions: ["inventory.view", "inventory.change_to_stock"],
+        inventoryId: "inv-1",
+        statusCodeId: "DU-id",
+      }),
+    ).rejects.toThrow(/only move between Stock and Display unit/);
+
+    expect(updateStatus).not.toHaveBeenCalled();
+  });
+
   it("refuses a status change while a defect report is waiting", async () => {
     findPending.mockResolvedValue({ id: "open-1" });
 

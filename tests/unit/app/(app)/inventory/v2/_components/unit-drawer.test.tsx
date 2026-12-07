@@ -7,10 +7,13 @@ import { toast } from "sonner";
 import { BranchInventoryUnitDrawer } from "@/app/(app)/inventory/v2/_components/unit-drawer";
 import {
   approveInventoryDefectAction,
+  getLatestDefectReportForInventoryAction,
+  getOpenDefectReportForInventoryAction,
   rejectInventoryDefectAction,
 } from "@/features/inventory/actions/defect.actions";
 import {
   markBranchInventoryStatusReadAction,
+  updateInventoryStatusAction,
   type InventoryListItem,
 } from "@/features/inventory/actions/inventory.actions";
 import { listUnitHistoryAction } from "@/features/inventory/actions/unit-history.actions";
@@ -28,6 +31,7 @@ jest.mock("sonner", () => ({
 
 jest.mock("@/features/inventory/actions/inventory.actions", () => ({
   markBranchInventoryStatusReadAction: jest.fn(),
+  updateInventoryStatusAction: jest.fn(),
 }));
 
 jest.mock("@/features/inventory/actions/unit-history.actions", () => ({
@@ -37,11 +41,16 @@ jest.mock("@/features/inventory/actions/unit-history.actions", () => ({
 jest.mock("@/features/inventory/actions/defect.actions", () => ({
   approveInventoryDefectAction: jest.fn(),
   rejectInventoryDefectAction: jest.fn(),
+  getOpenDefectReportForInventoryAction: jest.fn(),
+  getLatestDefectReportForInventoryAction: jest.fn(),
 }));
 
 const markRead = jest.mocked(markBranchInventoryStatusReadAction);
+const updateStatus = jest.mocked(updateInventoryStatusAction);
 const approve = jest.mocked(approveInventoryDefectAction);
 const reject = jest.mocked(rejectInventoryDefectAction);
+const getOpenReport = jest.mocked(getOpenDefectReportForInventoryAction);
+const getLatestReport = jest.mocked(getLatestDefectReportForInventoryAction);
 const listHistory = jest.mocked(listUnitHistoryAction);
 
 function pendingUnit(branchId = "branch-1"): InventoryListItem {
@@ -69,13 +78,35 @@ function pendingUnit(branchId = "branch-1"): InventoryListItem {
   };
 }
 
-function renderDrawer(approvalBranchIds: string[] | null, unit = pendingUnit()) {
+function defectiveUnit(): InventoryListItem {
+  return {
+    ...pendingUnit(),
+    pendingDefectInspection: false,
+    pendingDefectReportId: null,
+    statusCode: { id: "def", code: "DEF", name: "Defective", color: "rose" },
+  };
+}
+
+function renderDrawer(
+  approvalBranchIds: string[] | null,
+  unit = pendingUnit(),
+  canChangeToStock = false,
+) {
   return render(
-    <InventoryApprovalBranchIdsProvider approvalBranchIds={approvalBranchIds}>
+    <InventoryApprovalBranchIdsProvider
+      approvalBranchIds={approvalBranchIds}
+      canChangeToStock={canChangeToStock}
+    >
       <BranchInventoryUnitDrawer unit={unit} onOpenChange={jest.fn()} />
     </InventoryApprovalBranchIdsProvider>,
   );
 }
+
+beforeEach(() => {
+  getOpenReport.mockResolvedValue({ report: null });
+  getLatestReport.mockResolvedValue({ report: null });
+  updateStatus.mockResolvedValue({ success: true });
+});
 
 describe("BranchInventoryUnitDrawer defect decision", () => {
   beforeEach(() => {
@@ -134,6 +165,72 @@ describe("BranchInventoryUnitDrawer defect decision", () => {
     expect(screen.getByText("Stock")).toBeInTheDocument();
     expect(screen.queryByText("Waiting for the team leader.")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Change status" })).toBeInTheDocument();
+  });
+
+  it("shows the defect picture beside Approve and Reject", async () => {
+    getOpenReport.mockResolvedValue({
+      report: {
+        id: "report-1",
+        status: "pending_inspection",
+        reason: "Cracked panel",
+        reportedAt: "2026-11-01T00:00:00.000Z",
+        photos: [{ fileName: "crack.jpg", url: "/api/inventory/defect-photos?path=crack" }],
+      },
+    });
+
+    renderDrawer(["branch-1"]);
+
+    expect(await screen.findByRole("img", { name: "crack.jpg" })).toBeInTheDocument();
+    expect(screen.getByText("Cracked panel")).toBeInTheDocument();
+    expect(approve).not.toHaveBeenCalled();
+    expect(reject).not.toHaveBeenCalled();
+  });
+});
+
+describe("BranchInventoryUnitDrawer change to stock", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    markRead.mockResolvedValue({ success: true });
+    updateStatus.mockResolvedValue({ success: true });
+    listHistory.mockReturnValue(new Promise(() => undefined));
+    getLatestReport.mockResolvedValue({
+      report: {
+        id: "report-9",
+        status: "approved",
+        reason: "Cracked panel",
+        reportedAt: "2026-11-01T00:00:00.000Z",
+        photos: [{ fileName: "crack.jpg", url: "/api/inventory/defect-photos?path=crack" }],
+      },
+    });
+  });
+
+  it("keeps a defective unit blocked without Change to stock", () => {
+    renderDrawer(["branch-1"], defectiveUnit(), false);
+
+    expect(screen.getByText("A defective unit cannot be changed.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Change to Stock" })).not.toBeInTheDocument();
+    expect(updateStatus).not.toHaveBeenCalled();
+  });
+
+  it("shows the picture in the confirm dialog before the status changes", async () => {
+    renderDrawer(["branch-1"], defectiveUnit(), true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Change to Stock" }));
+
+    expect(updateStatus).not.toHaveBeenCalled();
+    expect(
+      await screen.findByRole("heading", { name: "Change this unit to stock?" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "crack.jpg" })).toBeInTheDocument();
+    expect(screen.getByText("Cracked panel")).toBeInTheDocument();
+    expect(updateStatus).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+
+    await waitFor(() => {
+      expect(updateStatus).toHaveBeenCalledWith("inv-1", "STK");
+    });
+    expect(updateStatus).toHaveBeenCalledTimes(1);
   });
 });
 

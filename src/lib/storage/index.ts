@@ -8,6 +8,7 @@ export const DEFECT_REPORT_PHOTOS_PREFIX = "defect-report-photos";
 export const PULLOUT_ATTACHMENTS_PREFIX = "pullout-attachments";
 export const ORDER_ATTACHMENTS_PREFIX = "order-attachments";
 export const TRANSFER_ATTACHMENTS_PREFIX = "transfer-attachments";
+export const GUIDE_VIDEOS_PREFIX = "guide-videos";
 
 /**
  * Resolve object storage for the current runtime.
@@ -73,6 +74,16 @@ export function buildTransferAttachmentPath(input: {
 }) {
   const safeName = input.fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
   return `${TRANSFER_ATTACHMENTS_PREFIX}/tenants/${input.tenantId}/transfers/${input.transferId}/${input.fileId}-${safeName}`;
+}
+
+export function buildGuideVideoPath(input: {
+  tenantId: string;
+  guideId: string;
+  fileId: string;
+  fileName: string;
+}) {
+  const safeName = input.fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
+  return `${GUIDE_VIDEOS_PREFIX}/tenants/${input.tenantId}/guides/${input.guideId}/${input.fileId}-${safeName}`;
 }
 
 export function buildOrderAttachmentPath(input: {

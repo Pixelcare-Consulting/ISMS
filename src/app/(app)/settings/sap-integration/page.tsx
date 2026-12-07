@@ -1,11 +1,18 @@
 import { SapConnectionBadge } from "@/app/(app)/settings/sap-integration/_components/sap-connection-badge";
 import { SapIntegrationPanel } from "@/app/(app)/settings/sap-integration/_components/sap-integration-panel";
+import { SapScheduleCard } from "@/app/(app)/settings/sap-integration/_components/sap-schedule-card";
 import { parseTablePageSize } from "@/components/data-table/table-page-size";
+import { getSapSchedulesAction } from "@/features/sap/actions/sap-schedule.actions";
 import {
   countSapJobsByStatusAction,
   listSapJobsAction,
 } from "@/features/sap/actions/sap.actions";
-import { requirePermission } from "@/lib/auth/permissions";
+import {
+  SAP_INTEGRATION_PAGE_PERMISSIONS,
+  SAP_MANAGE,
+  SAP_SCHEDULE,
+} from "@/features/sap/constants/sap-permissions";
+import { hasPermission, requireAnyPermission } from "@/lib/auth/permissions";
 
 interface SapIntegrationPageProps {
   searchParams: Promise<{
@@ -19,7 +26,16 @@ interface SapIntegrationPageProps {
 }
 
 export default async function SapIntegrationPage({ searchParams }: SapIntegrationPageProps) {
-  await requirePermission("sap.manage");
+  const session = await requireAnyPermission([...SAP_INTEGRATION_PAGE_PERMISSIONS]);
+  const permissions = session.user.permissions;
+  const canManage = hasPermission(permissions, SAP_MANAGE);
+  const canEditSchedule = hasPermission(permissions, SAP_SCHEDULE);
+  const schedules = await getSapSchedulesAction();
+  const scheduleCard = <SapScheduleCard jobs={schedules} canEdit={canEditSchedule} />;
+
+  // The queue and connection state are SAP integration's own; the schedule has its checkbox.
+  if (!canManage) return <div className="space-y-4">{scheduleCard}</div>;
+
   const params = await searchParams;
   const page = Number(params.page) || 1;
   const limit = parseTablePageSize(params.limit);
@@ -39,6 +55,7 @@ export default async function SapIntegrationPage({ searchParams }: SapIntegratio
   return (
     <div className="space-y-4">
       <SapConnectionBadge />
+      {scheduleCard}
       <SapIntegrationPanel
         jobs={jobs}
         counts={counts}

@@ -107,6 +107,8 @@ export function resolveScPulloutCapabilities(
     canManage: caps.canManage,
     canApproveTl: caps.canApprovePullout,
     canRejectTransfer: caps.canApprovePullout,
+    // Service center pull-outs have no Print checkbox: anyone who can open them prints the slip.
+    canPrint: true,
   };
 }
 

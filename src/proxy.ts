@@ -81,10 +81,11 @@ export default function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Run on everything except Next internals, auth API, cron (bearer-authenticated
-  // server-to-server calls that must survive maintenance), the container
-  // health probe, and static asset files.
+  // Run on everything except Next internals, static files, and a few APIs.
+  // Auth, cron, and health stay reachable during maintenance.
+  // Guide uploads skip this proxy so a video can pass the 10 MB body buffer.
+  // Those routes enforce maintenance themselves.
   matcher: [
-    "/((?!api/auth|api/cron|api/health|_next/static|_next/image|favicon.ico|.*\\.[\\w]+$).*)",
+    "/((?!api/auth|api/cron|api/health|api/guides|_next/static|_next/image|favicon.ico|.*\\.[\\w]+$).*)",
   ],
 };

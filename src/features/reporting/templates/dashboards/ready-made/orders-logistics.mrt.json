@@ -1,10 +1,10 @@
 {
   "ReportVersion": "2026.4.1",
-  "ReportGuid": "8d272b8296677474d2564ea1f4091509",
+  "ReportGuid": "9e197ea8999a8e22fca1512a006b2913",
   "ReportName": "orders-logistics",
   "ReportAlias": "Orders & Logistics",
-  "ReportCreated": "/Date(1792388050000+0800)/",
-  "ReportChanged": "/Date(1792388050000+0800)/",
+  "ReportCreated": "/Date(1796607749000+0800)/",
+  "ReportChanged": "/Date(1796607749000+0800)/",
   "EngineVersion": "EngineV2",
   "ReportUnit": "Centimeters",
   "ScriptLanguage": "CSharp",
@@ -116,72 +116,78 @@
             "Type": "System.String"
           },
           "5": {
+            "Name": "sapDocument",
+            "NameInSource": "sapDocument",
+            "Alias": "SAP DOCUMENT ITR/SO",
+            "Type": "System.String"
+          },
+          "6": {
             "Name": "skuCode",
             "NameInSource": "skuCode",
             "Alias": "SKU",
             "Type": "System.String"
           },
-          "6": {
+          "7": {
             "Name": "orderedQty",
             "NameInSource": "orderedQty",
             "Alias": "Ordered Qty",
             "Type": "System.Decimal"
           },
-          "7": {
+          "8": {
             "Name": "approvedQty",
             "NameInSource": "approvedQty",
             "Alias": "Approved Qty",
             "Type": "System.Decimal"
           },
-          "8": {
+          "9": {
             "Name": "orderRemarks",
             "NameInSource": "orderRemarks",
             "Alias": "Order Remarks",
             "Type": "System.String"
           },
-          "9": {
+          "10": {
             "Name": "spaRemarks",
             "NameInSource": "spaRemarks",
             "Alias": "SPA Remarks",
             "Type": "System.String"
           },
-          "10": {
+          "11": {
             "Name": "lastUpdatedBy",
             "NameInSource": "lastUpdatedBy",
             "Alias": "Last Updated By",
             "Type": "System.String"
           },
-          "11": {
+          "12": {
             "Name": "spaApprovedBy",
             "NameInSource": "spaApprovedBy",
             "Alias": "SPA Approved By",
             "Type": "System.String"
           },
-          "12": {
+          "13": {
             "Name": "spaApprovedAt",
             "NameInSource": "spaApprovedAt",
             "Alias": "SPA Approved At",
             "Type": "System.String"
           },
-          "13": {
+          "14": {
             "Name": "deliveryDueDate",
             "NameInSource": "deliveryDueDate",
             "Alias": "Delivery Due Date",
             "Type": "System.DateTime"
           },
-          "14": {
+          "15": {
             "Name": "totalCbm",
             "NameInSource": "totalCbm",
             "Alias": "Total CBM",
             "Type": "System.Decimal"
           },
-          "15": {
+          "16": {
             "Name": "totalCbmText",
             "NameInSource": "totalCbmText",
             "Alias": "Total CBM (as exported)",
             "Type": "System.String"
           },
-          "16": {
+          "17": {
             "Name": "area",
             "NameInSource": "area",
             "Alias": "Area",
@@ -266,7 +272,7 @@
     "0": {
       "Ident": "StiDashboard",
       "Name": "orderslogistics",
-      "Guid": "95ee38a9c2b6b0568e8631d99ee82604",
+      "Guid": "1b938d7318e4d64e39168287404eda86",
       "Alias": "Orders & Logistics",
       "Interaction": {
         "Ident": "StiInteraction"
@@ -276,7 +282,7 @@
         "0": {
           "Ident": "StiIndicatorElement",
           "Name": "OpsPending",
-          "Guid": "fadc3e60fe4e77dce8ddac534b433987",
+          "Guid": "0126a310113d8806c6a433cd73620def",
           "ClientRectangle": "0,0,294,120",
           "Interaction": {
             "Ident": "StiInteraction"
@@ -317,7 +323,7 @@
         "1": {
           "Ident": "StiIndicatorElement",
           "Name": "OpsInTransit",
-          "Guid": "6fbdd95d8b7ffa48071b81d0dec47099",
+          "Guid": "1ae4e91830cb1469e9b3cc1a1f4b0ff5",
           "ClientRectangle": "302,0,294,120",
           "Interaction": {
             "Ident": "StiInteraction"
@@ -358,7 +364,7 @@
         "2": {
           "Ident": "StiIndicatorElement",
           "Name": "OpsApprovedQty",
-          "Guid": "efe4da1d80c4884ce2f849c5d56cc6c0",
+          "Guid": "17deb14364d5a5afee0a361c85f8b613",
           "ClientRectangle": "604,0,294,120",
           "Interaction": {
             "Ident": "StiInteraction"
@@ -399,7 +405,7 @@
         "3": {
           "Ident": "StiIndicatorElement",
           "Name": "OpsTransfers",
-          "Guid": "28f3bca0b704afe317f170550afd56f9",
+          "Guid": "bd4daa9b5978652f2dd393f35d0c58d5",
           "ClientRectangle": "906,0,294,120",
           "Interaction": {
             "Ident": "StiInteraction"
@@ -440,7 +446,7 @@
         "4": {
           "Ident": "StiChartElement",
           "Name": "OpsApprovedDaily",
-          "Guid": "afc48478e2bcf83cb1f1a19ef27c2a7a",
+          "Guid": "cd5f9a00b1394915f4eaae786788c78f",
           "ClientRectangle": "0,128,1200,360",
           "Interaction": {
             "Ident": "StiInteraction"
@@ -474,7 +480,7 @@
           },
           "ManuallyEnteredChartMeter": {
             "Ident": "ValueChartMeter",
-            "Key": "ed29b9c5c7cf2f1be41c2115abc3999c"
+            "Key": "d1f05598e1532a18531abae39fb6d328"
           },
           "ArgumentFormat": {
             "Ident": "StiDateFormatService",
@@ -521,7 +527,7 @@
         "5": {
           "Ident": "StiChartElement",
           "Name": "OpsOrdersByStatus",
-          "Guid": "f644aa4c909eb2566e5d113af3a1ce3c",
+          "Guid": "335e409058ed7dba6be53c259ac33059",
           "ClientRectangle": "0,496,596,340",
           "Interaction": {
             "Ident": "StiInteraction"
@@ -556,7 +562,7 @@
           },
           "ManuallyEnteredChartMeter": {
             "Ident": "ValueChartMeter",
-            "Key": "07c488a2ccc9aaca338e9d59630f9e98"
+            "Key": "6caf694da8cbe9bd82b3cc9be40d23f7"
           },
           "ArgumentFormat": {
             "Ident": "StiGeneralFormatService"
@@ -601,7 +607,7 @@
         "6": {
           "Ident": "StiChartElement",
           "Name": "OpsTransfersByStatus",
-          "Guid": "597de53038e824954fed6553e4a23a8c",
+          "Guid": "7b33a9d36c337ff3687eae3f20c7acee",
           "ClientRectangle": "604,496,596,340",
           "Interaction": {
             "Ident": "StiInteraction"
@@ -636,7 +642,7 @@
           },
           "ManuallyEnteredChartMeter": {
             "Ident": "ValueChartMeter",
-            "Key": "83a208f65d2bd466ee798087418b5bc3"
+            "Key": "4d0e7dfb8846f531b5daedffffc4d5d2"
           },
           "ArgumentFormat": {
             "Ident": "StiGeneralFormatService"
@@ -682,7 +688,7 @@
         "7": {
           "Ident": "StiChartElement",
           "Name": "OpsTopBranches",
-          "Guid": "bb527a16c71587547113348285bf2bdc",
+          "Guid": "89b1c47762b96ecf7d2dec93ad0943d9",
           "ClientRectangle": "0,844,596,340",
           "Interaction": {
             "Ident": "StiInteraction"
@@ -729,7 +735,7 @@
           },
           "ManuallyEnteredChartMeter": {
             "Ident": "ValueChartMeter",
-            "Key": "d8a9748649f21d013f5d785cf29412ab"
+            "Key": "962a3497f22e0fb110bdfcf2e8323efc"
           },
           "ArgumentFormat": {
             "Ident": "StiGeneralFormatService"
@@ -774,7 +780,7 @@
         "8": {
           "Ident": "StiChartElement",
           "Name": "OpsApprovedByBrand",
-          "Guid": "6eced9a92d612b27f43552216ddd8bdd",
+          "Guid": "8f397fdf11183d3f07e11c8db2c14618",
           "ClientRectangle": "604,844,596,340",
           "Interaction": {
             "Ident": "StiInteraction"
@@ -809,7 +815,7 @@
           },
           "ManuallyEnteredChartMeter": {
             "Ident": "ValueChartMeter",
-            "Key": "b228e7448ed40230053e1c25608b2100"
+            "Key": "52811a78a8f0bfa3fcfe75093a3e1d7c"
           },
           "ArgumentFormat": {
             "Ident": "StiGeneralFormatService"

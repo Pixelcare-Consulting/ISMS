@@ -64,7 +64,7 @@ export function KpiCard({
   );
 
   const cardClassName = cn(
-    "rounded-xl border bg-card p-4 shadow-sm",
+    "min-w-0 rounded-xl border bg-card p-3 shadow-sm sm:p-4",
     toneBorderClass[tone],
     href && "transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
     selected && "ring-2 ring-primary",

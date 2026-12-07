@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import * as XLSX from "xlsx";
 
 import {
   MONTHLY_SIR_PCOUNT_FILL,
@@ -6,8 +7,15 @@ import {
   MONTHLY_SIR_VARIANCE_LABELS,
 } from "@/features/monthly-sir/constants/monthly-sir";
 import {
+  normalizePcountUploadStatus,
   pcountDisplayRemark,
+  pcountFileStatus,
+  pcountFromUncataloguedVariance,
+  pcountMissingRemark,
+  pcountNotesAreExplicit,
+  pcountRemarkForUploadedRow,
   serialFromUncataloguedVariance,
+  uploadedPcountStatusText,
 } from "@/features/monthly-sir/constants/pcount-upload";
 import { inventoryRepository } from "@/features/inventory/repositories/inventory.repository";
 import { prisma } from "@/lib/database/client";
@@ -32,18 +40,93 @@ const HEADERS = [
   "UPLOAD DATE",
 ] as const;
 
+/** First header named P-COUNT. The sheet also has two UPLOAD DATE columns after it. */
+const PCOUNT_COLUMN = HEADERS.indexOf("P-COUNT") + 1;
+
 /** First download, before upload: headers only. Parser matches these labels. */
 const BLANK_TEMPLATE_HEADERS = ["BRANCH", "SERIAL NUMBER", "P-COUNT"] as const;
 
-function valueToString(value: ExcelJS.CellValue): string {
+const SERIAL_HEADERS = ["SERIAL NUMBER", "SERIAL NO", "SERIAL NO.", "SERIAL", "SN"] as const;
+const PCOUNT_HEADERS = ["P-COUNT", "PCOUNT", "P COUNT"] as const;
+const STATUS_HEADERS = ["STATUS", "COUNT STATUS"] as const;
+
+interface CountLineSnapshot {
+  expectedInCount: boolean;
+  status: string;
+  notes?: string | null;
+  countedStatusCode?: string | null;
+  variance?: { varianceType?: string | null } | null;
+  branchInventory?: {
+    branchId?: string;
+    statusCode?: { code: string } | null;
+  } | null;
+}
+
+function cellText(value: unknown): string {
   if (value == null) return "";
   if (typeof value === "string") return value.trim();
   if (typeof value === "number" || typeof value === "boolean") return String(value);
   if (value instanceof Date) return value.toISOString();
-  if (typeof value === "object") {
-    if ("text" in value && typeof value.text === "string") return value.text.trim();
-    if ("result" in value && value.result != null) return valueToString(value.result);
+  return String(value).trim();
+}
+
+function headerLabel(value: string): string {
+  return value.trim().toUpperCase().replace(/\s+/g, " ");
+}
+
+function modelCode(model: { skuCode?: string | null } | null | undefined): string {
+  return model?.skuCode?.trim() ?? "";
+}
+
+function isAtThisBranch(
+  inventory: { branchId?: string } | null | undefined,
+  branchId: string,
+): boolean {
+  if (!inventory) return false;
+  if (inventory.branchId && inventory.branchId !== branchId) return false;
+  return true;
+}
+
+function liveStatusCode(
+  inventory: { branchId?: string; statusCode?: { code: string } | null } | null | undefined,
+  branchId: string,
+): string {
+  if (!isAtThisBranch(inventory, branchId)) return "";
+  return inventory?.statusCode?.code?.trim().toUpperCase() ?? "";
+}
+
+function comparisonRemark(input: {
+  line: CountLineSnapshot | null;
+  atBranch: boolean;
+  liveStatus: string;
+  fileStatus: string;
+  postUpload: boolean;
+}): string {
+  if (input.line && pcountNotesAreExplicit(input.line.notes)) {
+    return pcountDisplayRemark({
+      expectedInCount: input.line.expectedInCount,
+      lineStatus: input.line.status,
+      varianceType: input.line.variance?.varianceType ?? null,
+      notes: input.line.notes,
+    });
   }
+  if (input.fileStatus) {
+    return pcountRemarkForUploadedRow({
+      pcount: input.fileStatus,
+      atBranch: input.atBranch,
+      systemStatus: input.liveStatus,
+    });
+  }
+  if (input.line) {
+    const fromLine = pcountDisplayRemark({
+      expectedInCount: input.line.expectedInCount,
+      lineStatus: input.line.status,
+      varianceType: input.line.variance?.varianceType ?? null,
+      notes: input.line.notes,
+    });
+    if (fromLine) return fromLine;
+  }
+  if (input.atBranch && input.postUpload) return pcountMissingRemark(input.liveStatus);
   return "";
 }
 
@@ -51,35 +134,49 @@ function formatDate(value: Date | null | undefined): string {
   return value ? value.toISOString().slice(0, 10) : "";
 }
 
-function appendCatalogUnknownPcountRow(
+function addFilledDataRow(
   sheet: ExcelJS.Worksheet,
   input: {
     branchName: string;
+    drDate?: string;
+    drNo?: string;
+    brand?: string;
+    model?: string;
     serialNo: string;
-    pcount: string;
-    uploadedAt?: Date | null;
-    uploadedBy?: string | null;
+    aging?: number | "";
+    remarks?: string;
+    systemStatus?: string;
+    lastUpdateDate?: string;
+    lastUpdateBy?: string;
+    pcount?: string;
+    uploadDate?: string;
+    uploadedBy?: string;
   },
 ) {
-  sheet.addRow([
+  const status = uploadedPcountStatusText(input.pcount);
+  const uploadDate = input.uploadDate ?? "";
+  const added = sheet.addRow([
     input.branchName,
-    "",
-    "",
-    "",
-    "",
+    input.drDate ?? "",
+    input.drNo ?? "",
+    input.brand ?? "",
+    input.model ?? "",
     input.serialNo,
+    input.aging ?? "",
+    input.remarks ?? "",
     "",
-    MONTHLY_SIR_VARIANCE_LABELS.surplus,
-    "",
-    "",
-    "",
-    "",
-    input.pcount,
-    formatDate(input.uploadedAt),
+    input.systemStatus ?? "",
+    input.lastUpdateDate ?? "",
+    input.lastUpdateBy ?? "",
+    status,
+    uploadDate,
     input.uploadedBy ?? "",
     "",
-    formatDate(input.uploadedAt),
+    uploadDate,
   ]);
+  const cell = added.getCell(PCOUNT_COLUMN);
+  cell.value = status;
+  cell.numFmt = "@";
 }
 
 function styleDataSheet(sheet: ExcelJS.Worksheet) {
@@ -93,13 +190,14 @@ function styleDataSheet(sheet: ExcelJS.Worksheet) {
       fgColor: { argb: MONTHLY_SIR_SYSTEM_FILL },
     };
   }
-  for (let column = 13; column <= 15; column += 1) {
+  for (let column = PCOUNT_COLUMN; column <= PCOUNT_COLUMN + 2; column += 1) {
     sheet.getCell(5, column).fill = {
       type: "pattern",
       pattern: "solid",
       fgColor: { argb: MONTHLY_SIR_PCOUNT_FILL },
     };
   }
+  sheet.getColumn(PCOUNT_COLUMN).numFmt = "@";
   [
     18, 12, 16, 16, 24, 22, 10, 22, 22, 12, 18, 20, 12, 18, 20, 12, 18,
   ].forEach((width, index) => {
@@ -148,7 +246,7 @@ export async function buildMonthlySirBlankTemplate(input: {
 }): Promise<{ buffer: Buffer; filename: string }> {
   const session = await prisma.stockCountSession.findFirst({
     where: { id: input.sessionId, tenantId: input.tenantId },
-    select: { branch: { select: { sapCode: true } } },
+    select: { branch: { select: { name: true, sapCode: true } } },
   });
   if (!session) throw new Error("Linked count session not found");
 
@@ -157,12 +255,15 @@ export async function buildMonthlySirBlankTemplate(input: {
   workbook.creator = "ISMS";
   workbook.created = now;
   const sheet = workbook.addWorksheet("P-COUNT");
+  sheet.addRow([`P-COUNT - ( ${session.branch.name} )`]);
   sheet.addRow([...BLANK_TEMPLATE_HEADERS]);
-  sheet.getRow(1).font = { bold: true };
-  sheet.views = [{ state: "frozen", ySplit: 1 }];
+  sheet.addRow([session.branch.name]);
+  sheet.getRow(2).font = { bold: true };
+  sheet.views = [{ state: "frozen", ySplit: 2 }];
   [24, 22, 14].forEach((width, index) => {
     sheet.getColumn(index + 1).width = width;
   });
+  sheet.getColumn(3).numFmt = "@";
   const buffer = await workbook.xlsx.writeBuffer();
   const period = now.toISOString().slice(0, 7);
   return {
@@ -190,13 +291,14 @@ export async function buildMonthlySirTemplate(input: {
           model: { select: { name: true, skuCode: true, brand: { select: { name: true } } } },
           branchInventory: {
             select: {
+              branchId: true,
               createdAt: true,
               updatedAt: true,
               updatedBy: { select: { name: true, email: true } },
               statusCode: { select: { code: true } },
             },
           },
-          variance: { select: { varianceType: true } },
+          variance: { select: { varianceType: true, description: true } },
         },
       },
       variances: {
@@ -205,6 +307,27 @@ export async function buildMonthlySirTemplate(input: {
     },
   });
   if (!session) throw new Error("Linked count session not found");
+
+  const branchUnits = await prisma.branchInventory.findMany({
+    where: { tenantId: input.tenantId, branchId: session.branchId },
+    select: {
+      branchId: true,
+      createdAt: true,
+      updatedAt: true,
+      updatedBy: { select: { name: true, email: true } },
+      statusCode: { select: { code: true } },
+      serialNumber: {
+        select: {
+          id: true,
+          serialNo: true,
+          model: {
+            select: { skuCode: true, brand: { select: { name: true } } },
+          },
+        },
+      },
+    },
+    orderBy: { serialNumber: { serialNo: "asc" } },
+  });
 
   const scannedSerialNos = [...new Set(
     (input.scannedSerialNos ?? [])
@@ -232,6 +355,7 @@ export async function buildMonthlySirTemplate(input: {
           branchInventories: {
             where: { branchId: session.branchId },
             select: {
+              branchId: true,
               createdAt: true,
               updatedAt: true,
               updatedBy: { select: { name: true, email: true } },
@@ -252,16 +376,25 @@ export async function buildMonthlySirTemplate(input: {
   const sessionSerials = new Set(
     session.lines.map((line) => line.serialNumber.serialNo.toUpperCase()),
   );
-  const surplusSerials = scannedSerials.filter(
-    (serial) => !sessionSerials.has(serial.serialNo.toUpperCase()),
+  const extraBranchUnits = branchUnits.filter(
+    (unit) => !sessionSerials.has(unit.serialNumber.serialNo.toUpperCase()),
   );
+  const extraSerials = new Set(
+    extraBranchUnits.map((unit) => unit.serialNumber.serialNo.toUpperCase()),
+  );
+  const surplusSerials = scannedSerials.filter((serial) => {
+    const key = serial.serialNo.toUpperCase();
+    return !sessionSerials.has(key) && !extraSerials.has(key);
+  });
   const deliveries = await latestDeliveries(
     input.tenantId,
     [
       ...session.lines.map((line) => line.serialNumber.id),
+      ...extraBranchUnits.map((unit) => unit.serialNumber.id),
       ...surplusSerials.map((serial) => serial.id),
     ],
   );
+  const postUpload = Boolean(input.uploadedAt);
   const now = new Date();
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "ISMS";
@@ -282,34 +415,69 @@ export async function buildMonthlySirTemplate(input: {
       0,
       Math.floor((now.getTime() - ageAnchor.getTime()) / 86_400_000),
     );
-    sheet.addRow([
-      session.branch.name,
-      formatDate(delivery?.deliveryDate),
-      delivery?.deliveryNo ?? "",
-      line.model.brand?.name ?? "",
-      line.model.name || line.model.skuCode,
-      line.serialNumber.serialNo,
+    const atBranch = isAtThisBranch(line.branchInventory, session.branchId);
+    const liveStatus = liveStatusCode(line.branchInventory, session.branchId);
+    const fileStatus = pcountFileStatus({
+      countedStatusCode: line.countedStatusCode,
+      notes: line.notes,
+      varianceDescription: line.variance?.description,
+    });
+    addFilledDataRow(sheet, {
+      branchName: session.branch.name,
+      drDate: formatDate(delivery?.deliveryDate),
+      drNo: delivery?.deliveryNo ?? "",
+      brand: line.model.brand?.name ?? "",
+      model: modelCode(line.model),
+      serialNo: line.serialNumber.serialNo,
       aging,
-      pcountDisplayRemark({
-        expectedInCount: line.expectedInCount,
-        lineStatus: line.status,
-        varianceType: line.variance?.varianceType ?? null,
-        notes: line.notes,
+      remarks: comparisonRemark({
+        line,
+        atBranch,
+        liveStatus,
+        fileStatus,
+        postUpload,
       }),
-      "",
-      line.branchInventory?.statusCode.code ?? "",
-      formatDate(line.branchInventory?.updatedAt),
-      line.branchInventory?.updatedBy?.name ??
+      systemStatus: liveStatus,
+      lastUpdateDate: formatDate(line.branchInventory?.updatedAt),
+      lastUpdateBy:
+        line.branchInventory?.updatedBy?.name ??
         line.branchInventory?.updatedBy?.email ??
         "",
-      scannedSerialNos.includes(line.serialNumber.serialNo.toUpperCase())
-        ? line.branchInventory?.statusCode.code ?? "STK"
-        : "",
-      formatDate(input.uploadedAt),
-      input.uploadedBy ?? "",
-      "",
-      formatDate(input.uploadedAt),
-    ]);
+      pcount: fileStatus,
+      uploadDate: formatDate(input.uploadedAt),
+      uploadedBy: input.uploadedBy ?? "",
+    });
+  }
+  for (const unit of extraBranchUnits) {
+    const delivery = deliveries.get(unit.serialNumber.id);
+    const ageAnchor = delivery?.deliveryDate ?? unit.createdAt ?? now;
+    const aging = Math.max(
+      0,
+      Math.floor((now.getTime() - ageAnchor.getTime()) / 86_400_000),
+    );
+    const liveStatus = liveStatusCode(unit, session.branchId);
+    addFilledDataRow(sheet, {
+      branchName: session.branch.name,
+      drDate: formatDate(delivery?.deliveryDate),
+      drNo: delivery?.deliveryNo ?? "",
+      brand: unit.serialNumber.model.brand?.name ?? "",
+      model: modelCode(unit.serialNumber.model),
+      serialNo: unit.serialNumber.serialNo,
+      aging,
+      remarks: comparisonRemark({
+        line: null,
+        atBranch: true,
+        liveStatus,
+        fileStatus: "",
+        postUpload,
+      }),
+      systemStatus: liveStatus,
+      lastUpdateDate: formatDate(unit.updatedAt),
+      lastUpdateBy: unit.updatedBy?.name ?? unit.updatedBy?.email ?? "",
+      pcount: "",
+      uploadDate: formatDate(input.uploadedAt),
+      uploadedBy: input.uploadedBy ?? "",
+    });
   }
   for (const serial of surplusSerials) {
     const inventory = serial.branchInventories[0];
@@ -319,49 +487,62 @@ export async function buildMonthlySirTemplate(input: {
       0,
       Math.floor((now.getTime() - ageAnchor.getTime()) / 86_400_000),
     );
-    sheet.addRow([
-      session.branch.name,
-      formatDate(delivery?.deliveryDate),
-      delivery?.deliveryNo ?? "",
-      serial.model.brand?.name ?? "",
-      serial.model.name || serial.model.skuCode,
-      serial.serialNo,
+    const atBranch = isAtThisBranch(inventory, session.branchId);
+    const liveStatus = liveStatusCode(inventory, session.branchId);
+    addFilledDataRow(sheet, {
+      branchName: session.branch.name,
+      drDate: formatDate(delivery?.deliveryDate),
+      drNo: delivery?.deliveryNo ?? "",
+      brand: serial.model.brand?.name ?? "",
+      model: modelCode(serial.model),
+      serialNo: serial.serialNo,
       aging,
-      MONTHLY_SIR_VARIANCE_LABELS.surplus,
-      "",
-      inventory?.statusCode.code ?? "",
-      formatDate(inventory?.updatedAt),
-      inventory?.updatedBy?.name ?? inventory?.updatedBy?.email ?? "",
-      "STK",
-      "",
-      "",
-      "",
-      "",
-    ]);
+      remarks: comparisonRemark({
+        line: null,
+        atBranch,
+        liveStatus,
+        fileStatus: "",
+        postUpload,
+      }),
+      systemStatus: liveStatus,
+      lastUpdateDate: formatDate(inventory?.updatedAt),
+      lastUpdateBy: inventory?.updatedBy?.name ?? inventory?.updatedBy?.email ?? "",
+      pcount: "",
+    });
   }
 
   const listedSerials = new Set<string>([
     ...session.lines.map((line) => line.serialNumber.serialNo.toUpperCase()),
+    ...extraBranchUnits.map((unit) => unit.serialNumber.serialNo.toUpperCase()),
     ...surplusSerials.map((serial) => serial.serialNo.toUpperCase()),
   ]);
-  const appendUnknown = (serialNo: string, pcount: string) => {
+  const appendUnknown = (serialNo: string, pcount: string, remark: string) => {
     const key = serialNo.trim().toUpperCase();
     if (!key || listedSerials.has(key)) return;
     listedSerials.add(key);
-    appendCatalogUnknownPcountRow(sheet, {
+    addFilledDataRow(sheet, {
       branchName: session.branch.name,
       serialNo: serialNo.trim(),
+      remarks: remark,
       pcount,
-      uploadedAt: input.uploadedAt,
-      uploadedBy: input.uploadedBy,
+      uploadDate: formatDate(input.uploadedAt),
+      uploadedBy: input.uploadedBy ?? "",
     });
   };
-  for (const serialNo of invalidSerials) appendUnknown(serialNo, "STK");
+  for (const serialNo of invalidSerials) appendUnknown(serialNo, "", "");
   for (const variance of session.variances) {
     if (variance.lineId || variance.varianceType !== "surplus") continue;
     const serialNo = serialFromUncataloguedVariance(variance.description);
     if (!serialNo) continue;
-    appendUnknown(serialNo, input.scannedSerialNos ? "STK" : "");
+    const fileStatus = pcountFromUncataloguedVariance(variance.description) ?? "";
+    const remark = fileStatus
+      ? pcountRemarkForUploadedRow({
+          pcount: fileStatus,
+          atBranch: false,
+          systemStatus: null,
+        })
+      : MONTHLY_SIR_VARIANCE_LABELS.surplus;
+    appendUnknown(serialNo, fileStatus, remark);
   }
 
   styleDataSheet(sheet);
@@ -380,47 +561,73 @@ export interface MonthlySirUploadRow {
   pcount: string;
 }
 
-function findPcountHeader(sheet: ExcelJS.Worksheet): {
+function columnFor(headerMap: Map<string, number>, names: readonly string[]): number | undefined {
+  for (const name of names) {
+    const column = headerMap.get(name);
+    if (column !== undefined) return column;
+  }
+  return undefined;
+}
+
+function findPcountHeader(sheet: XLSX.WorkSheet, range: XLSX.Range): {
   headerRow: number;
   serialColumn: number;
   pcountColumn: number;
 } {
-  const lastRow = Math.min(sheet.rowCount || 1, 30);
-  for (let rowNumber = 1; rowNumber <= lastRow; rowNumber += 1) {
+  const lastRow = Math.min(range.e.r, range.s.r + 29);
+  let fallback: { headerRow: number; serialColumn: number; pcountColumn: number } | null = null;
+  for (let row = range.s.r; row <= lastRow; row += 1) {
     const headerMap = new Map<string, number>();
-    sheet.getRow(rowNumber).eachCell((cell, column) => {
-      headerMap.set(valueToString(cell.value).toUpperCase(), column);
-    });
-    const serialColumn = headerMap.get("SERIAL NUMBER");
-    const pcountColumn = headerMap.get("P-COUNT");
-    if (serialColumn && pcountColumn) {
-      return { headerRow: rowNumber, serialColumn, pcountColumn };
+    for (let column = range.s.c; column <= range.e.c; column += 1) {
+      const label = headerLabel(sheetCell(sheet, row, column));
+      if (label && !headerMap.has(label)) headerMap.set(label, column);
+    }
+    const serialColumn = columnFor(headerMap, SERIAL_HEADERS);
+    const pcountColumn = columnFor(headerMap, PCOUNT_HEADERS);
+    const statusColumn = columnFor(headerMap, STATUS_HEADERS);
+    if (serialColumn !== undefined && pcountColumn !== undefined) {
+      return { headerRow: row, serialColumn, pcountColumn };
+    }
+    if (serialColumn !== undefined && statusColumn !== undefined && !fallback) {
+      fallback = { headerRow: row, serialColumn, pcountColumn: statusColumn };
     }
   }
-  throw new Error("The template must contain SERIAL NUMBER and P-COUNT columns");
+  if (fallback) return fallback;
+  throw new Error("The template must contain a serial column and a P-COUNT or STATUS column");
+}
+
+function sheetCell(sheet: XLSX.WorkSheet, row: number, column: number): string {
+  const cell = sheet[XLSX.utils.encode_cell({ r: row, c: column })];
+  if (!cell) return "";
+  if (typeof cell.v === "string" || cell.t === "s" || cell.t === "str") {
+    return cellText(cell.v);
+  }
+  return cellText(cell.w ?? cell.v);
 }
 
 export async function parseMonthlySirUpload(
   buffer: Buffer,
 ): Promise<MonthlySirUploadRow[]> {
-  if (buffer.length < 2 || buffer[0] !== 0x50 || buffer[1] !== 0x4b) {
-    throw new Error("Upload an Excel .xlsx file downloaded from Monthly SIR");
+  if (buffer.length === 0) throw new Error("The workbook has no worksheet");
+  let workbook: XLSX.WorkBook;
+  try {
+    workbook = XLSX.read(buffer, { type: "buffer", cellDates: true });
+  } catch {
+    throw new Error("Upload an Excel or CSV file (.xls, .xlsx, .xlsm, or .csv)");
   }
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
-  const sheet = workbook.worksheets[0];
-  if (!sheet) throw new Error("The workbook has no worksheet");
+  const sheetName = workbook.SheetNames[0];
+  const sheet = sheetName ? workbook.Sheets[sheetName] : undefined;
+  if (!sheet?.["!ref"]) throw new Error("The workbook has no worksheet");
 
-  const header = findPcountHeader(sheet);
-  const { headerRow, serialColumn, pcountColumn } = header;
-
+  const range = XLSX.utils.decode_range(sheet["!ref"]);
+  const { headerRow, serialColumn, pcountColumn } = findPcountHeader(sheet, range);
   const rows: MonthlySirUploadRow[] = [];
   const seen = new Set<string>();
-  sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
-    if (rowNumber <= headerRow) return;
-    const serialNo = valueToString(row.getCell(serialColumn).value);
-    const pcount = valueToString(row.getCell(pcountColumn).value).toUpperCase();
-    if (!serialNo && !pcount) return;
+  for (let row = headerRow + 1; row <= range.e.r; row += 1) {
+    const serialNo = sheetCell(sheet, row, serialColumn);
+    const pcount = normalizePcountUploadStatus(sheetCell(sheet, row, pcountColumn));
+    const rowNumber = row + 1;
+    if (!serialNo && !pcount) continue;
     if (!serialNo || !pcount) {
       throw new Error(`Row ${rowNumber}: SERIAL NUMBER and P-COUNT are required`);
     }
@@ -428,7 +635,7 @@ export async function parseMonthlySirUpload(
     if (seen.has(key)) throw new Error(`Row ${rowNumber}: duplicate serial ${serialNo}`);
     seen.add(key);
     rows.push({ rowNumber, serialNo, pcount });
-  });
+  }
   if (rows.length === 0) throw new Error("No completed P-COUNT rows were found");
   return rows;
 }
@@ -442,14 +649,35 @@ export async function buildMonthlySirVarianceWorkbook(input: {
     where: { id: input.sessionId, tenantId: input.tenantId },
     include: {
       branch: { select: { name: true, sapCode: true } },
+      lines: {
+        orderBy: { serialNumber: { serialNo: "asc" } },
+        include: {
+          serialNumber: { select: { serialNo: true } },
+          model: { select: { skuCode: true } },
+          branchInventory: {
+            select: {
+              branchId: true,
+              createdAt: true,
+              statusCode: { select: { code: true } },
+            },
+          },
+          variance: { select: { varianceType: true, investigationNotes: true } },
+        },
+      },
       variances: {
         orderBy: { createdAt: "asc" },
         include: {
           line: {
             include: {
               serialNumber: { select: { serialNo: true } },
-              model: { select: { name: true, skuCode: true } },
-              branchInventory: { select: { createdAt: true } },
+              model: { select: { skuCode: true } },
+              branchInventory: {
+                select: {
+                  branchId: true,
+                  createdAt: true,
+                  statusCode: { select: { code: true } },
+                },
+              },
             },
           },
         },
@@ -460,6 +688,24 @@ export async function buildMonthlySirVarianceWorkbook(input: {
   if (session.status === "draft" || session.status === "in_progress") {
     throw new Error("Upload and complete the P-COUNT before generating variances");
   }
+
+  const branchUnits = session.branchId
+    ? await prisma.branchInventory.findMany({
+        where: { tenantId: input.tenantId, branchId: session.branchId },
+        select: {
+          branchId: true,
+          createdAt: true,
+          statusCode: { select: { code: true } },
+          serialNumber: {
+            select: {
+              serialNo: true,
+              model: { select: { skuCode: true } },
+            },
+          },
+        },
+        orderBy: { serialNumber: { serialNo: "asc" } },
+      })
+    : [];
 
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("P-COUNT Variance");
@@ -478,48 +724,175 @@ export async function buildMonthlySirVarianceWorkbook(input: {
     "REMARKS",
   ]);
   sheet.getRow(5).font = { bold: true };
-  for (const variance of session.variances) {
-    const label =
-      MONTHLY_SIR_VARIANCE_LABELS[
-        variance.varianceType as keyof typeof MONTHLY_SIR_VARIANCE_LABELS
-      ] ?? variance.varianceType;
-    const line = variance.line;
-    if (!line) {
-      const serialNo = serialFromUncataloguedVariance(variance.description);
-      if (!serialNo) continue;
-      sheet.addRow([
-        session.branch.name,
-        serialNo,
-        "",
-        "",
-        "VAR",
-        label,
-        "",
-        variance.investigationNotes?.trim() || label,
-      ]);
-      continue;
+  const seen = new Set<string>();
+  const addVarianceRow = (row: {
+    serialNo: string;
+    skuCode: string;
+    aging: number | "";
+    liveStatus: string;
+    remark: string;
+    drDate: string;
+    notes: string;
+  }) => {
+    const key = row.serialNo.trim().toUpperCase();
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    sheet.addRow([
+      session.branch.name,
+      row.serialNo,
+      row.skuCode,
+      row.aging,
+      row.liveStatus,
+      row.remark,
+      row.drDate,
+      row.notes,
+    ]);
+  };
+
+  const lineBySerial = new Map<
+    string,
+    {
+      expectedInCount: boolean;
+      status: string;
+      notes?: string | null;
+      countedStatusCode?: string | null;
+      varianceType?: string | null;
+      investigationNotes?: string | null;
+      skuCode: string;
+      createdAt?: Date | null;
+      branchInventory?: CountLineSnapshot["branchInventory"] & { createdAt?: Date | null };
     }
-    const anchor = line.branchInventory?.createdAt;
+  >();
+  for (const line of session.lines ?? []) {
+    lineBySerial.set(line.serialNumber.serialNo.toUpperCase(), {
+      expectedInCount: line.expectedInCount,
+      status: line.status,
+      notes: line.notes,
+      countedStatusCode: line.countedStatusCode,
+      varianceType: line.variance?.varianceType ?? null,
+      investigationNotes: line.variance?.investigationNotes ?? null,
+      skuCode: modelCode(line.model),
+      createdAt: line.branchInventory?.createdAt ?? null,
+      branchInventory: line.branchInventory ?? undefined,
+    });
+  }
+  for (const variance of session.variances) {
+    if (!variance.line) continue;
+    const key = variance.line.serialNumber.serialNo.toUpperCase();
+    if (lineBySerial.has(key)) continue;
+    lineBySerial.set(key, {
+      expectedInCount: variance.line.expectedInCount,
+      status: variance.line.status,
+      notes: variance.line.notes,
+      countedStatusCode: variance.line.countedStatusCode,
+      varianceType: variance.varianceType,
+      investigationNotes: variance.investigationNotes,
+      skuCode: modelCode(variance.line.model),
+      createdAt: variance.line.branchInventory?.createdAt ?? null,
+      branchInventory: variance.line.branchInventory ?? undefined,
+    });
+  }
+
+  const pushKnown = (serialNo: string) => {
+    const line = lineBySerial.get(serialNo.toUpperCase());
+    const inventory = line?.branchInventory;
+    const atBranch = line
+      ? isAtThisBranch(inventory, session.branchId)
+      : true;
+    const liveStatus = line
+      ? liveStatusCode(inventory, session.branchId)
+      : liveStatusCode(
+          branchUnits.find(
+            (unit) => unit.serialNumber.serialNo.toUpperCase() === serialNo.toUpperCase(),
+          ),
+          session.branchId,
+        );
+    const fileStatus = line
+      ? pcountFileStatus({
+          countedStatusCode: line.countedStatusCode,
+          notes: line.notes,
+        })
+      : "";
+    const remark = comparisonRemark({
+      line: line
+        ? {
+            expectedInCount: line.expectedInCount,
+            status: line.status,
+            notes: line.notes,
+            countedStatusCode: line.countedStatusCode,
+            variance: line.varianceType ? { varianceType: line.varianceType } : null,
+            branchInventory: inventory,
+          }
+        : null,
+      atBranch,
+      liveStatus,
+      fileStatus,
+      postUpload: true,
+    });
+    const anchor = line?.createdAt ?? null;
     const aging = anchor
       ? Math.max(0, Math.floor((Date.now() - anchor.getTime()) / 86_400_000))
       : "";
-    sheet.addRow([
-      session.branch.name,
-      line.serialNumber.serialNo,
-      line.model.name || line.model.skuCode,
+    addVarianceRow({
+      serialNo,
+      skuCode: line?.skuCode ?? "",
       aging,
-      "VAR",
-      label,
-      formatDate(anchor),
-      variance.investigationNotes ??
-        variance.description ??
-        pcountDisplayRemark({
-          expectedInCount: line.expectedInCount,
-          lineStatus: line.status,
-          varianceType: variance.varianceType,
-          notes: line.notes,
-        }),
-    ]);
+      liveStatus,
+      remark,
+      drDate: formatDate(anchor),
+      notes: line?.investigationNotes?.trim() || remark,
+    });
+  };
+
+  for (const unit of branchUnits) {
+    const key = unit.serialNumber.serialNo.toUpperCase();
+    if (!lineBySerial.has(key)) {
+      lineBySerial.set(key, {
+        expectedInCount: true,
+        status: "pending",
+        notes: null,
+        countedStatusCode: null,
+        varianceType: null,
+        investigationNotes: null,
+        skuCode: modelCode(unit.serialNumber.model),
+        createdAt: unit.createdAt,
+        branchInventory: unit,
+      });
+    } else {
+      const existing = lineBySerial.get(key);
+      if (existing && !existing.branchInventory) {
+        existing.branchInventory = unit;
+        existing.createdAt = existing.createdAt ?? unit.createdAt;
+        existing.skuCode = existing.skuCode || modelCode(unit.serialNumber.model);
+      }
+    }
+    pushKnown(unit.serialNumber.serialNo);
+  }
+  for (const line of session.lines ?? []) pushKnown(line.serialNumber.serialNo);
+  for (const variance of session.variances) {
+    if (variance.line) {
+      pushKnown(variance.line.serialNumber.serialNo);
+      continue;
+    }
+    const serialNo = serialFromUncataloguedVariance(variance.description);
+    if (!serialNo) continue;
+    const fileStatus = pcountFromUncataloguedVariance(variance.description) ?? "";
+    const remark = fileStatus
+      ? pcountRemarkForUploadedRow({
+          pcount: fileStatus,
+          atBranch: false,
+          systemStatus: null,
+        })
+      : MONTHLY_SIR_VARIANCE_LABELS.surplus;
+    addVarianceRow({
+      serialNo,
+      skuCode: "",
+      aging: "",
+      liveStatus: "",
+      remark,
+      drDate: "",
+      notes: variance.investigationNotes?.trim() || remark,
+    });
   }
   sheet.views = [{ state: "frozen", ySplit: 5 }];
   [20, 22, 25, 10, 10, 24, 18, 40].forEach((width, index) => {

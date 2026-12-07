@@ -3,6 +3,10 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import {
+  ReportBranchSelect,
+  useReportBranchOptions,
+} from "@/app/(app)/reports/_components/report-branch-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,6 +24,8 @@ export function DailyStockReportPanel() {
   const [date, setDate] = useState(() => manilaTodayIso());
   const [from, setFrom] = useState(() => manilaTodayIso());
   const [to, setTo] = useState(() => manilaTodayIso());
+  const [branchId, setBranchId] = useState("");
+  const branchOptions = useReportBranchOptions();
   const [previewParams, setPreviewParams] = useState<DatasetParams | null>(null);
 
   const previewDate = mode === "day" ? date : from;
@@ -28,8 +34,9 @@ export function DailyStockReportPanel() {
 
   function handleExport() {
     startTransition(async () => {
+      const branch = branchId ? { branchId } : {};
       const result = await exportDailyStockCsvAction(
-        mode === "day" ? { date } : { from, to },
+        mode === "day" ? { date, ...branch } : { from, to, ...branch },
       );
       if (!("success" in result) || !result.success) {
         toast.error("error" in result ? result.error : "Export failed");
@@ -44,7 +51,7 @@ export function DailyStockReportPanel() {
     <div className="space-y-4">
       <div className="max-w-xl space-y-4 rounded-xl border bg-card p-4 shadow-sm sm:p-6">
         <p className="text-sm text-muted-foreground">
-          Planogram models for your branches. One day uses the models as columns, with an on-hand
+          Planogram models for your branches, or one branch. One day uses the models as columns, with an on-hand
           row and a sold row. A date range lists each model twice, with the dates as columns.
           On-hand is today&apos;s stock only. Earlier days leave on-hand blank and are not counted
           as out of stock. Sold is filled for every day.
@@ -102,6 +109,12 @@ export function DailyStockReportPanel() {
             </div>
           </div>
         )}
+        <ReportBranchSelect
+          id="stock-branch"
+          value={branchId}
+          onChange={setBranchId}
+          options={branchOptions}
+        />
         {rangeInvalid ? (
           <p className="text-sm text-destructive">From date must be on or before the to date.</p>
         ) : null}
@@ -113,7 +126,7 @@ export function DailyStockReportPanel() {
             type="button"
             variant="outline"
             disabled={!previewDate}
-            onClick={() => setPreviewParams({ date: previewDate })}
+            onClick={() => setPreviewParams({ date: previewDate, ...(branchId ? { branchId } : {}) })}
           >
             Preview report
           </Button>
@@ -122,7 +135,9 @@ export function DailyStockReportPanel() {
       <ReportPreview
         reportKey="daily-stock"
         params={previewParams}
-        filterSummary={previewParams?.date ?? ""}
+        filterSummary={
+          previewParams ? `${previewParams.date ?? ""} · ${branchOptions.branchLabel(previewParams.branchId)}` : ""
+        }
         onClose={() => setPreviewParams(null)}
       />
     </div>

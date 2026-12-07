@@ -96,12 +96,14 @@ export async function exportDailyStockCsvAction(input: {
   date?: string;
   from?: string;
   to?: string;
+  branchId?: string;
 }) {
   const session = await requireAnyPermission([...REPORT_ACCESS]);
   const fromIso = input.from?.trim() || input.date?.trim() || "";
   const range = resolveDailyStockRange(fromIso, input.to);
   if ("error" in range) return { error: range.error };
-  const branchIds = await resolveReportBranchIds(session);
+  const branchIds = narrowBranchScope(await resolveReportBranchIds(session), input.branchId?.trim() || undefined);
+  if (branchIds === null) return { error: "Branch is outside your assigned area" };
 
   const csv = await dailyStockReportService.generateCsv(session.user.tenantId, {
     from: range.from,
@@ -141,9 +143,17 @@ export async function exportTransferReportCsvAction(input?: {
   };
 }
 
-export async function exportSalesReportCsvAction(input?: { from?: string; to?: string }) {
+export async function exportSalesReportCsvAction(input?: {
+  from?: string;
+  to?: string;
+  branchId?: string;
+}) {
   const session = await requireAnyPermission([...SALES_REPORT_ACCESS]);
-  const branchIds = await resolveReportBranchIds(session);
+  const branchIds = narrowBranchScope(
+    await resolveReportBranchIds(session),
+    input?.branchId?.trim() || undefined,
+  );
+  if (branchIds === null) return { error: "Branch is outside your assigned area" as const };
 
   const csv = await salesReportService.generateCsv(session.user.tenantId, {
     from: input?.from ? new Date(input.from) : undefined,
@@ -180,17 +190,37 @@ export async function listInventoryReportStatusOptionsAction() {
 }
 
 /** Pull-outs report filter choices: the branches the report covers for this person, and pull-out reasons. */
-export async function listPulloutReportFilterOptionsAction() {
-  const session = await requireAnyPermission([...PULLOUT_REPORT_ACCESS]);
-  const [scope, branches, reasons] = await Promise.all([
+/** Branches the viewer may filter a report by: their report scope, as id and name. */
+async function listScopedBranchOptions(session: AppSession) {
+  const [scope, branches] = await Promise.all([
     resolveReportBranchIds(session),
     branchService.listBranches(session.user.tenantId),
+  ]);
+  return branches
+    .filter((branch) => scope === undefined || scope.includes(branch.id))
+    .map((branch) => ({ id: branch.id, name: branch.name }));
+}
+
+/** Branch filter choices for Order summary and Daily stock. */
+export async function listReportBranchOptionsAction() {
+  const session = await requireAnyPermission([...REPORT_ACCESS]);
+  return listScopedBranchOptions(session);
+}
+
+/** Branch filter for Sales & Returns. Includes people who can create a sale. */
+export async function listSalesReportBranchOptionsAction() {
+  const session = await requireAnyPermission([...SALES_REPORT_ACCESS]);
+  return listScopedBranchOptions(session);
+}
+
+export async function listPulloutReportFilterOptionsAction() {
+  const session = await requireAnyPermission([...PULLOUT_REPORT_ACCESS]);
+  const [branches, reasons] = await Promise.all([
+    listScopedBranchOptions(session),
     reasonStatusService.listActiveCodes(session.user.tenantId, "pullout_reason"),
   ]);
   return {
-    branches: branches
-      .filter((branch) => scope === undefined || scope.includes(branch.id))
-      .map((branch) => ({ id: branch.id, name: branch.name })),
+    branches,
     reasons: reasons.map((reason) => ({ id: reason.id, code: reason.code, name: reason.name })),
   };
 }

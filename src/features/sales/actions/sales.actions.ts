@@ -6,6 +6,7 @@ import { z } from "zod";
 import { parseTablePageSize } from "@/components/data-table/table-page-size";
 import { auditService } from "@/features/audit/services/audit.service";
 import { aorService } from "@/features/aors/services/aor.service";
+import { branchService } from "@/features/branches/services/branch.service";
 import {
   isSalesBranchUnrestricted,
   resolveSalesBranchIdsForUser,
@@ -152,6 +153,11 @@ import { capturesDeliveryReceipt } from "@/features/sales/utils/delivery-method"
 import { modelOptionLabel } from "@/features/sales/utils/model-option-label";
 import { saleHasOfficialSoldLine } from "@/features/sales/utils/sale-header-edit";
 import { isSaleTransactionNo } from "@/features/sales/utils/sale-transaction-no";
+import {
+  parseSalesListFilters,
+  type SalesListFilters,
+} from "@/features/sales/utils/sales-list-filters";
+import type { SaleDateRange } from "@/features/sales/constants/sales-list-status";
 import {
   resolveSaleTransactionDate,
   resolveUnrestrictedSaleTransactionDate,
@@ -346,27 +352,58 @@ function salesBranchScopeForSession(session: {
   );
 }
 
-export async function getSalesKpisAction(q?: string) {
+/**
+ * AOR scope narrowed by the list's Branch filter. A branch outside the viewer's AOR
+ * lists nothing rather than widening the scope.
+ */
+async function salesListBranchIds(
+  session: { user: { tenantId: string; id: string; permissions?: string[] } },
+  branchId: string | undefined,
+): Promise<string[] | null> {
+  const scope = await salesBranchScopeForSession(session);
+  if (!branchId) return scope;
+  if (scope !== null && !scope.includes(branchId)) return [];
+  return [branchId];
+}
+
+/** Branch filter choices on the Sales list: the sold branches this viewer may see. */
+export async function listSalesBranchOptionsAction(): Promise<Array<{ id: string; name: string }>> {
   const session = await requireAnyPermission([...SALES_LIST_PERMISSIONS]);
-  const branchIds = await salesBranchScopeForSession(session);
-  return salesKpiService.getKpis(session.user.tenantId, branchIds, q);
+  const [scope, branches] = await Promise.all([
+    salesBranchScopeForSession(session),
+    branchService.listBranches(session.user.tenantId),
+  ]);
+  return branches
+    .filter((branch) => scope === null || scope.includes(branch.id))
+    .map((branch) => ({ id: branch.id, name: branch.name }));
+}
+
+export async function getSalesKpisAction(input: SalesListFilters & { q?: string } = {}) {
+  const session = await requireAnyPermission([...SALES_LIST_PERMISSIONS]);
+  const filters = parseSalesListFilters(input);
+  const branchIds = await salesListBranchIds(session, filters.branch);
+  return salesKpiService.getKpis(session.user.tenantId, branchIds, {
+    q: input.q,
+    saleDate: { from: filters.from, to: filters.to },
+  });
 }
 
 /** Branch sale lines for the shared sales list, limited to the user's AOR branches. */
 function branchSalesLineReader(
   tenantId: string,
   branchIds: string[] | null,
+  saleDate: SaleDateRange,
 ): SalesLineReader<SalesListSort> {
   return {
     listLines: (pagination, sort) =>
-      salesRepository.listDetailsForTenant(tenantId, branchIds, pagination, sort),
+      salesRepository.listDetailsForTenant(tenantId, branchIds, pagination, sort, saleDate),
     listStatusSources: (sort) =>
-      salesRepository.listDetailStatusSources(tenantId, branchIds, sort),
+      salesRepository.listDetailStatusSources(tenantId, branchIds, sort, saleDate),
     listLinesByIds: (ids) => salesRepository.listDetailsByIds(tenantId, branchIds, ids),
   };
 }
 
-export async function listSalesAction(input?: {
+export async function listSalesAction(input?: SalesListFilters & {
   page?: number;
   limit?: number;
   sort?: string;
@@ -378,8 +415,10 @@ export async function listSalesAction(input?: {
 }) {
   const session = await requireAnyPermission([...SALES_LIST_PERMISSIONS]);
   const tenantId = session.user.tenantId;
-  const branchIds = await salesBranchScopeForSession(session);
-  return listSalesLines(branchSalesLineReader(tenantId, branchIds), {
+  const filters = parseSalesListFilters(input ?? {});
+  const branchIds = await salesListBranchIds(session, filters.branch);
+  const saleDate = { from: filters.from, to: filters.to };
+  return listSalesLines(branchSalesLineReader(tenantId, branchIds, saleDate), {
     tenantId,
     page: input?.page,
     limit: parseTablePageSize(input?.limit),

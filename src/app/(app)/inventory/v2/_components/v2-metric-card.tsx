@@ -51,7 +51,7 @@ export function V2MetricCard({
       type={interactive ? "button" : undefined}
       onClick={onClick}
       className={cn(
-        "rounded-xl border p-4 text-left shadow-sm transition-colors",
+        "min-w-0 rounded-xl border p-3 text-left shadow-sm transition-colors sm:p-4",
         variantStyles[variant],
         interactive && "hover:brightness-[0.98] dark:hover:brightness-110",
         active && variant === "rose" && "ring-2 ring-rose-400",

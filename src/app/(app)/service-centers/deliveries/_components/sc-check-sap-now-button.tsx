@@ -11,7 +11,8 @@ import { summarizeScOrderSapCheck } from "@/features/service-center-ordering/lib
 
 /**
  * Brings in the DRs SAP users copied from approved SC orders' Sales Orders, each as an SC
- * delivery with its serials DIT. SC orders have no scheduled check, so this is the only trigger.
+ * delivery with its serials DIT, now instead of waiting for the scheduled check (Settings →
+ * SAP integration → Scheduled checks).
  */
 export function ScCheckSapNowButton({ size = "sm" }: { size?: "sm" | "default" }) {
   const router = useRouter();

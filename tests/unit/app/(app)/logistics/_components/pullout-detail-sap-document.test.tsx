@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import { PulloutDetailView } from "@/app/(app)/logistics/_components/pullout-detail";
 import { checkPulloutSapAction } from "@/features/logistics/actions/logistics.actions";
-import type { LogisticsActionCapabilities } from "@/features/logistics/constants/logistics-permissions";
+import type { PulloutActionCapabilities } from "@/features/logistics/constants/logistics-permissions";
 import type { PulloutDetail } from "@/features/logistics/services/pullout-posting.service";
 
 jest.mock("sonner", () => ({
@@ -104,7 +104,7 @@ function sentDetail(
   } as unknown as PulloutDetail;
 }
 
-const logistics = { canManage: true } as unknown as LogisticsActionCapabilities;
+const logistics = { canManage: true } as unknown as PulloutActionCapabilities;
 
 function renderView(capabilities = logistics, detail = sentDetail()) {
   render(
@@ -194,7 +194,7 @@ describe("Check SAP on a sent pull-out", () => {
   });
 
   it("shows the column but no Check SAP to someone who cannot manage logistics", () => {
-    renderView({ canManage: false } as unknown as LogisticsActionCapabilities);
+    renderView({ canManage: false } as unknown as PulloutActionCapabilities);
 
     expect(screen.getByRole("columnheader", { name: "SAP document" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Check SAP" })).not.toBeInTheDocument();

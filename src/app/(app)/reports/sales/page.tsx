@@ -4,7 +4,7 @@ import { pageMetadata } from "@/lib/shared/seo";
 
 export const metadata = pageMetadata(
   "Sales & Returns",
-  "Branch sales with serial numbers and ATR/return status.",
+  "Branch sales, including your branches' sales, with model price, creator, and sale details.",
 );
 
 export default async function SalesReportPage() {

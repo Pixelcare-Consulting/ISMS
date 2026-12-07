@@ -2,14 +2,14 @@ import type { MonthlySirRequestStatus } from "@prisma/client";
 
 import { aorService } from "@/features/aors/services/aor.service";
 import { auditService } from "@/features/audit/services/audit.service";
-import {
-  DIRECT_UPLOAD_REVIEW_REMARKS,
-  MONTHLY_SIR_VARIANCE_LABELS,
-} from "@/features/monthly-sir/constants/monthly-sir";
+import { DIRECT_UPLOAD_REVIEW_REMARKS } from "@/features/monthly-sir/constants/monthly-sir";
 import {
   isPcountUploadStatus,
+  normalizePcountUploadStatus,
+  pcountMissingRemark,
   pcountRemarkForUploadedRow,
   uncataloguedSerialVarianceDescription,
+  uploadedPcountStatusText,
 } from "@/features/monthly-sir/constants/pcount-upload";
 import {
   assertPcountAllowanceRole,
@@ -28,6 +28,7 @@ import {
   buildMonthlySirVarianceWorkbook,
   parseMonthlySirUpload,
 } from "@/features/monthly-sir/services/monthly-sir.workbook";
+import { reasonStatusService } from "@/features/reason-status/services/reason-status.service";
 import { stockAuditService } from "@/features/stock-audit/services/stock-audit.service";
 import { prisma } from "@/lib/database/client";
 
@@ -117,6 +118,54 @@ function assertCallerMayUploadPcount(input: {
   });
 }
 
+async function listPcountStatusCodes(tenantId: string): Promise<string[]> {
+  const codes = await reasonStatusService.listActiveCodes(
+    tenantId,
+    "inventory_system",
+  );
+  return codes.map((row) => row.code);
+}
+
+/**
+ * Stock-count createSession stays Stock-only. Monthly SIR then adds every other
+ * unit currently at the branch as an expected line. Inventory status is not changed.
+ */
+async function seedBranchUnitsForMonthlySir(input: {
+  tenantId: string;
+  sessionId: string;
+  branchId: string;
+}) {
+  const [existingLines, inventory] = await Promise.all([
+    prisma.stockCountLine.findMany({
+      where: { sessionId: input.sessionId },
+      select: { serialNumberId: true },
+    }),
+    prisma.branchInventory.findMany({
+      where: { tenantId: input.tenantId, branchId: input.branchId },
+      select: {
+        id: true,
+        serialNumberId: true,
+        statusCodeId: true,
+        serialNumber: { select: { modelId: true } },
+      },
+    }),
+  ]);
+  const existing = new Set(existingLines.map((line) => line.serialNumberId));
+  const toAdd = inventory.filter((item) => !existing.has(item.serialNumberId));
+  if (toAdd.length === 0) return;
+  await prisma.stockCountLine.createMany({
+    data: toAdd.map((item) => ({
+      sessionId: input.sessionId,
+      branchInventoryId: item.id,
+      serialNumberId: item.serialNumberId,
+      modelId: item.serialNumber.modelId,
+      systemStatusCodeId: item.statusCodeId,
+      expectedInCount: true,
+      status: "pending",
+    })),
+  });
+}
+
 async function createLinkedCountSession(input: {
   tenantId: string;
   userId: string;
@@ -139,6 +188,11 @@ async function createLinkedCountSession(input: {
     input.tenantId,
     countSession.id,
   );
+  await seedBranchUnitsForMonthlySir({
+    tenantId: input.tenantId,
+    sessionId: countSession.id,
+    branchId: input.branchId,
+  });
   return countSession;
 }
 
@@ -546,9 +600,13 @@ export const monthlySirService = {
     if (request.stockCountSession?.status !== "in_progress") {
       throw new Error("The linked count session is no longer accepting uploads");
     }
-    const rows = await parseMonthlySirUpload(input.file);
+    const allowedCodes = await listPcountStatusCodes(input.tenantId);
+    const rows = (await parseMonthlySirUpload(input.file)).map((row) => ({
+      ...row,
+      pcount: normalizePcountUploadStatus(row.pcount),
+    }));
     const invalidStatuses = rows
-      .filter((row) => !isPcountUploadStatus(row.pcount))
+      .filter((row) => !isPcountUploadStatus(row.pcount, allowedCodes))
       .map((row) => `${row.pcount} (row ${row.rowNumber})`);
     const counts = Object.entries(
       rows.reduce<Record<string, number>>((summary, row) => {
@@ -585,7 +643,15 @@ export const monthlySirService = {
       throw new Error(`Invalid P-COUNT statuses: ${preview.invalidStatuses.join(", ")}`);
     }
 
-    const rows = await parseMonthlySirUpload(input.file);
+    const rows = (await parseMonthlySirUpload(input.file)).map((row) => ({
+      ...row,
+      pcount: normalizePcountUploadStatus(row.pcount),
+    }));
+    await seedBranchUnitsForMonthlySir({
+      tenantId: input.tenantId,
+      sessionId,
+      branchId: request.branchId,
+    });
     const session = await prisma.stockCountSession.findFirst({
       where: { id: sessionId, tenantId: input.tenantId },
       include: {
@@ -593,7 +659,10 @@ export const monthlySirService = {
           include: {
             serialNumber: { select: { serialNo: true } },
             branchInventory: {
-              select: { statusCode: { select: { code: true } } },
+              select: {
+                branchId: true,
+                statusCode: { select: { code: true } },
+              },
             },
           },
         },
@@ -603,30 +672,70 @@ export const monthlySirService = {
     const lineBySerial = new Map(
       session.lines.map((line) => [line.serialNumber.serialNo.toUpperCase(), line]),
     );
-    const catalog = await prisma.serialNumber.findMany({
-      where: {
-        tenantId: input.tenantId,
-        OR: rows.map((row) => ({
-          serialNo: { equals: row.serialNo, mode: "insensitive" as const },
-        })),
-      },
-      select: { serialNo: true },
-    });
-    const knownSerials = new Set(catalog.map((row) => row.serialNo.toUpperCase()));
+    const catalog = rows.length
+      ? await prisma.serialNumber.findMany({
+          where: {
+            tenantId: input.tenantId,
+            OR: rows.map((row) => ({
+              serialNo: { equals: row.serialNo, mode: "insensitive" as const },
+            })),
+          },
+          select: { id: true, serialNo: true, modelId: true },
+        })
+      : [];
+    const catalogBySerial = new Map(
+      catalog.map((row) => [row.serialNo.toUpperCase(), row]),
+    );
+    const inventories = catalog.length
+      ? await prisma.branchInventory.findMany({
+          where: {
+            tenantId: input.tenantId,
+            branchId: session.branchId,
+            serialNumberId: { in: catalog.map((row) => row.id) },
+          },
+          select: {
+            id: true,
+            branchId: true,
+            serialNumberId: true,
+            statusCodeId: true,
+            statusCode: { select: { code: true } },
+          },
+        })
+      : [];
+    const inventoryBySerialId = new Map(
+      inventories.map((row) => [row.serialNumberId, row]),
+    );
 
     let matched = 0;
     let surplus = 0;
     let statusMismatch = 0;
+    const uploadedLineIds = new Set<string>();
     for (const row of rows) {
       const key = row.serialNo.toUpperCase();
+      const fileStatus = uploadedPcountStatusText(row.pcount);
       const existing = lineBySerial.get(key);
-      const systemCode = existing?.branchInventory?.statusCode.code.toUpperCase();
+      const catalogSerial = catalogBySerial.get(key);
+      const branchInventory = catalogSerial
+        ? inventoryBySerialId.get(catalogSerial.id)
+        : undefined;
+      const atBranch = existing
+        ? existing.branchInventory?.branchId === session.branchId
+        : Boolean(branchInventory);
+      const systemCode = atBranch
+        ? existing?.branchInventory?.branchId === session.branchId
+          ? existing.branchInventory.statusCode.code
+          : branchInventory?.statusCode.code ?? null
+        : null;
       const remark = pcountRemarkForUploadedRow({
-        pcount: row.pcount,
-        expectedInCount: existing?.expectedInCount ?? false,
+        pcount: fileStatus,
+        atBranch,
         systemStatus: systemCode,
       });
+      const statusDiffers = Boolean(
+        atBranch && systemCode && systemCode.toUpperCase() !== fileStatus,
+      );
       if (existing) {
+        uploadedLineIds.add(existing.id);
         if (existing.status === "pending") {
           await stockAuditService.recordCount(
             input.tenantId,
@@ -639,10 +748,10 @@ export const monthlySirService = {
         }
         await prisma.stockCountLine.update({
           where: { id: existing.id },
-          data: { notes: remark },
+          data: { notes: remark, countedStatusCode: fileStatus },
         });
         matched += 1;
-        if (existing.expectedInCount && systemCode && systemCode !== row.pcount) {
+        if (statusDiffers) {
           await prisma.$transaction([
             prisma.stockCountLine.update({
               where: { id: existing.id },
@@ -655,7 +764,7 @@ export const monthlySirService = {
                 lineId: existing.id,
                 varianceType: "status_mismatch",
                 status: "open",
-                description: `System ${systemCode}; P-COUNT ${row.pcount}`,
+                description: `System ${systemCode}; P-COUNT ${fileStatus}`,
               },
             }),
           ]);
@@ -664,17 +773,51 @@ export const monthlySirService = {
         continue;
       }
 
-      if (!knownSerials.has(key)) {
+      if (!catalogSerial) {
         await prisma.stockVariance.create({
           data: {
             tenantId: input.tenantId,
             sessionId,
             varianceType: "surplus",
             status: "open",
-            description: uncataloguedSerialVarianceDescription(row.serialNo),
+            description: uncataloguedSerialVarianceDescription(row.serialNo, fileStatus),
           },
         });
         surplus += 1;
+        continue;
+      }
+
+      if (branchInventory) {
+        const created = await prisma.stockCountLine.create({
+          data: {
+            sessionId,
+            branchInventoryId: branchInventory.id,
+            serialNumberId: catalogSerial.id,
+            modelId: catalogSerial.modelId,
+            systemStatusCodeId: branchInventory.statusCodeId,
+            expectedInCount: true,
+            status: statusDiffers ? "variance" : "counted",
+            countedAt: new Date(),
+            countedById: input.userId,
+            countedStatusCode: fileStatus,
+            notes: remark,
+          },
+        });
+        uploadedLineIds.add(created.id);
+        matched += 1;
+        if (statusDiffers) {
+          await prisma.stockVariance.create({
+            data: {
+              tenantId: input.tenantId,
+              sessionId,
+              lineId: created.id,
+              varianceType: "status_mismatch",
+              status: "open",
+                description: `System ${systemCode}; P-COUNT ${fileStatus}`,
+            },
+          });
+          statusMismatch += 1;
+        }
         continue;
       }
 
@@ -686,16 +829,23 @@ export const monthlySirService = {
       );
       await prisma.stockCountLine.update({
         where: { id: scanned.lineId },
-        data: { notes: remark },
+        data: { notes: remark, countedStatusCode: fileStatus },
       });
       surplus += 1;
     }
 
-    // Same missing rule as stockAuditService.completeCounting: still-pending expected lines.
-    await prisma.stockCountLine.updateMany({
-      where: { sessionId, status: "pending", expectedInCount: true },
-      data: { notes: MONTHLY_SIR_VARIANCE_LABELS.missing },
-    });
+    // Units still at the branch and missing from the file. Notes name the live status.
+    // completeCounting then marks those pending expected lines as missing variances.
+    for (const line of session.lines) {
+      if (line.status !== "pending" || !line.expectedInCount) continue;
+      if (uploadedLineIds.has(line.id)) continue;
+      const atBranch = line.branchInventory?.branchId === session.branchId;
+      const liveStatus = atBranch ? line.branchInventory?.statusCode.code : "";
+      await prisma.stockCountLine.update({
+        where: { id: line.id },
+        data: { notes: pcountMissingRemark(liveStatus) },
+      });
+    }
 
     await monthlySirRepository.markUploaded(
       input.tenantId,

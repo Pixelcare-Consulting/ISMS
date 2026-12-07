@@ -68,10 +68,6 @@ export function primaryCardCode(setup: ScOrderSetup | null, cardCode = ""): stri
   return primaryOr(setup?.customers ?? [], cardCode, (row) => row.cardCode);
 }
 
-export function primaryWarehouseCode(setup: ScOrderSetup | null, warehouseCode = ""): string {
-  return primaryOr(setup?.warehouses ?? [], warehouseCode, (row) => row.warehouseCode);
-}
-
 /** "FWH14P1F · PASIG 1ST FLR WAREHOUSE", or the code alone when SAP gave no name. */
 export function warehouseLabel(warehouse: { warehouseCode: string; warehouseName: string | null }) {
   return [warehouse.warehouseCode, warehouse.warehouseName].filter(Boolean).join(" · ");
@@ -115,7 +111,7 @@ export function ServiceCenterSetupFields({
   serviceCenterId: string;
   /** Empty means the primary customer. */
   cardCode: string;
-  /** Empty means the primary warehouse. */
+  /** Empty until the user picks one: there is no default warehouse. */
   warehouseCode: string;
   onServiceCenterChange: (id: string) => void;
   onCardCodeChange: (code: string) => void;
@@ -166,11 +162,9 @@ export function ServiceCenterSetupFields({
         options={setup.warehouses.map((warehouse) => ({
           id: warehouse.warehouseCode,
           label: warehouse.warehouseCode,
-          description: [warehouse.warehouseName, warehouse.isPrimary ? "Primary" : null]
-            .filter(Boolean)
-            .join(" · "),
+          description: warehouse.warehouseName ?? undefined,
         }))}
-        value={primaryWarehouseCode(setup, warehouseCode)}
+        value={warehouseCode}
         onChange={onWarehouseCodeChange}
         placeholder="Select warehouse…"
         searchPlaceholder="Search warehouses…"
@@ -222,11 +216,10 @@ export function ScOrderSetupDialog({
   }, [initialCardCode, initialServiceCenterId, initialWarehouseCode, open]);
 
   const chosenCardCode = primaryCardCode(setup, cardCode);
-  const chosenWarehouseCode = primaryWarehouseCode(setup, warehouseCode);
   const canContinue =
     setup !== null &&
     scOrderSetupBlock(setup) === null &&
-    Boolean(serviceCenterId && chosenCardCode && chosenWarehouseCode);
+    Boolean(serviceCenterId && chosenCardCode && warehouseCode);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -265,7 +258,7 @@ export function ScOrderSetupDialog({
               onContinue({
                 serviceCenterId,
                 cardCode: chosenCardCode,
-                warehouseCode: chosenWarehouseCode,
+                warehouseCode,
               })
             }
           >

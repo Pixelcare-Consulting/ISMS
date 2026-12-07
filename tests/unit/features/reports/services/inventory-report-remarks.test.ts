@@ -102,6 +102,7 @@ describe("inventory report count remarks", () => {
 
     expect(summaryRows[0]).toEqual(["Branch A", "SKU-1", "Stock", 2]);
     expect(detailRows[0]).toHaveLength(26);
+    expect(detailRows[0]?.[17]).toBe("SKU-1");
     expect(detailRows.map((row) => [row[18], row[22], row[23], row[24], row[25]])).toEqual([
       ["SN-1", "STK NOT IN FILE", "2026-10-01", "STK NOT IN FILE", "2026-10-01"],
       ["SN-2", "", "", "", ""],

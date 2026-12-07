@@ -537,12 +537,6 @@ export const appNavigation: NavEntry[] = [
             anyPermissions: ["reports.view", "sales.create"],
           },
           {
-            href: "/reports/my-sales",
-            label: "My sales",
-            icon: ClipboardList,
-            anyPermissions: ["reports.view", "sales.create"],
-          },
-          {
             href: "/reports/official-sales",
             label: "Official Sales",
             icon: ScrollText,
@@ -815,7 +809,8 @@ export const appNavigation: NavEntry[] = [
             href: "/settings/sap-integration",
             label: "SAP integration",
             icon: Truck,
-            permission: "sap.manage",
+            // SAP_INTEGRATION_PAGE_PERMISSIONS (that module imports server-only auth code).
+            anyPermissions: ["sap.manage", "sap.schedule"],
           },
         ],
       },

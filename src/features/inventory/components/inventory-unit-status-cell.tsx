@@ -28,26 +28,42 @@ import {
 import { updateInventoryStatusAction } from "@/features/inventory/actions/inventory.actions";
 import { DefectProblemChecklist } from "@/features/inventory/components/defect-problem-checklist";
 import {
+  DefectPhotoPicker,
+  type StagedDefectPhoto,
+} from "@/features/inventory/components/defect-photo-picker";
+import {
+  ChangeToStockDialog,
+  DefectPictureList,
+  useDefectReportPicture,
+} from "@/features/inventory/components/defect-report-picture";
+import {
   useNotifyInventoryListRefresh,
   type InventoryStatusSnapshot,
 } from "@/features/inventory/components/inventory-list-refresh";
+import { canReturnDefectiveUnitToStock } from "@/features/inventory/utils/branch-inventory-v2";
 import { canApproveTransferAt } from "@/features/logistics/lib/transfer-approver";
 import { StatusCodeBadge } from "@/features/reason-status/components/status-code-badge";
 import { cn } from "@/utils/cn";
 
 const InventoryApprovalBranchIdsContext = createContext<string[] | null>([]);
+const InventoryChangeToStockContext = createContext(false);
 
 /** `null` means this person can decide a defect for every branch (Super Admin). */
 export function InventoryApprovalBranchIdsProvider({
   approvalBranchIds,
+  canChangeToStock = false,
   children,
 }: {
   approvalBranchIds: string[] | null;
+  /** Server already checked `inventory.change_to_stock`. */
+  canChangeToStock?: boolean;
   children: ReactNode;
 }) {
   return (
     <InventoryApprovalBranchIdsContext.Provider value={approvalBranchIds}>
-      {children}
+      <InventoryChangeToStockContext.Provider value={canChangeToStock}>
+        {children}
+      </InventoryChangeToStockContext.Provider>
     </InventoryApprovalBranchIdsContext.Provider>
   );
 }
@@ -55,6 +71,10 @@ export function InventoryApprovalBranchIdsProvider({
 /** Branches this login can approve. `null` is every branch. An empty list cannot approve. */
 export function useInventoryApprovalBranchIds(): string[] | null {
   return useContext(InventoryApprovalBranchIdsContext);
+}
+
+export function useCanChangeDefectiveToStock(): boolean {
+  return useContext(InventoryChangeToStockContext);
 }
 
 export interface InventoryStatusUnit {
@@ -94,9 +114,21 @@ export function InventoryUnitStatusCell({
   const [busy, setBusy] = useState(false);
   const [defectOpen, setDefectOpen] = useState(false);
   const [problem, setProblem] = useState("");
+  const [photos, setPhotos] = useState<StagedDefectPhoto[]>([]);
   const [statusOverride, setStatusOverride] = useState<InventoryStatusSnapshot | null>(null);
   const [reportedPending, setReportedPending] = useState(false);
+  const [stockOpen, setStockOpen] = useState(false);
   const defectOpenedAt = useRef(0);
+  const canChangeToStock = useCanChangeDefectiveToStock();
+  const pendingForPicture = unit.pendingDefectInspection || reportedPending;
+  const openPicture = useDefectReportPicture(
+    pendingForPicture &&
+      unit.pendingDefectReportId != null &&
+      canApproveTransferAt(approvalBranchIds, unit.branchId)
+      ? unit.id
+      : null,
+    "open",
+  );
 
   if (statusOverride && unit.statusCode.code === statusOverride.code) {
     setStatusOverride(null);
@@ -116,6 +148,11 @@ export function InventoryUnitStatusCell({
     pending &&
     unit.pendingDefectReportId != null &&
     canApproveTransferAt(approvalBranchIds, unit.branchId);
+  const canReturnToStock = canReturnDefectiveUnitToStock({
+    statusCode: code,
+    pendingDefectInspection: pending,
+    canChangeToStock,
+  });
   const actionsLocked = disabled || busy || pending;
 
   async function changeStatus(targetCode: ImmediateStatusCode) {
@@ -127,6 +164,7 @@ export function InventoryUnitStatusCell({
       return;
     }
     const nextStatus = IMMEDIATE_STATUS[targetCode];
+    setStockOpen(false);
     setStatusOverride(nextStatus);
     notifyRows({
       kind: "status",
@@ -156,6 +194,7 @@ export function InventoryUnitStatusCell({
     const result = await reportInventoryDefectAction({
       branchInventoryId: unit.id,
       reason,
+      ...(photos.length > 0 ? { photoPaths: [...photos] } : {}),
     });
     setBusy(false);
     if ("error" in result && result.error) {
@@ -163,6 +202,7 @@ export function InventoryUnitStatusCell({
       return;
     }
     setProblem("");
+    setPhotos([]);
     setDefectOpen(false);
     setReportedPending(true);
     notifyRows({ kind: "defect-pending", inventoryId: unit.id });
@@ -241,6 +281,9 @@ export function InventoryUnitStatusCell({
             </Button>
             {canDecide ? (
               <>
+                <div className="w-full">
+                  <DefectPictureList state={openPicture} />
+                </div>
                 <Button
                   type="button"
                   size="sm"
@@ -267,6 +310,17 @@ export function InventoryUnitStatusCell({
           </div>
         </div>
       ) : null}
+      {canReturnToStock ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={disabled || busy}
+          onClick={() => setStockOpen(true)}
+        >
+          Change to Stock
+        </Button>
+      ) : null}
 
       <Dialog
         open={defectOpen}
@@ -274,7 +328,10 @@ export function InventoryUnitStatusCell({
           if (busy) return;
           if (!open && performance.now() - defectOpenedAt.current < 400) return;
           setDefectOpen(open);
-          if (!open) setProblem("");
+          if (!open) {
+            setProblem("");
+            setPhotos([]);
+          }
         }}
       >
         <DialogContent className="z-[80]" overlayClassName="z-[80]">
@@ -285,6 +342,7 @@ export function InventoryUnitStatusCell({
             </DialogDescription>
           </DialogHeader>
           <DefectProblemChecklist disabled={busy} onReasonChange={setProblem} />
+          <DefectPhotoPicker disabled={busy} photos={photos} onPhotosChange={setPhotos} />
           <DialogFooter>
             <Button
               type="button"
@@ -306,6 +364,15 @@ export function InventoryUnitStatusCell({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ChangeToStockDialog
+        open={stockOpen}
+        busy={busy}
+        branchInventoryId={unit.id}
+        onOpenChange={setStockOpen}
+        onConfirm={() => {
+          void changeStatus("STK");
+        }}
+      />
     </div>
   );
 }

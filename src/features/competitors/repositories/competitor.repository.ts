@@ -1,4 +1,6 @@
 import type { Prisma } from "@prisma/client";
+
+import { marketSurveyBranchWhere } from "@/features/competitors/services/competitor-scope";
 import { prisma } from "@/lib/database/client";
 
 const observationInclude = {
@@ -19,7 +21,10 @@ export interface CompetitorListFilter {
   competitorName?: string | null;
   from?: Date | null;
   to?: Date | null;
-  /** AOR-scoped branch ids; null = no restriction */
+  /**
+   * Area-of-responsibility branch ids.
+   * `null` or omitted = every branch. `[]` = no rows.
+   */
   scopedBranchIds?: string[] | null;
 }
 
@@ -29,12 +34,14 @@ function buildWhere(
 ): Prisma.CompetitorObservationWhereInput {
   const where: Prisma.CompetitorObservationWhereInput = { tenantId };
 
-  if (filter.scopedBranchIds && filter.scopedBranchIds.length > 0) {
-    where.branchId = { in: filter.scopedBranchIds };
+  if (filter.scopedBranchIds != null) {
+    Object.assign(where, marketSurveyBranchWhere(filter.scopedBranchIds));
   }
 
   if (filter.branchId) {
-    where.branchId = filter.branchId;
+    const scope = filter.scopedBranchIds;
+    where.branchId =
+      scope != null && !scope.includes(filter.branchId) ? { in: [] } : filter.branchId;
   }
 
   if (filter.competitorBrandId) {
@@ -83,6 +90,7 @@ export const competitorRepository = {
       competitorModelId?: string | null;
       brandName?: string | null;
       modelName?: string | null;
+      category?: string | null;
       price?: number | null;
       promotion?: string | null;
       notes?: string | null;
@@ -100,6 +108,7 @@ export const competitorRepository = {
         competitorModelId: data.competitorModelId ?? null,
         brandName: data.brandName ?? null,
         modelName: data.modelName ?? null,
+        category: data.category ?? null,
         price: data.price ?? null,
         promotion: data.promotion ?? null,
         notes: data.notes ?? null,
@@ -121,6 +130,7 @@ export const competitorRepository = {
       competitorModelId?: string | null;
       brandName?: string | null;
       modelName?: string | null;
+      category?: string | null;
       price?: number | null;
       promotion?: string | null;
       notes?: string | null;
@@ -137,6 +147,7 @@ export const competitorRepository = {
         competitorModelId: data.competitorModelId ?? null,
         brandName: data.brandName ?? null,
         modelName: data.modelName ?? null,
+        category: data.category ?? null,
         price: data.price ?? null,
         promotion: data.promotion ?? null,
         notes: data.notes ?? null,
@@ -158,9 +169,7 @@ export const competitorRepository = {
 
     const baseWhere: Prisma.CompetitorObservationWhereInput = {
       tenantId,
-      ...(scopedBranchIds && scopedBranchIds.length > 0
-        ? { branchId: { in: scopedBranchIds } }
-        : {}),
+      ...marketSurveyBranchWhere(scopedBranchIds),
     };
 
     const [entriesThisMonth, distinctRows, avgAgg] = await Promise.all([

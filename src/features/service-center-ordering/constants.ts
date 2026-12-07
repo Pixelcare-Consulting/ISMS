@@ -19,6 +19,7 @@ export const SC_ORDERING_NOT_SET_UP =
   "Service center ordering is not set up. Add a customer and a source warehouse in Settings → Ordering policy.";
 
 export const SC_ORDER_WAREHOUSE_LABEL = "Source warehouse";
+export const SC_ORDER_WAREHOUSE_REQUIRED = "Choose the source warehouse.";
 
 /** The defaults, as the settings page and the order form label them. */
 export const SC_ORDERING_DEFAULT_LABELS = {

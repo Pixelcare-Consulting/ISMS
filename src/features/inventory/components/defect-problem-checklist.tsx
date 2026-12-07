@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from "react";
 
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listActiveProblemDescriptionsAction } from "@/features/inventory/actions/defect.actions";
 import { cn } from "@/utils/cn";
@@ -19,6 +20,14 @@ type LoadState =
 
 const EMPTY_CHECKLIST_MESSAGE =
   "No active problem descriptions. This report cannot be sent.";
+
+const NO_PROBLEM_MATCH = "No problem matches.";
+
+function problemsMatching(items: readonly ProblemOption[], query: string): ProblemOption[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return [...items];
+  return items.filter((item) => item.name.toLowerCase().includes(needle));
+}
 
 function selectedProblemText(items: readonly ProblemOption[], selectedIds: readonly string[]): string {
   const selected = new Set(selectedIds);
@@ -39,6 +48,7 @@ export function DefectProblemChecklist({
   const labelId = useId();
   const [load, setLoad] = useState<LoadState>({ status: "loading" });
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [problemQuery, setProblemQuery] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -74,6 +84,8 @@ export function DefectProblemChecklist({
 
   const problemText = load.status === "ready" ? selectedProblemText(load.items, selectedIds) : "";
   const tooLong = problemText.length > DEFECT_PROBLEM_TEXT_MAX;
+  const visibleProblems = load.status === "ready" ? problemsMatching(load.items, problemQuery) : [];
+  const showProblemSearch = load.status === "ready" && load.items.length > 0;
 
   function setChecked(id: string, checked: boolean) {
     if (load.status !== "ready" || disabled) return;
@@ -89,6 +101,19 @@ export function DefectProblemChecklist({
       <p id={labelId} className="text-sm font-medium leading-none">
         Problem description
       </p>
+      {showProblemSearch ? (
+        <Input
+          type="search"
+          value={problemQuery}
+          disabled={disabled}
+          placeholder="Search problem descriptions…"
+          aria-label="Search problem descriptions"
+          onChange={(event) => setProblemQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.preventDefault();
+          }}
+        />
+      ) : null}
       <div
         role="group"
         aria-labelledby={labelId}
@@ -117,8 +142,13 @@ export function DefectProblemChecklist({
             {EMPTY_CHECKLIST_MESSAGE}
           </p>
         ) : null}
+        {load.status === "ready" && load.items.length > 0 && visibleProblems.length === 0 ? (
+          <p className="px-1 py-1 text-sm text-muted-foreground" role="status">
+            {NO_PROBLEM_MATCH}
+          </p>
+        ) : null}
         {load.status === "ready"
-          ? load.items.map((item) => {
+          ? visibleProblems.map((item) => {
               const checked = selectedIds.includes(item.id);
               return (
                 <label

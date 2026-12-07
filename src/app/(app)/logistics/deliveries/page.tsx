@@ -17,6 +17,7 @@ import {
   buildLogisticsPageHref,
 } from "@/app/(app)/logistics/_components/logistics-paths";
 import { parseKpiStatusParam } from "@/lib/kpi-cards";
+import { parseDateRangeFilter } from "@/utils/date-range-filter";
 
 
 interface DeliveriesPageProps {
@@ -26,6 +27,9 @@ interface DeliveriesPageProps {
     sort?: string;
     dir?: string;
     status?: string;
+    /** SP approval date range, YYYY-MM-DD inclusive. */
+    from?: string;
+    to?: string;
   }>;
 }
 
@@ -35,11 +39,19 @@ export default async function DeliveriesPage({ searchParams }: DeliveriesPagePro
   const page = Number(params.page) || 1;
   const limit = parseTablePageSize(params.limit);
   const status = parseKpiStatusParam(params.status);
+  const spApproved = parseDateRangeFilter(params);
   const capabilities = resolveLogisticsCapabilities(session.user.permissions);
   const canCheckSap = capabilities.canDispatch || capabilities.canManage;
   const [deliveries, kpis, workflowStatuses] = await Promise.all([
-    listDeliveriesAction({ page, limit, sort: params.sort, sortDir: params.dir, status }),
-    getDeliveryKpisAction(),
+    listDeliveriesAction({
+      page,
+      limit,
+      sort: params.sort,
+      sortDir: params.dir,
+      status,
+      ...spApproved,
+    }),
+    getDeliveryKpisAction(spApproved),
     loadWorkflowCatalog(session.user.tenantId, "delivery_workflow"),
   ]);
 
@@ -61,6 +73,7 @@ export default async function DeliveriesPage({ searchParams }: DeliveriesPagePro
               params.sort ? params.dir : undefined,
               undefined,
               next,
+              spApproved,
             ),
         }}
       />

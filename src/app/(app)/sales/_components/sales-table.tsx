@@ -10,6 +10,7 @@ import {
   type CancelReturnTarget,
 } from "@/app/(app)/sales/_components/cancel-return-dialog";
 import { EditSaleHeaderDialog } from "@/app/(app)/sales/_components/edit-sale-header-dialog";
+import { SalesTableFilters } from "@/app/(app)/sales/_components/sales-table-filters";
 import { EditSaleSerialDialog } from "@/app/(app)/sales/_components/edit-sale-serial-dialog";
 import { ProcessReturnDialog } from "@/app/(app)/sales/_components/process-return-dialog";
 import {
@@ -45,6 +46,7 @@ import {
   canEditSaleHeaderForLines,
   isOfficialSoldStatusCode,
 } from "@/features/sales/utils/sale-header-edit";
+import { parseSalesListFilters } from "@/features/sales/utils/sales-list-filters";
 import { buildSalesPageHref } from "@/features/sales/utils/sales-page-href";
 import type { SalesActionCapabilities } from "@/features/sales/constants/sales-permissions";
 import { uniqueSearchSuggestions } from "@/components/data-table";
@@ -134,6 +136,8 @@ interface SalesTableProps {
   initialSortDir?: string;
   /** Committed `?q=` value. The box stays local until the address updates. */
   searchQuery?: string;
+  /** Branch filter choices; null hides it (Service Center tab). */
+  branchOptions?: ReadonlyArray<{ id: string; name: string }> | null;
 }
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -147,6 +151,7 @@ function saleSerialLabel(sale: SaleRow): string {
   return sale.serialNumber?.serialNo ?? TO_FOLLOW_SERIAL_LABEL;
 }
 
+/** TRN no.; on phones the transaction date sits under it (the DATE column is hidden there). */
 function TrnDetailCell({
   row,
   className,
@@ -160,6 +165,26 @@ function TrnDetailCell({
     <div className={cn("min-w-0", className)}>
       <div className="truncate font-mono text-sm font-semibold" title={primary}>
         {primary}
+      </div>
+      <div className="text-xs tabular-nums text-muted-foreground md:hidden">
+        {formatSaleDate(row.transactionDate)}
+      </div>
+    </div>
+  );
+}
+
+function SaleStatusBadge({ status }: { status: SaleStatusCodeRef | null }) {
+  if (!status) return <span className="text-muted-foreground">—</span>;
+  return <StatusCodeBadge code={status.code} name={status.name} color={status.color} />;
+}
+
+/** Serial; on phones the line status sits under it (the STATUS column is hidden there). */
+function SerialCell({ row }: { row: SaleRow }) {
+  return (
+    <div className="min-w-0">
+      <div className="font-mono break-all md:break-normal">{saleSerialLabel(row)}</div>
+      <div className="mt-1 md:hidden">
+        <SaleStatusBadge status={row.statusCode} />
       </div>
     </div>
   );
@@ -185,19 +210,24 @@ function buildSaleIdMap(rows: SaleRow[]): Map<string, number> {
   return map;
 }
 
-/** Sticky left freeze — ID → TRN NO. */
+/**
+ * Sticky left freeze (ID → TRN NO.) and sticky actions, from `md` up. On phones the
+ * row is TRN / date, SN / status, and the row-details toggle holds the rest.
+ */
 const stickyHeadId =
-  "sticky left-0 z-40 w-12 min-w-12 max-w-12 border-r border-border/60 bg-card";
+  "md:sticky md:left-0 md:z-40 w-12 min-w-12 max-w-12 border-r border-border/60 bg-card";
 const stickyHeadTrn =
-  "sticky left-12 z-40 min-w-[11rem] max-w-[11rem] overflow-hidden border-r border-border/60 bg-card shadow-[4px_0_8px_-4px_rgba(0,0,0,0.08)]";
+  "md:sticky md:left-12 md:z-40 md:min-w-[11rem] md:max-w-[11rem] overflow-hidden md:border-r border-border/60 bg-card md:shadow-[4px_0_8px_-4px_rgba(0,0,0,0.08)]";
 const stickyCellId =
-  "sticky left-0 z-20 w-12 min-w-12 max-w-12 overflow-hidden border-r border-border/60 bg-card";
+  "md:sticky md:left-0 md:z-20 w-12 min-w-12 max-w-12 overflow-hidden border-r border-border/60 bg-card";
 const stickyCellTrn =
-  "sticky left-12 z-20 min-w-[11rem] max-w-[11rem] overflow-hidden border-r border-border/60 bg-card shadow-[4px_0_8px_-4px_rgba(0,0,0,0.06)]";
+  "md:sticky md:left-12 md:z-20 md:min-w-[11rem] md:max-w-[11rem] overflow-hidden md:border-r border-border/60 bg-card md:shadow-[4px_0_8px_-4px_rgba(0,0,0,0.06)]";
 const stickyHeadActions =
-  "sticky right-0 z-40 border-l border-border/60 bg-card shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]";
+  "md:sticky md:right-0 md:z-40 border-l border-border/60 bg-card md:shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]";
 const stickyCellActions =
-  "sticky right-0 z-20 border-l border-border/60 bg-card shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)]";
+  "md:sticky md:right-0 md:z-20 border-l border-border/60 bg-card md:shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)]";
+/** Shown in another cell on phones, so neither a column nor a row detail there. */
+const desktopOnlyColumn = "hidden md:table-cell";
 
 export function SalesTable({
   result,
@@ -205,6 +235,7 @@ export function SalesTable({
   initialSort = SALES_LIST_DEFAULT_SORT,
   initialSortDir = SALES_LIST_DEFAULT_SORT_DIR,
   searchQuery = "",
+  branchOptions = null,
 }: SalesTableProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -237,6 +268,13 @@ export function SalesTable({
       : "desc"
   ) as SalesSortDir;
   const status = searchParams.get("status")?.trim() || undefined;
+  const filterBranch = searchParams.get("branch");
+  const filterFrom = searchParams.get("from");
+  const filterTo = searchParams.get("to");
+  const listFilters = useMemo(
+    () => parseSalesListFilters({ branch: filterBranch, from: filterFrom, to: filterTo }),
+    [filterBranch, filterFrom, filterTo],
+  );
 
   useEffect(() => {
     const previous = urlQueryRef.current;
@@ -252,6 +290,7 @@ export function SalesTable({
       if (next === committedQuery) return;
       router.push(
         buildSalesPageHref({
+          ...listFilters,
           basePath: source.listHref,
           tab: source.listTab,
           page: 1,
@@ -265,7 +304,18 @@ export function SalesTable({
       );
     }, SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(handle);
-  }, [committedQuery, pageSize, query, router, sort, sortDir, status, source.listHref, source.listTab]);
+  }, [
+    committedQuery,
+    listFilters,
+    pageSize,
+    query,
+    router,
+    sort,
+    sortDir,
+    status,
+    source.listHref,
+    source.listTab,
+  ]);
 
   function salesHref(
     page: number,
@@ -274,6 +324,7 @@ export function SalesTable({
     nextSortDir?: string,
   ) {
     return buildSalesPageHref({
+      ...listFilters,
       basePath: source.listHref,
       tab: source.listTab,
       page,
@@ -318,6 +369,7 @@ export function SalesTable({
         enableHiding: false,
         cell: ({ row }) => saleIdMap.get(row.original.saleId) ?? "—",
         meta: {
+          mobile: "detail",
           headClassName: stickyHeadId,
           className: cn(stickyCellId, "tabular-nums text-muted-foreground"),
         },
@@ -337,35 +389,40 @@ export function SalesTable({
         header: "DATE",
         enableSorting: true,
         cell: ({ row }) => formatSaleDate(row.original.transactionDate),
-        meta: { className: "tabular-nums" },
+        meta: { className: cn(desktopOnlyColumn, "tabular-nums") },
       }),
       saleColumn.accessor((row) => row.branch.name, {
         id: "branch",
         header: source.copy.soldColumn,
         enableSorting: true,
+        meta: { mobile: "detail" },
       }),
       saleColumn.accessor((row) => row.alternateBranch.name, {
         id: "alternateBranch",
         header: source.copy.stockSourceColumn,
         enableSorting: false,
+        meta: { mobile: "detail" },
       }),
       saleColumn.display({
         id: "customer",
         header: "CUSTOMER",
         enableSorting: true,
         cell: ({ row }) => row.original.customerName?.trim() || "—",
+        meta: { mobile: "detail", detailFullWidth: true },
       }),
       saleColumn.display({
         id: "package",
         header: "PACKAGE",
         enableSorting: false,
         cell: ({ row }) => row.original.packageName ?? "—",
+        meta: { mobile: "detail" },
       }),
       saleColumn.display({
         id: "brand",
         header: "BRAND",
         enableSorting: false,
         cell: ({ row }) => row.original.brandName ?? "—",
+        meta: { mobile: "detail" },
       }),
       saleColumn.display({
         id: "model",
@@ -382,20 +439,22 @@ export function SalesTable({
             </div>
           );
         },
+        meta: { mobile: "detail" },
       }),
       saleColumn.display({
         id: "serial",
         header: "SN",
         enableSorting: false,
-        cell: ({ row }) => saleSerialLabel(row.original),
-        meta: { className: "font-mono" },
+        cell: ({ row }) => <SerialCell row={row.original} />,
+        // Wraps on phones so a long serial is not cut off under the row-details toggle.
+        meta: { wrap: true, className: "max-md:min-w-28 md:whitespace-nowrap" },
       }),
       saleColumn.display({
         id: "amount",
         header: "SALE",
         enableSorting: true,
         cell: ({ row }) => formatPeso(Number(row.original.saleAmount)),
-        meta: { align: "end", className: "font-mono" },
+        meta: { mobile: "detail", align: "end", className: "font-mono" },
       }),
       saleColumn.display({
         id: "modelPrice",
@@ -405,22 +464,14 @@ export function SalesTable({
           row.original.modelPrice != null
             ? formatPeso(Number(row.original.modelPrice))
             : "—",
-        meta: { align: "end", className: "font-mono" },
+        meta: { mobile: "detail", align: "end", className: "font-mono" },
       }),
       saleColumn.display({
         id: "status",
         header: "STATUS",
         enableSorting: false,
-        cell: ({ row }) =>
-          row.original.statusCode ? (
-            <StatusCodeBadge
-              code={row.original.statusCode.code}
-              name={row.original.statusCode.name}
-              color={row.original.statusCode.color}
-            />
-          ) : (
-            <span className="text-muted-foreground">—</span>
-          ),
+        cell: ({ row }) => <SaleStatusBadge status={row.original.statusCode} />,
+        meta: { className: desktopOnlyColumn },
       }),
       saleColumn.display({
         id: "actions",
@@ -428,6 +479,8 @@ export function SalesTable({
         enableSorting: false,
         enableHiding: false,
         meta: {
+          mobile: "detail",
+          detailFullWidth: true,
           headClassName: stickyHeadActions,
           className: stickyCellActions,
         },
@@ -436,6 +489,7 @@ export function SalesTable({
             <Button
               size="sm"
               variant="outline"
+              className="max-md:h-11"
               disabled={pending}
               onClick={() => openSaleDetails(row.original.saleId)}
             >
@@ -447,6 +501,7 @@ export function SalesTable({
               <Button
                 size="sm"
                 variant="outline"
+                className="max-md:h-11"
                 disabled={pending}
                 onClick={() => openHeaderEdit(row.original.saleId)}
               >
@@ -639,6 +694,7 @@ export function SalesTable({
           placeholder: "Search sales…",
           suggestions,
         }}
+        searchTrailing={<SalesTableFilters filters={listFilters} branches={branchOptions} />}
         pagination={{
           total: result.total,
           page: result.page,

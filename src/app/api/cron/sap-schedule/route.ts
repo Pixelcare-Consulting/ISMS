@@ -1,23 +1,18 @@
 import { NextResponse } from "next/server";
 
-import { runSapCopyToFollow } from "@/features/logistics/services/sap-copy-to-follow.service";
+import { runDueSapScheduledChecks } from "@/features/sap/services/sap-scheduled-check.service";
 import { prisma } from "@/lib/database/client";
 import { logger } from "@/lib/shared/logger";
 
 /**
- * The SAP Copy To follow-up, called on a schedule by the `cron` container
- * (docker-compose*.yml), right after `sap-check`.
+ * The scheduled Check SAP, called every minute by the `cron` container (docker-compose*.yml).
  *
- * Unlike `sap-check` this one writes: it applies the ITs / DRs SAP users made with Copy
- * To from an approved order's ITR / SO, so their serials become DIT at the branch. It only
- * follows documents ISMS itself created; master-data syncs stay manual. See
- * `sap-copy-to-follow.service.ts` and docs/sap-copy-to-follow-plan.md.
+ * Each tick runs only what is due by the schedules in Settings → SAP integration → Scheduled
+ * checks: deliveries (Copy To follow-up, SC order DRs) and pull-outs. Writes like the Check
+ * SAP buttons do; master-data syncs stay manual. See `sap-scheduled-check.service.ts`.
  */
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
-
-/** Per-tenant time budget, so several tenants still fit inside one request. */
-const TENANT_BUDGET_MS = 60_000;
 
 function isAuthorized(request: Request): boolean {
   const secret = process.env.CRON_SECRET;
@@ -38,18 +33,20 @@ export async function GET(request: Request) {
     distinct: ["tenantId"],
   });
 
+  const now = new Date();
   const tenants: Record<string, unknown>[] = [];
   for (const config of configs) {
     try {
-      const result = await runSapCopyToFollow(config.tenantId, { budgetMs: TENANT_BUDGET_MS });
-      tenants.push({ tenantId: config.tenantId, ...result });
+      const jobs = await runDueSapScheduledChecks(config.tenantId, now);
+      // Quiet ticks (nothing due) stay out of the container log.
+      if (jobs.some((job) => job.ran || job.status)) tenants.push({ tenantId: config.tenantId, jobs });
     } catch (e) {
       const message = e instanceof Error ? e.message : "Unknown error";
-      // One tenant's SAP being unreachable must not stop the others.
-      logger.error({ tenantId: config.tenantId, err: message }, "sap copy-to follow failed");
+      // One tenant's trouble must not stop the others.
+      logger.error({ tenantId: config.tenantId, err: message }, "sap scheduled check failed");
       tenants.push({ tenantId: config.tenantId, error: message });
     }
   }
 
-  return NextResponse.json({ ranAt: new Date().toISOString(), tenants });
+  return NextResponse.json({ ranAt: now.toISOString(), tenants });
 }

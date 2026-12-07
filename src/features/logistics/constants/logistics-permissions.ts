@@ -29,6 +29,8 @@ export const PULLOUTS_VIEW = "pullouts.view";
 export const PULLOUTS_CREATE = "pullouts.create";
 export const PULLOUTS_APPROVE = "pullouts.approve";
 export const PULLOUTS_MANAGE = "pullouts.manage";
+/** Print button for the Return Slip (pull-out slip) on the pull-out detail page. */
+export const PULLOUTS_PRINT = "pullouts.print";
 
 /**
  * Every action button and its server action checks only its own checkbox in Settings → Roles.
@@ -42,6 +44,9 @@ export const PULLOUT_APPROVE_PERMISSIONS = [PULLOUTS_APPROVE] as const;
 
 /** Pull-out list edit, Send, and Check SAP. */
 export const PULLOUT_MANAGE_PERMISSIONS = [PULLOUTS_MANAGE] as const;
+
+/** Pull-out Return Slip print. */
+export const PULLOUT_PRINT_PERMISSIONS = [PULLOUTS_PRINT] as const;
 
 /** Transfers page Create. */
 export const TRANSFER_PAGE_CREATE_PERMISSIONS = [LOGISTICS_DELIVERY_TRANSFER_CREATE] as const;
@@ -115,6 +120,7 @@ export const PULLOUT_ACTION_CAPABILITIES = {
   canManage: PULLOUT_MANAGE_PERMISSIONS,
   canApproveTl: PULLOUT_APPROVE_PERMISSIONS,
   canRejectTransfer: PULLOUT_APPROVE_PERMISSIONS,
+  canPrint: PULLOUT_PRINT_PERMISSIONS,
 } as const;
 
 export type LogisticsActionCapabilities = ResolvedCapabilities<

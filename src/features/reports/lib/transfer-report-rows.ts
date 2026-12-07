@@ -1,3 +1,5 @@
+import { reportModelName } from "@/features/reports/lib/report-display";
+
 type NamedUser = {
   name: string | null;
   email: string;
@@ -78,7 +80,7 @@ export function transferWorkbookCells(
     transfer.toBranch.dealer?.name ?? "",
     transfer.toBranch.name,
     transfer.transferNo,
-    model?.name || model?.skuCode || "",
+    reportModelName(model),
     line.serialNumber.serialNo,
     line.requestRemarks ?? "",
     transfer.statusCode.name ?? transfer.statusCode.code,

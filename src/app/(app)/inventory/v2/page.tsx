@@ -21,6 +21,7 @@ import {
   type InventoryStatusOption,
 } from "@/features/inventory/actions/inventory.actions";
 import { InventorySeriesSummaryPanel } from "@/features/inventory/components/inventory-series-summary";
+import { CHANGE_TO_STOCK_PERMISSION } from "@/features/inventory/lib/change-to-stock";
 import { defectApprovalBranchIds } from "@/features/inventory/lib/defect-approver";
 import type {
   BranchInventoryV2CardAmounts,
@@ -31,7 +32,7 @@ import {
   isBranchInventoryV2HiddenStatus,
   omitBranchInventoryV2HiddenStatusCounts,
 } from "@/features/inventory/utils/branch-inventory-v2";
-import { requirePermission } from "@/lib/auth/permissions";
+import { hasPermission, requirePermission } from "@/lib/auth/permissions";
 import type { PaginatedResult } from "@/lib/shared/pagination";
 
 interface BranchInventoryV2PageProps {
@@ -146,6 +147,7 @@ export default async function BranchInventoryV2Page({
   searchParams,
 }: BranchInventoryV2PageProps) {
   const session = await requirePermission("inventory.view");
+  const canChangeToStock = hasPermission(session.user.permissions, CHANGE_TO_STOCK_PERMISSION);
   const params = await searchParams;
   const screen = resolveV2Screen(params);
   const page = Number(params.page) || 1;
@@ -227,6 +229,7 @@ export default async function BranchInventoryV2Page({
         seriesOptions,
         singleBranch,
         approvalBranchIds,
+        canChangeToStock,
         unreadByCode: unread.byCode,
         unreadByBranchCode: unread.byBranchCode,
         seriesSummary: seriesPanel,
@@ -253,6 +256,7 @@ async function renderScreen(input: {
   seriesOptions: BranchInventorySeriesOption[];
   singleBranch: boolean;
   approvalBranchIds: string[] | null;
+  canChangeToStock: boolean;
   unreadByCode: Record<string, number>;
   unreadByBranchCode: Record<string, Record<string, number>>;
   seriesSummary?: ReactNode;
@@ -361,6 +365,7 @@ async function renderScreen(input: {
           initialOffPlanogram={input.offPlanogram}
           limit={input.limit}
           approvalBranchIds={input.approvalBranchIds}
+          canChangeToStock={input.canChangeToStock}
           singleBranch={input.singleBranch}
           offPlanogramCount={offPlanogramCount}
           statusAmounts={

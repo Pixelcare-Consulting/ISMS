@@ -82,6 +82,7 @@ import { transferLineRemarksSchema } from "@/features/logistics/lib/transfer-lin
 import { reasonStatusService } from "@/features/reason-status/services/reason-status.service";
 import { parseKpiStatusParam } from "@/lib/kpi-cards/status-filter";
 import { parseTablePageSize } from "@/components/data-table/table-page-size";
+import { parseDateRangeFilter } from "@/utils/date-range-filter";
 import { requireAnyPermission, requirePermission } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/database/client";
 import { parseListSearch } from "@/lib/shared/pagination";
@@ -98,6 +99,7 @@ const PULLOUT_FORM_GATES = [...PULLOUT_CREATE_GATES, ...PULLOUT_MANAGE_GATES] as
 const DELIVERY_SORT_FIELDS = new Set<DeliveryListSort>([
   "deliveryNo",
   "orderNumber",
+  "spApprovedAt",
   "branch",
   "status",
 ]);
@@ -232,14 +234,19 @@ async function buildLogisticsKpis(
   };
 }
 
-export async function getDeliveryKpisAction(): Promise<LogisticsKpis> {
+/** Status card counts; an SP approval date range (`?from=&to=`) narrows them like the list. */
+export async function getDeliveryKpisAction(input?: {
+  from?: string;
+  to?: string;
+}): Promise<LogisticsKpis> {
   const session = await requireAnyPermission([...LOGISTICS_PAGE_PERMISSIONS]);
   const tid = session.user.tenantId;
+  const spApproved = parseDateRangeFilter({ from: input?.from, to: input?.to });
   return buildLogisticsKpis(
     tid,
     "delivery_workflow",
-    () => logisticsRepository.countDeliveriesByStatus(tid),
-    () => logisticsRepository.countAllDeliveries(tid),
+    () => logisticsRepository.countDeliveriesByStatus(tid, spApproved),
+    () => logisticsRepository.countAllDeliveries(tid, spApproved),
   );
 }
 
@@ -285,6 +292,9 @@ export async function listDeliveriesAction(input?: {
   sort?: string;
   sortDir?: string;
   status?: string;
+  /** SP approval date range, YYYY-MM-DD inclusive (Manila). */
+  from?: string;
+  to?: string;
 }) {
   const session = await requireAnyPermission([...LOGISTICS_PAGE_PERMISSIONS]);
   return logisticsRepository.listDeliveries(
@@ -295,6 +305,7 @@ export async function listDeliveriesAction(input?: {
     },
     { field: parseDeliverySort(input?.sort), dir: parseSortDir(input?.sortDir) },
     parseKpiStatusParam(input?.status),
+    parseDateRangeFilter({ from: input?.from, to: input?.to }),
   );
 }
 

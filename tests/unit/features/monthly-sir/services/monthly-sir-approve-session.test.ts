@@ -1,6 +1,8 @@
 jest.mock("@/lib/database/client", () => ({
   prisma: {
     branch: { findFirst: jest.fn() },
+    stockCountLine: { findMany: jest.fn(), createMany: jest.fn() },
+    branchInventory: { findMany: jest.fn() },
   },
 }));
 jest.mock("@/features/aors/services/aor.service", () => ({
@@ -56,6 +58,9 @@ describe("monthlySirService.review approve → session link", () => {
     (stockAuditService.ensureExpectedLinesFromStk as jest.Mock).mockResolvedValue(
       { id: "sess-1" },
     );
+    (prisma.stockCountLine.findMany as jest.Mock).mockResolvedValue([]);
+    (prisma.branchInventory.findMany as jest.Mock).mockResolvedValue([]);
+    (prisma.stockCountLine.createMany as jest.Mock).mockResolvedValue({ count: 0 });
     (monthlySirRepository.finishApproval as jest.Mock).mockResolvedValue({
       id: "req-1",
       status: "approved",
@@ -83,6 +88,11 @@ describe("monthlySirService.review approve → session link", () => {
       "tenant-1",
       "user-1",
       "sess-1",
+    );
+    expect(prisma.branchInventory.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { tenantId: "tenant-1", branchId: "branch-1" },
+      }),
     );
     expect(monthlySirRepository.finishApproval).toHaveBeenCalledWith(
       "tenant-1",

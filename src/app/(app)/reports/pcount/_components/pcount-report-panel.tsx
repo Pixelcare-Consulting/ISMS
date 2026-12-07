@@ -232,16 +232,16 @@ export function PcountReportPanel({
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-lg border bg-card px-4 py-3">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        <div className="min-w-0 rounded-lg border bg-card px-3 py-3 sm:px-4">
           <p className="text-xs text-muted-foreground">Lines (page)</p>
           <p className="text-2xl font-semibold tabular-nums">{totalLines}</p>
         </div>
-        <div className="rounded-lg border bg-card px-4 py-3">
+        <div className="min-w-0 rounded-lg border bg-card px-3 py-3 sm:px-4">
           <p className="text-xs text-muted-foreground">Counted (page)</p>
           <p className="text-2xl font-semibold tabular-nums">{totalCounted}</p>
         </div>
-        <div className="rounded-lg border bg-card px-4 py-3">
+        <div className="min-w-0 rounded-lg border bg-card px-3 py-3 sm:px-4">
           <p className="text-xs text-muted-foreground">Variances (page)</p>
           <p className="text-2xl font-semibold tabular-nums">{totalVariances}</p>
         </div>

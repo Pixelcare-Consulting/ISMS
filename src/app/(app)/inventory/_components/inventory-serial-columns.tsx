@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type DataTableColumn, type DataTableFeatures } from "@/lib/data-table";
 import { DR_DATE_LABEL, SAP_DOC_NO_LABEL } from "@/features/logistics/lib/sap-doc-number";
+import { cn } from "@/utils/cn";
 
 const serialHelper = createColumnHelper<DataTableFeatures, InventoryListItem>();
 
@@ -148,15 +149,26 @@ export function createInventorySerialColumns({
 export function InventorySerialIdentity({
   serialId,
   serialNo,
+  full = false,
 }: {
   serialId: string;
   serialNo: string;
+  /** Use the row width so the whole serial stays visible on a phone. */
+  full?: boolean;
 }) {
   return (
-    <span className="flex w-20 flex-col items-start gap-0.5 md:inline-flex md:w-auto md:flex-row md:items-center md:gap-1">
+    <span
+      className={cn(
+        "flex flex-col items-start gap-0.5 md:inline-flex md:w-auto md:flex-row md:items-center md:gap-1",
+        full ? "w-full min-w-0" : "w-20",
+      )}
+    >
       <Link
         href={`/inventory/serial-numbers/${serialId}`}
-        className="whitespace-normal break-all font-mono text-primary underline-offset-4 hover:underline md:whitespace-nowrap md:break-normal"
+        className={cn(
+          "whitespace-normal break-all font-mono text-primary underline-offset-4 hover:underline md:whitespace-nowrap md:break-normal",
+          full && "block w-full",
+        )}
       >
         {serialNo}
       </Link>

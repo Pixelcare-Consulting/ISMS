@@ -10,7 +10,6 @@ import { deleteCompetitorObservationAction } from "@/features/competitors/action
 import {
   CompetitorFormDialog,
   type CompetitorFormOption,
-  type CompetitorModelOption,
 } from "@/features/competitors/components/competitor-form-dialog";
 import type { CompetitorObservationDto } from "@/features/competitors/services/competitor.service";
 import {
@@ -45,7 +44,6 @@ interface CompetitorsTableProps {
   branches: CompetitorFormOption[];
   aorBranches: CompetitorFormOption[];
   brands: CompetitorFormOption[];
-  models: CompetitorModelOption[];
 }
 
 function formatObservedDate(iso: string) {
@@ -78,7 +76,6 @@ export function CompetitorsTable({
   branches,
   aorBranches,
   brands,
-  models,
 }: CompetitorsTableProps) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -109,6 +106,7 @@ export function CompetitorsTable({
         row.branch?.sapCode ?? "",
         brandDisplay(row) ?? "",
         modelDisplay(row) ?? "",
+        row.category ?? "",
         row.notes ?? "",
         row.createdBy.name ?? "",
         row.createdBy.email,
@@ -120,6 +118,7 @@ export function CompetitorsTable({
 
   const sort = useClientTableSort(filtered, {
     competitor: (row) => row.competitorName,
+    category: (row) => row.category,
     branch: (row) => row.branch?.name ?? null,
     price: (row) => row.price,
     promotion: (row) => row.promotion,
@@ -149,6 +148,7 @@ export function CompetitorsTable({
         observations.map((row) => row.branch?.sapCode),
         observations.map((row) => brandDisplay(row)),
         observations.map((row) => modelDisplay(row)),
+        observations.map((row) => row.category),
         observations.map((row) => row.notes),
         observations.map((row) => row.createdBy.name),
         observations.map((row) => row.createdBy.email),
@@ -206,12 +206,13 @@ export function CompetitorsTable({
   function generateReport() {
     const rows = rowsForReport();
     const csv = buildCsvContent(
-      ["Competitor", "Branch", "Brand", "Model", "Price", "Promotion", "Observed", "Notes", "Logged by"],
+      ["Competitor", "Branch", "Brand", "Model", "Category", "Price", "Promotion", "Observed", "Notes", "Logged by"],
       rows.map((row) => [
         row.competitorName,
         row.branch ? `${row.branch.name} (${row.branch.sapCode})` : "",
         brandDisplay(row) ?? "",
         modelDisplay(row) ?? "",
+        row.category ?? "",
         row.price ?? "",
         row.promotion ?? "",
         formatObservedDate(row.observedAt),
@@ -265,6 +266,12 @@ export function CompetitorsTable({
             ) : null}
           </div>
         ),
+      }),
+      observationColumn.display({
+        id: "category",
+        header: "Category",
+        enableSorting: true,
+        cell: ({ row }) => row.original.category ?? "—",
       }),
       observationColumn.display({
         id: "price",
@@ -353,7 +360,7 @@ export function CompetitorsTable({
         search={{
           value: query,
           onChange: setQuery,
-          placeholder: "Search competitor, promo, brand, model…",
+          placeholder: "Search competitor, promo, brand, model, category…",
           suggestions,
         }}
         toolbarActions={
@@ -435,7 +442,6 @@ export function CompetitorsTable({
           competitors={competitors}
           branches={aorBranches}
           brands={brands}
-          models={models}
         />
       ) : null}
 

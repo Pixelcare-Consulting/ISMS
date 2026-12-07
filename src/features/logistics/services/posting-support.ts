@@ -25,6 +25,28 @@ export interface PostingActor {
   permissions?: string[];
 }
 
+/**
+ * The scheduled Check SAP (Settings → SAP integration → Scheduled checks). No person runs
+ * it, so no permission or area-of-responsibility check applies: it covers every branch and
+ * service center, and what it writes carries no user.
+ */
+export interface ScheduledSapActor {
+  tenantId: string;
+  userId: null;
+  scheduled: true;
+}
+
+/** Who runs a Check SAP: a person, or the scheduled check. */
+export type SapCheckActor = PostingActor | ScheduledSapActor;
+
+export function scheduledSapActor(tenantId: string): ScheduledSapActor {
+  return { tenantId, userId: null, scheduled: true };
+}
+
+export function isScheduledSapActor(actor: SapCheckActor): actor is ScheduledSapActor {
+  return "scheduled" in actor && actor.scheduled === true;
+}
+
 export type PostingDb = Prisma.TransactionClient;
 
 const INVENTORY_CODES = ["DIT", "STK", "SLD", "OFS", "RSV", "DEF", "FPO", "FTR", "FW", "PO"] as const;
@@ -159,7 +181,8 @@ export async function claimInventory(
     serialNumberIds: string[];
     fromStatusCodeId: string;
     toStatusCodeId: string;
-    userId: string;
+    /** Null for the scheduled Check SAP. */
+    userId: string | null;
     message: string;
     toBranchId?: string;
   },

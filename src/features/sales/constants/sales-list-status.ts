@@ -4,6 +4,27 @@ import {
   ENDED_WITHOUT_RETURN_STATUSES,
   RETURN_HISTORY_STATUSES,
 } from "@/features/sales/constants/return-history-status";
+import { manilaDayWindow } from "@/features/orders/utils/manila-calendar";
+
+/** Inclusive Manila calendar days (YYYY-MM-DD) for the sales list date filter. */
+export interface SaleDateRange {
+  from?: string;
+  to?: string;
+}
+
+/**
+ * Sale header date filter: the transaction date, or the day the sale was recorded when
+ * the transaction date is blank (same date the cards use for peso). Null = no filter.
+ */
+function saleDateRangeWhere(range: SaleDateRange | undefined) {
+  const start = range?.from ? manilaDayWindow(range.from)?.start : undefined;
+  const end = range?.to ? manilaDayWindow(range.to)?.end : undefined;
+  if (!start && !end) return null;
+  const within = { ...(start ? { gte: start } : {}), ...(end ? { lte: end } : {}) };
+  return {
+    OR: [{ transactionDate: within }, { transactionDate: null, createdAt: within }],
+  };
+}
 
 /**
  * Inventory statuses always shown on the Sales list / KPI cards.
@@ -108,7 +129,7 @@ function saleLineListFilter(
     serviceCenterId?: { in: string[] };
     branchId?: { in: string[] };
   },
-  options?: { includeReturnHistory?: boolean },
+  options?: { includeReturnHistory?: boolean; saleDate?: SaleDateRange },
 ) {
   const openSale = {
     ...saleScope,
@@ -139,9 +160,11 @@ function saleLineListFilter(
       }
     : openSale;
 
+  const saleDate = saleDateRangeWhere(options?.saleDate);
   return {
     AND: [
       { sale },
+      ...(saleDate ? [{ sale: saleDate }] : []),
       ...(options?.includeReturnHistory
         ? []
         : [{ returnRequests: { none: { status: "completed" as const } } }]),
@@ -170,6 +193,7 @@ export function salesListDetailWhere(
     includeReturnHistory?: boolean;
     /** Sold-branch AOR scope; null / omitted = every branch. */
     branchIds?: string[] | null;
+    saleDate?: SaleDateRange;
   },
 ): Prisma.BranchSalesTransactionDetailWhereInput {
   const branchIds = options?.branchIds;
@@ -183,7 +207,7 @@ export function salesListDetailWhere(
 export function serviceCenterSalesListDetailWhere(
   tenantId: string,
   serviceCenterIds: string[] | null,
-  options?: { includeReturnHistory?: boolean },
+  options?: { includeReturnHistory?: boolean; saleDate?: SaleDateRange },
 ): Prisma.ServiceCenterSalesTransactionDetailWhereInput {
   return saleLineListFilter(
     serviceCenterIds

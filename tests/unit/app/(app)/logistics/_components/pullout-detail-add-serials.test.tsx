@@ -8,7 +8,7 @@ import {
   listPulloutSerialsAction,
   updatePulloutListAction,
 } from "@/features/logistics/actions/logistics.actions";
-import type { LogisticsActionCapabilities } from "@/features/logistics/constants/logistics-permissions";
+import type { PulloutActionCapabilities } from "@/features/logistics/constants/logistics-permissions";
 import type { PulloutDetail } from "@/features/logistics/services/pullout-posting.service";
 
 jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn() } }));
@@ -80,7 +80,7 @@ const detail = {
   history: [],
 } as unknown as PulloutDetail;
 
-const capabilities = { canManage: true } as unknown as LogisticsActionCapabilities;
+const capabilities = { canManage: true } as unknown as PulloutActionCapabilities;
 
 function serial(serialNumberId: string, inventoryCode: "STK" | "DEF") {
   return {

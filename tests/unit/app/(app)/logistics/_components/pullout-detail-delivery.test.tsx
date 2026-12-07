@@ -8,7 +8,7 @@ import {
   updatePulloutDeliveryAction,
   updatePulloutListAction,
 } from "@/features/logistics/actions/logistics.actions";
-import type { LogisticsActionCapabilities } from "@/features/logistics/constants/logistics-permissions";
+import type { PulloutActionCapabilities } from "@/features/logistics/constants/logistics-permissions";
 import type { PulloutDetail } from "@/features/logistics/services/pullout-posting.service";
 
 jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn() } }));
@@ -73,7 +73,7 @@ function renderDetail(statusCode: string, capabilities = { canManage: true }) {
   render(
     <PulloutDetailView
       detail={pullout(statusCode)}
-      capabilities={capabilities as unknown as LogisticsActionCapabilities}
+      capabilities={capabilities as unknown as PulloutActionCapabilities}
       placeScope={null}
       workflowStatuses={[]}
     />,
@@ -115,5 +115,28 @@ describe("delivery details on an in-transit pull-out", () => {
   it("stays read-only once the pull-out is pulled out", () => {
     renderDetail("pulled_out");
     expect(screen.queryByLabelText("Waybill No")).not.toBeInTheDocument();
+  });
+});
+
+describe("Return Slip print", () => {
+  function renderScheduled(capabilities: Partial<PulloutActionCapabilities>) {
+    render(
+      <PulloutDetailView
+        detail={{ ...pullout("in_transit"), scheduledAt: "2026-11-06T02:00:00.000Z" }}
+        capabilities={capabilities as PulloutActionCapabilities}
+        placeScope={null}
+        workflowStatuses={[]}
+      />,
+    );
+  }
+
+  it("shows Print with Pull-outs Print", () => {
+    renderScheduled({ canPrint: true });
+    expect(screen.getByRole("button", { name: "Print" })).toBeInTheDocument();
+  });
+
+  it("hides Print without Pull-outs Print, even for Manage", () => {
+    renderScheduled({ canManage: true, canPrint: false });
+    expect(screen.queryByRole("button", { name: "Print" })).not.toBeInTheDocument();
   });
 });

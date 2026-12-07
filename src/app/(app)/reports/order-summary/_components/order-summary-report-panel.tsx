@@ -2,6 +2,10 @@
 
 import { useState } from "react";
 
+import {
+  ReportBranchSelect,
+  useReportBranchOptions,
+} from "@/app/(app)/reports/_components/report-branch-select";
 import { ReportDateRangeFieldset } from "@/app/(app)/reports/_components/report-date-range-fieldset";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -25,13 +29,15 @@ function statusSummary(groups: readonly OrderSummaryStatusGroup[]): string {
 
 /**
  * Every order request in a date range, by status date (Manila), optionally narrowed by
- * status. The preview prints and exports (PDF, Excel) from the Stimulsoft viewer.
+ * branch and status. The preview prints and exports (PDF, Excel) from the Stimulsoft viewer.
  */
 export function OrderSummaryReportPanel() {
   const [preset, setPreset] = useState<OrderSummaryRangePreset>("TODAY");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
   const [statuses, setStatuses] = useState<OrderSummaryStatusGroup[]>([]);
+  const [branchId, setBranchId] = useState("");
+  const branchOptions = useReportBranchOptions();
   const [previewParams, setPreviewParams] = useState<DatasetParams | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,12 +57,17 @@ export function OrderSummaryReportPanel() {
     setPreviewParams({
       from: dates.from,
       to: dates.to,
+      ...(branchId ? { branchId } : {}),
       ...(statuses.length > 0 ? { orderStatuses: statuses } : {}),
     });
   }
 
   const summary = previewParams
-    ? `${describeDateRange(previewParams.from, previewParams.to)} · ${statusSummary(previewParams.orderStatuses ?? [])}`
+    ? [
+        describeDateRange(previewParams.from, previewParams.to),
+        branchOptions.branchLabel(previewParams.branchId),
+        statusSummary(previewParams.orderStatuses ?? []),
+      ].join(" · ")
     : "";
 
   return (
@@ -76,6 +87,15 @@ export function OrderSummaryReportPanel() {
           onCustomFromChange={setCustomFrom}
           onCustomToChange={setCustomTo}
         />
+
+        <div className="sm:max-w-sm">
+          <ReportBranchSelect
+            id="order-summary-branch"
+            value={branchId}
+            onChange={setBranchId}
+            options={branchOptions}
+          />
+        </div>
 
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">Status</legend>

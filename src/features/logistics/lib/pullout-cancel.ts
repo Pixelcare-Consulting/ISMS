@@ -3,14 +3,10 @@
  * center pull-outs. Pure: no SAP, no database.
  *
  * - Before Send: held units (FPO/RSV) go back to their STK or DEF. Nothing is in SAP.
- * - After Send: every IT/Return carrying the pull-out number is looked at.
- *   - IT: cancelled in SAP (an IT cannot be closed), so its units go back to STK or DEF.
- *   - Return: closed in SAP, so nothing more is copied from it. Its units stay Pulled out:
- *     closing a Return does not move stock, SAP still has them in the warehouse.
- *   - Units still In transit with no SAP document go back to STK or DEF.
- * Refused when a document also lists units outside this pull-out (SAP acts on the whole
- * document), when SAP has a document ISMS has not linked yet (run Check SAP first), or
- * when a unit was already redelivered or settled on the old receiving flow.
+ * - After Send: only while SAP has not processed it. Refused once any unit is linked to a
+ *   SAP document (Check SAP found it) or SAP has a live IT/Return for the pull-out number.
+ *   Its In transit units go back to STK or DEF.
+ * Also refused when a unit was already redelivered or settled on the old receiving flow.
  */
 
 import {
@@ -139,6 +135,17 @@ function planAfterSend(
   const settled = lines.find((line) => line.legacySettled);
   if (settled) {
     return fail(`Serial ${settled.serialNo} was received or refused on this pull-out, so it cannot be cancelled.`);
+  }
+
+  const linked = lines.find((line) => line.linked);
+  if (linked) {
+    return fail(`Serial ${linked.serialNo} is already on a SAP document, so this pull-out can no longer be cancelled.`);
+  }
+  const liveDoc = documents.find((doc) => !doc.cancelled);
+  if (liveDoc) {
+    return fail(
+      `SAP already has ${formatPulloutSapDoc(liveDoc.type, liveDoc.docNum)} for this pull-out, so it can no longer be cancelled. Run Check SAP to link it.`,
+    );
   }
 
   const lineBySerial = new Map(lines.map((line) => [serialKey(line.serialNo), line]));

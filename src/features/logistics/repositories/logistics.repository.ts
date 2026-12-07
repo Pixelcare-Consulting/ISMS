@@ -3,6 +3,7 @@ import {
   resolvePagination,
   toPaginatedResult,
 } from "@/lib/shared/pagination";
+import { dateRangeBounds, type DateRangeFilter } from "@/utils/date-range-filter";
 import type { Prisma } from "@prisma/client";
 
 /**
@@ -18,7 +19,7 @@ export const latestReturnInclude = {
 
 const deliveryListInclude = {
   branch: { select: { name: true, sapCode: true } },
-  order: { select: { id: true, orderNumber: true, sapDocType: true } },
+  order: { select: { id: true, orderNumber: true, sapDocType: true, processedAt: true } },
   statusCode: { select: { id: true, code: true, name: true, color: true } },
   ...latestReturnInclude,
 } satisfies Prisma.BranchDeliveryInclude;
@@ -36,7 +37,12 @@ const pulloutListInclude = {
   reasonStatusCode: { select: { id: true, code: true, name: true, color: true } },
 } satisfies Prisma.BranchPulloutInclude;
 
-export type DeliveryListSort = "deliveryNo" | "orderNumber" | "branch" | "status";
+export type DeliveryListSort =
+  | "deliveryNo"
+  | "orderNumber"
+  | "spApprovedAt"
+  | "branch"
+  | "status";
 export type TransferListSort = "transferNo" | "fromBranch" | "toBranch" | "status";
 export type PulloutListSort = "pulloutNo" | "branch" | "reason" | "status";
 export type LogisticsListSortDir = "asc" | "desc";
@@ -50,6 +56,9 @@ function deliveryPrismaOrderBy(
       return { deliveryNo: dir };
     case "orderNumber":
       return { order: { orderNumber: dir } };
+    case "spApprovedAt":
+      // Deliveries without an SP approval (pull-out redeliveries) sort last either way.
+      return { order: { processedAt: { sort: dir, nulls: "last" } } };
     case "branch":
       return { branch: { name: dir } };
     case "status":
@@ -122,17 +131,31 @@ function transferSearchWhere(q: string): Prisma.BranchTransferWhereInput {
   };
 }
 
+/**
+ * SP approval date filter. The order's `processedAt` is stamped at Supply Planning's
+ * final approval (the SO date for orders imported from SAP). Deliveries with no order
+ * have no SP approval, so a date range leaves them out.
+ */
+function deliverySpApprovedWhere(
+  spApproved: DateRangeFilter | undefined,
+): Prisma.BranchDeliveryWhereInput {
+  const bounds = dateRangeBounds(spApproved);
+  return bounds ? { order: { processedAt: bounds } } : {};
+}
+
 export const logisticsRepository = {
-  countDeliveriesByStatus(tenantId: string) {
+  countDeliveriesByStatus(tenantId: string, spApproved?: DateRangeFilter) {
     return prisma.branchDelivery.groupBy({
       by: ["statusCodeId"],
-      where: { tenantId },
+      where: { tenantId, ...deliverySpApprovedWhere(spApproved) },
       _count: { id: true },
     });
   },
 
-  countAllDeliveries(tenantId: string) {
-    return prisma.branchDelivery.count({ where: { tenantId } });
+  countAllDeliveries(tenantId: string, spApproved?: DateRangeFilter) {
+    return prisma.branchDelivery.count({
+      where: { tenantId, ...deliverySpApprovedWhere(spApproved) },
+    });
   },
 
   countTransfersByStatus(tenantId: string, extra?: Prisma.BranchTransferWhereInput) {
@@ -189,11 +212,13 @@ export const logisticsRepository = {
     pagination?: { page?: number; limit?: number },
     sort?: { field?: DeliveryListSort; dir?: LogisticsListSortDir },
     status?: string,
+    spApproved?: DateRangeFilter,
   ) {
     const { limit, page, skip } = resolvePagination(pagination);
     const where: Prisma.BranchDeliveryWhereInput = {
       tenantId,
       ...(status ? { statusCode: { code: status } } : {}),
+      ...deliverySpApprovedWhere(spApproved),
     };
     const orderBy = sort?.field
       ? deliveryPrismaOrderBy(sort.field, sort.dir ?? "desc")

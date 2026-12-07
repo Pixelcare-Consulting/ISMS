@@ -5,7 +5,10 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
-import { createInventorySerialColumns } from "@/app/(app)/inventory/_components/inventory-serial-columns";
+import {
+  createInventorySerialColumns,
+  InventorySerialIdentity,
+} from "@/app/(app)/inventory/_components/inventory-serial-columns";
 import { branchInventoryV2Href } from "@/app/(app)/inventory/v2/links";
 import { BranchInventoryUnitDrawer } from "@/app/(app)/inventory/v2/_components/unit-drawer";
 import {
@@ -28,6 +31,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { reportInventoryDefectAction } from "@/features/inventory/actions/defect.actions";
+import type { StagedDefectPhoto } from "@/features/inventory/components/defect-photo-picker";
 import {
   updateInventoryStatusAction,
   type BranchInventorySeriesOption,
@@ -69,6 +73,8 @@ interface SerialListScreenProps {
   initialOffPlanogram?: boolean;
   limit: number;
   approvalBranchIds: string[] | null;
+  /** Server already checked inventory.change_to_stock. */
+  canChangeToStock?: boolean;
   singleBranch?: boolean;
   offPlanogramCount: number;
   /** Server-computed peso value for this branch's status cards. */
@@ -92,7 +98,7 @@ const SEARCH_DEBOUNCE_MS = 300;
  * Checkbox cells zero their right padding, so the gap lives on the index column.
  * Keep both columns tight — a little inset, not a wide spacer.
  */
-const SELECT_COLUMN_CLASS = "w-0 whitespace-nowrap pl-4 pr-0";
+const SELECT_COLUMN_CLASS = "w-0 whitespace-nowrap pl-4 pr-0 max-md:w-11";
 const INDEX_COLUMN_CLASS =
   "w-0 whitespace-nowrap pl-4 pr-3 text-left tabular-nums text-muted-foreground";
 
@@ -174,9 +180,34 @@ function actionError(result: { error?: string }): string | null {
   return "error" in result && result.error ? result.error : null;
 }
 
+function UnitDetailsControl({
+  item,
+  onOpen,
+}: {
+  item: InventoryListItem;
+  onOpen: (item: InventoryListItem) => void;
+}) {
+  const block = branchSerialSelectionBlock({
+    serialNo: item.serialNumber.serialNo,
+    statusCode: item.statusCode.code,
+    pendingDefectInspection: item.pendingDefectInspection,
+  });
+  if (block === "missing-serial" || !item.serialNumber.serialNo.trim()) {
+    return <span className="text-sm text-muted-foreground">Serial unavailable</span>;
+  }
+  return (
+    <V2TealLink className="cursor-pointer" onClick={() => onOpen(item)}>
+      View unit details →
+    </V2TealLink>
+  );
+}
+
 export function BranchInventorySerialScreen(props: SerialListScreenProps) {
   return (
-    <InventoryApprovalBranchIdsProvider approvalBranchIds={props.approvalBranchIds}>
+    <InventoryApprovalBranchIdsProvider
+      approvalBranchIds={props.approvalBranchIds}
+      canChangeToStock={props.canChangeToStock ?? false}
+    >
       <InventoryListRefreshProvider>
         <SerialListBody {...props} />
       </InventoryListRefreshProvider>
@@ -404,7 +435,11 @@ function SerialListBody({
     );
   }
 
-  async function applyConfirmed(kind: StatusConfirmKind, reason: string) {
+  async function applyConfirmed(
+    kind: StatusConfirmKind,
+    reason: string,
+    photos: readonly StagedDefectPhoto[] = [],
+  ) {
     if (selected.length === 0) return;
     const source = selected[0]?.statusCode;
     if (!source || selected.some((unit) => unit.statusCode !== source)) {
@@ -443,6 +478,7 @@ function SerialListBody({
           const reported = await reportInventoryDefectAction({
             branchInventoryId: unit.id,
             reason,
+            ...(photos.length > 0 ? { photoPaths: [...photos] } : {}),
           });
           const error = actionError(reported);
           if (error) failures.push(error);
@@ -496,7 +532,28 @@ function SerialListBody({
         }
       : undefined;
 
-    const serialColumn = dataColumns.find((column) => column.id === "serial")!;
+    const serialSource = dataColumns.find((column) => column.id === "serial")!;
+    const serialColumn: DataTableColumn<InventoryListItem> = {
+      ...serialSource,
+      cell: ({ row }) => (
+        <div className="min-w-0">
+          <InventorySerialIdentity
+            full
+            serialId={row.original.serialNumber.id}
+            serialNo={row.original.serialNumber.serialNo}
+          />
+          <div className="mt-1 md:hidden">
+            <UnitDetailsControl item={row.original} onOpen={setOpenUnit} />
+          </div>
+        </div>
+      ),
+      meta: {
+        ...serialSource.meta,
+        wrap: true,
+        mobile: "primary",
+        className: "min-w-0",
+      },
+    };
 
     const trailing = dataColumns
       .filter(
@@ -506,6 +563,11 @@ function SerialListBody({
         if (column.id !== "status") return column;
         return {
           ...column,
+          meta: {
+            ...column.meta,
+            mobile: "primary" as const,
+            className: [column.meta?.className, "max-md:w-16"].filter(Boolean).join(" "),
+          },
           cell: ({ row }) => {
             const unread = unreadIdSet.has(row.original.id);
             return (
@@ -529,22 +591,43 @@ function SerialListBody({
         } satisfies DataTableColumn<InventoryListItem>;
       });
 
-    const modelColumn =
-      dataColumns.find((column) => column.id === "model") ??
-      serialV2Column.accessor((row) => row.serialNumber.model.sku, {
-        id: "model",
-        header: "Model / product",
-        enableSorting: false,
-        cell: ({ row }) => (
-          <div className="min-w-0">
-            <span className="block font-mono font-medium">{row.original.serialNumber.model.sku}</span>
-            <span className="block text-xs text-muted-foreground">
-              {row.original.serialNumber.model.name}
-            </span>
-          </div>
-        ),
-        meta: { wrap: true, mobile: "primary", className: "min-w-0" },
-      });
+    const modelSource = dataColumns.find((column) => column.id === "model");
+    const modelColumn: DataTableColumn<InventoryListItem> = modelSource
+      ? {
+          ...modelSource,
+          meta: {
+            ...modelSource.meta,
+            wrap: true,
+            mobile: "detail",
+            className: "min-w-0",
+          },
+        }
+      : serialV2Column.accessor((row) => row.serialNumber.model.sku, {
+          id: "model",
+          header: "Model / product",
+          enableSorting: false,
+          cell: ({ row }) => (
+            <div className="min-w-0">
+              <span className="block font-mono font-medium">{row.original.serialNumber.model.sku}</span>
+              <span className="block text-xs text-muted-foreground">
+                {row.original.serialNumber.model.name}
+              </span>
+            </div>
+          ),
+          meta: { wrap: true, mobile: "detail", className: "min-w-0" },
+        });
+
+    const viewColumn: DataTableColumn<InventoryListItem> = serialV2Column.display({
+      id: "view",
+      header: () => <span className="sr-only">Actions</span>,
+      enableSorting: false,
+      cell: ({ row }) => <UnitDetailsControl item={row.original} onOpen={setOpenUnit} />,
+      meta: {
+        align: "end",
+        mobile: "primary",
+        className: "hidden whitespace-nowrap md:table-cell",
+      },
+    });
 
     const exceptionColumn: DataTableColumn<InventoryListItem> = serialV2Column.display({
       id: "exception",
@@ -618,6 +701,7 @@ function SerialListBody({
       modelColumn,
       ...trailing,
       exceptionColumn,
+      viewColumn,
     ];
   }, [
     allSelectAllSelected,
@@ -628,6 +712,7 @@ function SerialListBody({
     selectAllTargets,
     selectedIds,
     setEligibleSelection,
+    setOpenUnit,
     toggle,
     unreadIdSet,
   ]);
@@ -643,25 +728,6 @@ function SerialListBody({
   const handleMarkedRead = useCallback(() => {
     router.refresh();
   }, [router]);
-
-  const renderRowActions = useCallback(
-    (row: InventoryListItem) => {
-      const block = branchSerialSelectionBlock({
-        serialNo: row.serialNumber.serialNo,
-        statusCode: row.statusCode.code,
-        pendingDefectInspection: row.pendingDefectInspection,
-      });
-      if (block === "missing-serial" || !row.serialNumber.serialNo.trim()) {
-        return <span className="text-sm text-muted-foreground">Serial unavailable</span>;
-      }
-      return (
-        <V2TealLink className="cursor-pointer" onClick={() => setOpenUnit(row)}>
-          View unit details →
-        </V2TealLink>
-      );
-    },
-    [],
-  );
 
   const getRowClassName = useCallback(
     (row: InventoryListItem) =>
@@ -747,8 +813,7 @@ function SerialListBody({
         stickyHeader
         chrome="card"
         className="overflow-x-auto"
-        tableClassName="min-w-[48rem]"
-        renderRowActions={renderRowActions}
+        tableClassName="w-full max-md:table-fixed md:min-w-[48rem]"
         getRowClassName={getRowClassName}
         search={{
           value: query,
@@ -883,8 +948,8 @@ function SerialListBody({
         onOpenChange={(open) => {
           if (!open) setConfirmOpen(false);
         }}
-        onConfirm={(kind, reason) => {
-          void applyConfirmed(kind, reason);
+        onConfirm={(kind, reason, photos) => {
+          void applyConfirmed(kind, reason, photos);
         }}
       />
       <BranchInventoryUnitDrawer

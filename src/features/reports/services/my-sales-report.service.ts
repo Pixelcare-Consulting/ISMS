@@ -1,5 +1,6 @@
 import { manilaDateTime } from "@/features/orders/utils/manila-calendar";
 import { WORKBOOK_MY_SALES_HEADERS } from "@/features/reports/constants/report-headers";
+import { reportModelName } from "@/features/reports/lib/report-display";
 import { mySalesStatusText } from "@/features/reports/lib/my-sales-status";
 import { returnRequestAppliesToLine } from "@/features/sales/constants/return-history-status";
 import { prisma } from "@/lib/database/client";
@@ -55,7 +56,7 @@ export function formatReportAmount(cents: number): string {
 }
 
 function modelLabel(model: { name: string; skuCode: string } | null): string {
-  return text(model?.name) || text(model?.skuCode);
+  return reportModelName(model);
 }
 
 function linePriceCents(line: {

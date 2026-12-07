@@ -70,4 +70,33 @@ describe("sales card pesos for the Manila month", () => {
       monthAmount: 0,
     });
   });
+
+  it("sums every counted line when a date filter already narrowed them", () => {
+    const snapshot = buildSalesKpiSnapshot(
+      [],
+      [
+        {
+          status: sold,
+          saleAmount: 100,
+          amount: null,
+          transactionDate: new Date("2026-11-02T00:00:00.000Z"),
+          recordedAt: null,
+        },
+        {
+          status: toFollow,
+          saleAmount: 25,
+          amount: null,
+          transactionDate: null,
+          recordedAt: new Date("2026-11-20T00:00:00.000Z"),
+        },
+      ],
+      now,
+      "DATE_FILTER",
+    );
+
+    expect(snapshot.amountBasis).toBe("DATE_FILTER");
+    expect(snapshot.monthAmount).toBe(125);
+    expect(snapshot.statuses.find((status) => status.code === "SLD")?.monthAmount).toBe(100);
+    expect(snapshot.statuses.find((status) => status.code === "FW")?.monthAmount).toBe(25);
+  });
 });

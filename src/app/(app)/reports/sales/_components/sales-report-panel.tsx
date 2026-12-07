@@ -3,10 +3,17 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import {
+  ReportBranchSelect,
+  useReportBranchOptions,
+} from "@/app/(app)/reports/_components/report-branch-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { exportSalesReportCsvAction } from "@/features/reports/actions/reports.actions";
+import {
+  exportSalesReportCsvAction,
+  listSalesReportBranchOptionsAction,
+} from "@/features/reports/actions/reports.actions";
 import { ReportPreview } from "@/features/reporting/components/report-preview";
 import { describeDateRange } from "@/features/reporting/lib/filter-summary";
 import type { DatasetParams } from "@/features/reporting/schemas/dataset-params.schema";
@@ -16,6 +23,8 @@ export function SalesReportPanel() {
   const [pending, startTransition] = useTransition();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [branchId, setBranchId] = useState("");
+  const branchOptions = useReportBranchOptions(listSalesReportBranchOptionsAction);
   const [previewParams, setPreviewParams] = useState<DatasetParams | null>(null);
 
   function handleExport() {
@@ -23,7 +32,12 @@ export function SalesReportPanel() {
       const result = await exportSalesReportCsvAction({
         from: from || undefined,
         to: to || undefined,
+        branchId: branchId || undefined,
       });
+      if ("error" in result && result.error) {
+        toast.error(result.error);
+        return;
+      }
       if (!("success" in result) || !result.success) {
         toast.error("Export failed");
         return;
@@ -33,12 +47,19 @@ export function SalesReportPanel() {
     });
   }
 
+  const summary = previewParams
+    ? [describeDateRange(previewParams.from, previewParams.to), branchOptions.branchLabel(previewParams.branchId)].join(
+        " · ",
+      )
+    : "";
+
   return (
     <div className="space-y-4">
       <div className="max-w-xl space-y-4 rounded-xl border bg-card p-4 shadow-sm sm:p-6">
         <p className="text-sm text-muted-foreground">
-          One row per sale line, with customer, price, delivery receipt, and branch details.
-          The preview keeps the shorter columns. The CSV is the full sheet.
+          One row per sale line, including the sales that used to be under My sales. Leave the branch
+          on all of your branches, or pick one. The preview and the CSV use the same sale columns.
+          The CSV also includes dealer, delivery, and area details.
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
@@ -50,16 +71,38 @@ export function SalesReportPanel() {
             <Input id="sales-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
           </div>
         </div>
+        <div className="sm:max-w-sm">
+          <ReportBranchSelect
+            id="sales-branch"
+            value={branchId}
+            onChange={setBranchId}
+            options={branchOptions}
+          />
+        </div>
         <div className="flex flex-wrap gap-2">
           <Button disabled={pending} onClick={handleExport}>
             {pending ? "Exporting…" : "Download CSV"}
           </Button>
-          <Button variant="outline" onClick={() => setPreviewParams({ from: from || undefined, to: to || undefined })}>
+          <Button
+            variant="outline"
+            onClick={() =>
+              setPreviewParams({
+                from: from || undefined,
+                to: to || undefined,
+                ...(branchId ? { branchId } : {}),
+              })
+            }
+          >
             Preview report
           </Button>
         </div>
       </div>
-      <ReportPreview reportKey="sales" params={previewParams} filterSummary={describeDateRange(previewParams?.from, previewParams?.to)} onClose={() => setPreviewParams(null)} />
+      <ReportPreview
+        reportKey="sales"
+        params={previewParams}
+        filterSummary={summary}
+        onClose={() => setPreviewParams(null)}
+      />
     </div>
   );
 }
