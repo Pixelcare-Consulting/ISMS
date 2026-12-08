@@ -163,7 +163,10 @@ function TrnDetailCell({
 
   return (
     <div className={cn("min-w-0", className)}>
-      <div className="truncate font-mono text-sm font-semibold" title={primary}>
+      <div
+        className="font-mono text-sm font-semibold whitespace-normal wrap-break-word md:truncate"
+        title={primary}
+      >
         {primary}
       </div>
       <div className="text-xs tabular-nums text-muted-foreground md:hidden">
@@ -182,7 +185,9 @@ function SaleStatusBadge({ status }: { status: SaleStatusCodeRef | null }) {
 function SerialCell({ row }: { row: SaleRow }) {
   return (
     <div className="min-w-0">
-      <div className="font-mono break-all md:break-normal">{saleSerialLabel(row)}</div>
+      <div className="min-w-0 font-mono whitespace-normal wrap-break-word md:whitespace-nowrap">
+        {saleSerialLabel(row)}
+      </div>
       <div className="mt-1 md:hidden">
         <SaleStatusBadge status={row.statusCode} />
       </div>
@@ -217,11 +222,17 @@ function buildSaleIdMap(rows: SaleRow[]): Map<string, number> {
 const stickyHeadId =
   "md:sticky md:left-0 md:z-40 w-12 min-w-12 max-w-12 border-r border-border/60 bg-card";
 const stickyHeadTrn =
-  "md:sticky md:left-12 md:z-40 md:min-w-[11rem] md:max-w-[11rem] overflow-hidden md:border-r border-border/60 bg-card md:shadow-[4px_0_8px_-4px_rgba(0,0,0,0.08)]";
+  "md:sticky md:left-12 md:z-40 md:min-w-[11rem] md:max-w-[11rem] overflow-hidden md:border-r border-border/60 bg-card md:shadow-[4px_0_8px_-4px_rgba(0,0,0,0.08)] max-md:min-w-0 max-md:flex-1 max-md:basis-0";
 const stickyCellId =
   "md:sticky md:left-0 md:z-20 w-12 min-w-12 max-w-12 overflow-hidden border-r border-border/60 bg-card";
 const stickyCellTrn =
-  "md:sticky md:left-12 md:z-20 md:min-w-[11rem] md:max-w-[11rem] overflow-hidden md:border-r border-border/60 bg-card md:shadow-[4px_0_8px_-4px_rgba(0,0,0,0.06)]";
+  "md:sticky md:left-12 md:z-20 md:min-w-[11rem] md:max-w-[11rem] overflow-hidden md:border-r border-border/60 bg-card md:shadow-[4px_0_8px_-4px_rgba(0,0,0,0.06)] max-md:min-w-0 max-md:flex-1 max-md:basis-0";
+/**
+ * Phone rows leave table layout so hidden columns cannot squeeze the serial
+ * into one character per line. TRN and SN share the row; the details chevron stays narrow.
+ */
+const PHONE_SALES_TABLE_CLASS =
+  "w-full max-md:block max-md:[&_thead]:block max-md:[&_thead]:w-full max-md:[&_tbody]:block max-md:[&_tbody]:w-full max-md:[&_tr]:flex max-md:[&_tr]:w-full max-md:[&_tr]:items-start";
 const stickyHeadActions =
   "md:sticky md:right-0 md:z-40 border-l border-border/60 bg-card md:shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.08)]";
 const stickyCellActions =
@@ -446,8 +457,11 @@ export function SalesTable({
         header: "SN",
         enableSorting: false,
         cell: ({ row }) => <SerialCell row={row.original} />,
-        // Wraps on phones so a long serial is not cut off under the row-details toggle.
-        meta: { wrap: true, className: "max-md:min-w-28 md:whitespace-nowrap" },
+        // Shares the phone row with TRN. Normal wrapping only — not one character per line.
+        meta: {
+          wrap: true,
+          className: "min-w-0 max-md:flex-1 max-md:basis-0 md:whitespace-nowrap",
+        },
       }),
       saleColumn.display({
         id: "amount",
@@ -688,6 +702,7 @@ export function SalesTable({
           onSort: (columnId) => toggleSort(columnId as SalesSortField),
         }}
         stickyHeader
+        tableClassName={PHONE_SALES_TABLE_CLASS}
         search={{
           value: query,
           onChange: setQuery,

@@ -94,7 +94,7 @@ export function TableDateRangeFilter({
   }
 
   return (
-    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+    <div className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-2 sm:w-auto sm:max-w-none">
       <Select
         value={activeChoice}
         onValueChange={(next) => choosePeriod(next as PeriodChoice)}
@@ -103,9 +103,9 @@ export function TableDateRangeFilter({
         <SelectTrigger
           id={`${idPrefix}-period`}
           aria-label={`${label} date`}
-          className="min-w-0 flex-1 basis-44 bg-card shadow-sm sm:flex-none"
+          className="w-full min-w-0 max-w-full overflow-hidden bg-card shadow-sm sm:w-fit sm:max-w-none sm:flex-none [&_[data-slot=select-value]]:min-w-0"
         >
-          <span className="text-muted-foreground">{label}:</span>
+          <span className="shrink-0 text-muted-foreground">{label}:</span>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -118,12 +118,12 @@ export function TableDateRangeFilter({
       </Select>
 
       {activeChoice === "CUSTOM" ? (
-        <div className="flex w-full items-center gap-2 sm:w-auto">
+        <div className="flex w-full min-w-0 max-w-full items-center gap-2 sm:w-auto sm:max-w-none">
           <Input
             id={`${idPrefix}-from`}
             type="date"
             aria-label={`${label} from`}
-            className="min-w-0 flex-1 sm:w-38 sm:flex-none"
+            className="w-0 min-w-0 max-w-full flex-1 sm:w-38 sm:max-w-none sm:flex-none"
             value={draft.from}
             max={draft.to || undefined}
             onChange={(event) => {
@@ -138,7 +138,7 @@ export function TableDateRangeFilter({
             id={`${idPrefix}-to`}
             type="date"
             aria-label={`${label} to`}
-            className="min-w-0 flex-1 sm:w-38 sm:flex-none"
+            className="w-0 min-w-0 max-w-full flex-1 sm:w-38 sm:max-w-none sm:flex-none"
             value={draft.to}
             min={draft.from || undefined}
             onChange={(event) => {

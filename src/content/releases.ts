@@ -68,6 +68,36 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.106.3",
+    date: "2026-12-08",
+    releasedAt: "2026-12-08T10:45:00+08:00",
+    title: "Sales on a phone",
+    highlights: [
+      "On a phone, sales filters stay inside the screen and serial numbers stay readable.",
+    ],
+    changes: [
+      {
+        type: "fix",
+        description:
+          "On a phone, the date and branch filters stay inside the sales list, and the serial number stays readable.",
+      },
+    ],
+  },
+  {
+    version: "0.106.2",
+    date: "2026-12-08",
+    releasedAt: "2026-12-08T10:00:00+08:00",
+    title: "Serial numbers on a phone",
+    highlights: ["After you open a branch on a phone, the serial number stays readable."],
+    changes: [
+      {
+        type: "fix",
+        description:
+          "On a phone, the serial number stays on one line after you open a branch.",
+      },
+    ],
+  },
+  {
     version: "0.106.1",
     date: "2026-12-07",
     releasedAt: "2026-12-07T18:45:00+08:00",

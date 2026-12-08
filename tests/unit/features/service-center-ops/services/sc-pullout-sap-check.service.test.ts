@@ -87,7 +87,7 @@ const returnDoc = {
   docDate: "2026-11-12",
   cancelled: false,
   closed: false,
-  lines: [{ lineNum: 0, udfs: {}, pulloutRef: "SCP-1", baseType: null, baseEntry: null, branchCode: "", serialNos: ["S1", "S2"] }],
+  lines: [{ pulloutRef: "SCP-1", baseType: null, baseEntry: null, branchCode: "", serialNos: ["S1", "S2"] }],
 };
 
 function redeliveryDr(branchCode: string) {
@@ -97,7 +97,7 @@ function redeliveryDr(branchCode: string) {
     displayNo: "168206",
     docDate: "2026-11-13",
     cancelled: false,
-    lines: [{ lineNum: 0, udfs: {}, pulloutRef: "", baseType: 16, baseEntry: 12668, branchCode, serialNos: ["S1"] }],
+    lines: [{ pulloutRef: "", baseType: 16, baseEntry: 12668, branchCode, serialNos: ["S1"] }],
   };
 }
 

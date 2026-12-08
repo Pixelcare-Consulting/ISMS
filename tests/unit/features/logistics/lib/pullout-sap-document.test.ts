@@ -12,7 +12,7 @@ import {
 } from "@/features/logistics/lib/pullout-sap-document";
 
 function docLine(overrides: Partial<SapDocLine> = {}): SapDocLine {
-  return { lineNum: 0, udfs: {}, pulloutRef: "PLT-1", baseType: null, baseEntry: null, branchCode: "", serialNos: [], ...overrides };
+  return { pulloutRef: "PLT-1", baseType: null, baseEntry: null, branchCode: "", serialNos: [], ...overrides };
 }
 
 function doc(overrides: Partial<PulloutSapDocument> = {}): PulloutSapDocument {
@@ -76,8 +76,6 @@ describe("parsing SAP documents", () => {
       closed: false,
       lines: [
         {
-          lineNum: 0,
-          udfs: { U_ISMS_Pullout_Number: "PLT-1" },
           pulloutRef: "PLT-1",
           baseType: -1,
           baseEntry: null,

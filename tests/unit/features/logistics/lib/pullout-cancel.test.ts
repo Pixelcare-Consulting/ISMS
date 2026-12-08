@@ -25,7 +25,7 @@ function doc(overrides: Partial<PulloutSapDocument> = {}): PulloutSapDocument {
     docDate: "2026-11-12",
     cancelled: false,
     closed: false,
-    lines: [{ lineNum: 0, udfs: {}, pulloutRef: "PLT-1", baseType: null, baseEntry: null, branchCode: "", serialNos: ["S1"] }],
+    lines: [{ pulloutRef: "PLT-1", baseType: null, baseEntry: null, branchCode: "", serialNos: ["S1"] }],
     ...overrides,
   };
 }

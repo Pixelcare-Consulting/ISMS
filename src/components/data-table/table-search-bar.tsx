@@ -268,7 +268,7 @@ export function TableSearchToolbar({
               />
             ) : null}
             {searchTrailing ? (
-              <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <div className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-2 sm:w-auto sm:max-w-none sm:shrink-0 max-sm:[&>*]:min-w-0 max-sm:[&>*]:max-w-full">
                 {searchTrailing}
               </div>
             ) : null}

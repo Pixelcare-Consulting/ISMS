@@ -21,10 +21,6 @@ import {
   type PostingActor,
   type SapCheckActor,
 } from "@/features/logistics/services/posting-support";
-import {
-  PULLOUT_LINE_CHECKLIST_SELECT,
-  pulloutLineDetailsBySerial,
-} from "@/features/logistics/services/pullout-line-checklist";
 import { writePulloutHistory } from "@/features/logistics/services/pullout-posting.service";
 import {
   PULLOUT_SAP_CHECK_CLAIM_LOST as CLAIM_LOST,
@@ -328,13 +324,6 @@ export async function checkPulloutInSap(
     placeIdsBySapCode: (sapCodes) => branchIdsBySapCode(actor.tenantId, sapCodes),
     appliedDrEntries: (docEntries) => appliedDrEntries(actor.tenantId, docEntries),
     applyRedelivery: (redelivery) => applyRedelivery(actor, pullout, redelivery, codes),
-    loadLineDetails: async () =>
-      pulloutLineDetailsBySerial(
-        await prisma.branchPulloutLine.findMany({
-          where: { pulloutId: pullout.id },
-          select: PULLOUT_LINE_CHECKLIST_SELECT,
-        }),
-      ),
   };
   return runPulloutSapCheck(
     actor.tenantId,

@@ -28,7 +28,10 @@ export function SalesTableFilters({ filters, branches }: SalesTableFiltersProps)
   );
 
   return (
-    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto" aria-busy={pending}>
+    <div
+      className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-2 sm:w-auto sm:max-w-none"
+      aria-busy={pending}
+    >
       <TableDateRangeFilter
         label="Date"
         idPrefix="sales-date"
@@ -50,7 +53,7 @@ export function SalesTableFilters({ filters, branches }: SalesTableFiltersProps)
           disabled={pending}
           side="top"
           align="end"
-          className="min-w-0 flex-1 basis-36 sm:w-48 sm:flex-none"
+          className="w-full min-w-0 max-w-full sm:w-48 sm:max-w-none sm:flex-none"
         />
       ) : null}
     </div>

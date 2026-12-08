@@ -299,10 +299,3 @@ export function pulloutLineChecklistView(line: SavedChecklistLine, inventoryCode
     ),
   };
 }
-
-/** Saved details by serial number id, for Check SAP to write onto the SAP rows. */
-export function pulloutLineDetailsBySerial(
-  lines: readonly SavedChecklistLine[],
-): Map<string, ReturnType<typeof pulloutLineChecklistView>> {
-  return new Map(lines.map((line) => [line.serialNumberId, pulloutLineChecklistView(line, null)]));
-}

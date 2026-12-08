@@ -56,6 +56,9 @@ export interface PulloutReportRow {
   condition: string;
   reason: string;
   problemDescription: string;
+  classification: string;
+  packingCondition: string;
+  accessoryCompleteness: string;
   remarks: string;
   /** "IT: 123" / "Return: 456", or blank before Check SAP finds it. */
   sapDocument: string;
@@ -215,6 +218,18 @@ export const pulloutReportService = {
               select: { problemDescription: { select: { name: true } } },
               orderBy: { problemDescription: { name: "asc" } },
             },
+            classifications: {
+              select: { pulloutClassification: { select: { name: true } } },
+              orderBy: { pulloutClassification: { name: "asc" } },
+            },
+            packingConditions: {
+              select: { unitPackingCondition: { select: { name: true } } },
+              orderBy: { unitPackingCondition: { name: "asc" } },
+            },
+            accessoryCompletenesses: {
+              select: { accessoryCompleteness: { select: { name: true } } },
+              orderBy: { accessoryCompleteness: { name: "asc" } },
+            },
             serialNumber: {
               select: { serialNo: true, model: { select: { skuCode: true, name: true } } },
             },
@@ -271,6 +286,11 @@ export const pulloutReportService = {
         condition: line.priorStatusCode?.code ?? "",
         reason: line.reasonCode?.name ?? "",
         problemDescription: joinedNames(line.problemDescriptions.map((row) => row.problemDescription.name)),
+        classification: joinedNames(line.classifications.map((row) => row.pulloutClassification.name)),
+        packingCondition: joinedNames(line.packingConditions.map((row) => row.unitPackingCondition.name)),
+        accessoryCompleteness: joinedNames(
+          line.accessoryCompletenesses.map((row) => row.accessoryCompleteness.name),
+        ),
         remarks: line.remarks?.trim() ?? "",
         sapDocument:
           line.sapDocType && line.sapDocNum != null ? formatPulloutSapDoc(line.sapDocType, line.sapDocNum) : "",

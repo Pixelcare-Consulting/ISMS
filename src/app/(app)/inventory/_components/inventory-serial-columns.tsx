@@ -1,19 +1,14 @@
 "use client";
 
 import { createColumnHelper } from "@tanstack/react-table";
-import { Check, Copy } from "lucide-react";
-import Link from "next/link";
-import { useState } from "react";
-import { toast } from "sonner";
 
 import { formatInventoryDrDate } from "@/app/(app)/inventory/_components/inventory-list-format";
+import { InventorySerialIdentity } from "@/app/(app)/inventory/_components/inventory-serial-identity";
 import type { InventoryListItem } from "@/features/inventory/actions/inventory.actions";
 import { InventoryUnitStatusCell } from "@/features/inventory/components/inventory-unit-status-cell";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { type DataTableColumn, type DataTableFeatures } from "@/lib/data-table";
 import { DR_DATE_LABEL, SAP_DOC_NO_LABEL } from "@/features/logistics/lib/sap-doc-number";
-import { cn } from "@/utils/cn";
 
 const serialHelper = createColumnHelper<DataTableFeatures, InventoryListItem>();
 
@@ -144,66 +139,6 @@ export function createInventorySerialColumns({
   );
 
   return columns;
-}
-
-export function InventorySerialIdentity({
-  serialId,
-  serialNo,
-  full = false,
-}: {
-  serialId: string;
-  serialNo: string;
-  /** Use the row width so the whole serial stays visible on a phone. */
-  full?: boolean;
-}) {
-  return (
-    <span
-      className={cn(
-        "flex flex-col items-start gap-0.5 md:inline-flex md:w-auto md:flex-row md:items-center md:gap-1",
-        full ? "w-full min-w-0" : "w-20",
-      )}
-    >
-      <Link
-        href={`/inventory/serial-numbers/${serialId}`}
-        className={cn(
-          "whitespace-normal break-all font-mono text-primary underline-offset-4 hover:underline md:whitespace-nowrap md:break-normal",
-          full && "block w-full",
-        )}
-      >
-        {serialNo}
-      </Link>
-      <CopySerialButton serialNo={serialNo} />
-    </span>
-  );
-}
-
-function CopySerialButton({ serialNo }: { serialNo: string }) {
-  const [copied, setCopied] = useState(false);
-
-  async function copySerial() {
-    try {
-      await navigator.clipboard.writeText(serialNo);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      toast.error("Could not copy serial");
-    }
-  }
-
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      className="size-11 shrink-0"
-      aria-label={copied ? `Copied serial ${serialNo}` : `Copy serial ${serialNo}`}
-      onClick={() => {
-        void copySerial();
-      }}
-    >
-      {copied ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
-    </Button>
-  );
 }
 
 function InventoryPlanogramBadge({ onPlanogram }: { onPlanogram: boolean }) {

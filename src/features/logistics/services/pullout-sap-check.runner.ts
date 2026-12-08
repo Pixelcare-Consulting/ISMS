@@ -8,30 +8,23 @@ import {
   type PulloutCheckLine,
   type PulloutLinkPlan,
   type PulloutSapCheckResult,
-  type PulloutSapDocument,
   type RedeliveryPlan,
 } from "@/features/logistics/lib/pullout-sap-document";
-import {
-  planPulloutDetailWrites,
-  pulloutDetailUdfValues,
-  type PulloutLineDetails,
-} from "@/features/logistics/lib/pullout-sap-details";
 import { postingError } from "@/features/logistics/services/posting-support";
-import { writePulloutDetailsToSap } from "@/features/logistics/services/pullout-sap-details.service";
 import {
   findPulloutSapDocuments,
   findSapRedeliveries,
 } from "@/features/logistics/services/pullout-sap-document.service";
 import { reasonStatusService } from "@/features/reason-status/services/reason-status.service";
 import { sapServiceLayerService } from "@/features/sap/services/sap-service-layer.service";
-import type { SapServiceLayerCredentials } from "@/features/sap/types/sap-service-layer";
 import { logger } from "@/lib/shared/logger";
 
 /**
  * "Check SAP" on a sent pull-out, shared by branch and service center pull-outs. SAP users
  * create the IT or Return by hand with the pull-out number in the row UDF; this finds them,
  * links each unit (DIT → PO, header Pulled out once every unit is in SAP), then follows any
- * DR that redelivers a pulled-out unit. Each pull-out kind supplies its own ledger writes.
+ * DR that redelivers a pulled-out unit. Read-only on SAP: it never writes to SAP documents.
+ * Each pull-out kind supplies its own ledger writes.
  * Runs when a person asks, or on the schedule set in Settings → SAP integration.
  */
 
@@ -69,8 +62,6 @@ export interface PulloutSapCheckLedger {
   appliedDrEntries(docEntries: number[]): Promise<Set<number>>;
   /** One redelivery DR, in one transaction: a delivery at the place, units PO → DIT. */
   applyRedelivery(redelivery: PulloutRedeliveryTarget): Promise<PulloutRedeliveryApplied>;
-  /** Each unit's saved pull-out details, by serial number id. */
-  loadLineDetails(): Promise<Map<string, PulloutLineDetails>>;
 }
 
 export async function pulloutSapCheckCodeIds(tenantId: string): Promise<{ DIT: string; PO: string }> {
@@ -117,8 +108,6 @@ export async function runPulloutSapCheck(
     }
   }
 
-  notes.push(...(await syncPulloutDetailsToSap(tenantId, creds, subject, ledger, documents)));
-
   const codes = [
     ...new Set(redeliveries.flatMap((dr) => dr.lines.map((line) => line.branchCode)).filter(Boolean)),
   ];
@@ -164,42 +153,6 @@ export async function runPulloutSapCheck(
     headerPulledOut: finishHeader,
     notes,
   };
-}
-
-/**
- * Copies each unit's pull-out details onto its IT/Return row. Best effort, after the links
- * are saved: what fails becomes a note, and the next check retries rows still different.
- */
-async function syncPulloutDetailsToSap(
-  tenantId: string,
-  creds: SapServiceLayerCredentials,
-  subject: PulloutSapCheckSubject,
-  ledger: PulloutSapCheckLedger,
-  documents: readonly PulloutSapDocument[],
-): Promise<string[]> {
-  if (!documents.some((doc) => !doc.cancelled)) return [];
-  try {
-    const detailsById = await ledger.loadLineDetails();
-    const valuesBySerialNo = new Map(
-      subject.lines.flatMap((line) => {
-        const details = detailsById.get(line.serialNumberId);
-        return details ? [[line.serialNo.trim().toUpperCase(), pulloutDetailUdfValues(details)] as const] : [];
-      }),
-    );
-    const plan = planPulloutDetailWrites({ pulloutNo: subject.pulloutNo, documents, valuesBySerialNo });
-    const written = await writePulloutDetailsToSap(creds, plan.writes, { tenantId, pulloutId: subject.id });
-    if (written.writtenRows > 0) {
-      logger.info(
-        { tenantId, pulloutId: subject.id, rows: written.writtenRows },
-        "pullout sap check: details written to SAP",
-      );
-    }
-    return [...plan.notes, ...written.notes];
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    logger.warn({ tenantId, pulloutId: subject.id, err: message }, "pullout sap check: details not written");
-    return [`Pull-out details were not written to SAP: ${message}`];
-  }
 }
 
 /** Leaves room under the server action timeout for the response. */

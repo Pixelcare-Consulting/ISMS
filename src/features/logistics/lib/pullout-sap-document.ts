@@ -33,10 +33,6 @@ export const PULLOUT_REF_UDF = "U_ISMS_Pullout_Number";
 export const SAP_RETURN_OBJECT_TYPE = 16;
 
 export interface SapDocLine {
-  /** Row key for a PATCH. Null when SAP sent none. */
-  lineNum: number | null;
-  /** Every `U_*` field on the row, as trimmed text. */
-  udfs: Record<string, string>;
   /** `U_ISMS_Pullout_Number` on the line, trimmed. Empty when blank. */
   pulloutRef: string;
   baseType: number | null;
@@ -114,12 +110,6 @@ function baseTypeOf(value: unknown): number | null {
 
 function parseLines(raw: unknown): SapDocLine[] {
   return ((raw as Record<string, unknown>[] | undefined) ?? []).map((line) => ({
-    lineNum: int(line.LineNum),
-    udfs: Object.fromEntries(
-      Object.entries(line)
-        .filter(([key]) => key.startsWith("U_"))
-        .map(([key, value]) => [key, text(value)]),
-    ),
     pulloutRef: text(line[PULLOUT_REF_UDF]),
     baseType: baseTypeOf(line.BaseType),
     baseEntry: int(line.BaseEntry),

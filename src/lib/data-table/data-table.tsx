@@ -577,7 +577,7 @@ export function DataTable<TData extends RowData>({
               );
             })}
             {showRowDetails ? (
-              <TableHead className="sticky right-0 z-20 w-12 bg-card px-1 py-2 text-sm md:hidden">
+              <TableHead className="sticky right-0 z-20 w-12 shrink-0 bg-card px-1 py-2 text-sm md:hidden">
                 <span className="sr-only">Row details</span>
               </TableHead>
             ) : null}
@@ -759,7 +759,7 @@ function DataTableBodyRows<TData extends RowData>({
           );
         })}
         {showRowDetails ? (
-          <TableCell className="sticky right-0 z-10 w-12 bg-card px-1 py-2 md:hidden">
+          <TableCell className="sticky right-0 z-10 w-12 shrink-0 bg-card px-1 py-2 md:hidden">
             <Button
               type="button"
               variant="ghost"
@@ -780,7 +780,7 @@ function DataTableBodyRows<TData extends RowData>({
       </TableRow>
       {showRowDetails && detailsOpen ? (
         <TableRow className="bg-muted/20 hover:bg-muted/20 md:hidden">
-          <TableCell id={detailsId} colSpan={colSpan} className="px-3 py-3">
+          <TableCell id={detailsId} colSpan={colSpan} className="w-full basis-full px-3 py-3">
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
               {detailColumns.map((column) => {
                 const cell = row.getAllCells().find((item) => item.column.id === column.id);

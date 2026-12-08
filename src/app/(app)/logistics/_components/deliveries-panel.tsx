@@ -335,7 +335,7 @@ export function DeliveriesPanel({
       searchTrailing={
         // SP approval date and status narrow the cards and the table together (`?from=&to=&status=`).
         <div
-          className="flex w-full flex-wrap items-center gap-2 sm:w-auto"
+          className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-2 sm:w-auto sm:max-w-none"
           aria-busy={filtering}
         >
           <TableDateRangeFilter

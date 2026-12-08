@@ -15,11 +15,7 @@ import {
   type PostingActor,
   type SapCheckActor,
 } from "@/features/logistics/services/posting-support";
-import {
-  PULLOUT_LINE_CHECKLIST_SELECT,
-  pulloutLineDetailsBySerial,
-  pulloutWorkflowId,
-} from "@/features/logistics/services/pullout-line-checklist";
+import { pulloutWorkflowId } from "@/features/logistics/services/pullout-line-checklist";
 import { writePulloutHistory } from "@/features/logistics/services/pullout-posting.service";
 import {
   PULLOUT_SAP_CHECK_CLAIM_LOST as CLAIM_LOST,
@@ -358,13 +354,6 @@ export async function checkScPulloutInSap(
       // One SC delivery per DR: applyRedelivery adds to an existing one instead.
       appliedDrEntries: async () => new Set<number>(),
       applyRedelivery: (redelivery) => applyRedelivery(actor, pullout, redelivery, codes, deliveryCodes),
-      loadLineDetails: async () =>
-        pulloutLineDetailsBySerial(
-          await prisma.serviceCenterPulloutDetail.findMany({
-            where: { pulloutId: pullout.id },
-            select: PULLOUT_LINE_CHECKLIST_SELECT,
-          }),
-        ),
     },
   );
 }

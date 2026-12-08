@@ -24,6 +24,12 @@ function line(serialNo: string, over: Record<string, unknown> = {}) {
     priorStatusCode: { code: "STK" },
     reasonCode: { name: "Overstock" },
     problemDescriptions: [],
+    classifications: [{ pulloutClassification: { name: "B" } }],
+    packingConditions: [{ unitPackingCondition: { name: "Original box" } }],
+    accessoryCompletenesses: [
+      { accessoryCompleteness: { name: "Charger" } },
+      { accessoryCompleteness: { name: "Manual" } },
+    ],
     serialNumber: { serialNo, model: { skuCode: "SKU-1", name: "Model One" } },
     ...over,
   };
@@ -105,6 +111,9 @@ describe("pulloutReportService.listRows", () => {
       condition: "STK",
       reason: "Overstock",
       problemDescription: "",
+      classification: "B",
+      packingCondition: "Original box",
+      accessoryCompleteness: "Charger, Manual",
       remarks: "Fragile",
       sapDocument: "",
     });

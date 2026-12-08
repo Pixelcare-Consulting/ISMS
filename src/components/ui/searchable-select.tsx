@@ -182,7 +182,7 @@ export function SearchableSelect({
             disabled={disabled}
             title={selected?.label}
             className={cn(
-              "h-9 w-full justify-between border-input bg-card font-normal shadow-sm",
+              "h-9 w-full min-w-0 max-w-full justify-between overflow-hidden border-input bg-card font-normal shadow-sm",
               "hover:border-primary/40 hover:bg-card hover:text-foreground",
               "disabled:bg-muted/60 disabled:opacity-50",
             )}
