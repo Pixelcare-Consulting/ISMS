@@ -203,20 +203,27 @@ export function deliveryStatusAfterFollow(
 /**
  * Which current placement rows the dispatch replaces for one serial. SAP is the source
  * of truth: the serial left the source warehouse, so a warehouse row, or a branch STK
- * row (the serial sync's own stock row), is replaced. Anything else (sold, defective,
- * in transit, at a service center) means ISMS disagrees with SAP and stops the document.
+ * row (the serial sync's own stock row), is replaced. A unit sent on a pull-out keeps its
+ * old branch row (PO, or DIT until Check SAP) after SAP moved it to a warehouse, so that
+ * row is replaced too: the serial is being delivered again. Anything else (sold,
+ * defective, a DIT that is not a sent pull-out, at a service center) means ISMS disagrees
+ * with SAP and stops the document.
  */
 export function placementsToReplace(
   placements: readonly CurrentPlacement[],
+  sentOnPulloutSerialIds: ReadonlySet<string> = new Set(),
 ): { replaceIds: string[]; blocked: CurrentPlacement[] } {
   const replaceIds: string[] = [];
   const blocked: CurrentPlacement[] = [];
   for (const row of placements) {
-    if (row.table === "warehouse" || (row.table === "branch" && row.statusCode === "STK")) {
-      replaceIds.push(row.id);
-    } else {
-      blocked.push(row);
-    }
+    const replaceable =
+      row.table === "warehouse" ||
+      (row.table === "branch" &&
+        (row.statusCode === "STK" ||
+          row.statusCode === "PO" ||
+          (row.statusCode === "DIT" && sentOnPulloutSerialIds.has(row.serialNumberId))));
+    if (replaceable) replaceIds.push(row.id);
+    else blocked.push(row);
   }
   return { replaceIds, blocked };
 }

@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import type { OfficialSalesImportRow } from "@prisma/client";
 
 /** Dealer spreadsheet header row (columns A–L). */
 export const OFFICIAL_SALES_TEMPLATE_HEADERS = [
@@ -125,6 +126,88 @@ export async function buildOfficialSalesTemplateWorkbook(): Promise<Buffer> {
     sheet.getColumn(index + 1).width = width;
   });
   sheet.views = [{ state: "frozen", ySplit: 1 }];
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  return Buffer.from(buffer);
+}
+
+const REPORT_HEADERS = [
+  "Dealer",
+  "Brand",
+  "Branch",
+  "DR Date",
+  "DR No.",
+  "SI Date",
+  "SI/Trans No.",
+  "Item/Model",
+  "Serial Number",
+  "Sale Amount",
+  "Package",
+  "Action",
+  "Status",
+  "Result",
+  "Processed At",
+] as const;
+
+const REPORT_COLUMN_WIDTHS = [18, 14, 22, 12, 14, 12, 16, 20, 22, 14, 16, 10, 10, 40, 20];
+const SALE_AMOUNT_COLUMN = 10;
+
+/** Staged dates are UTC midnight of the calendar day, so write them as plain dates. */
+function isoDay(value: Date | null): string {
+  return value ? value.toISOString().slice(0, 10) : "";
+}
+
+const STATUS_LABELS: Record<OfficialSalesImportRow["status"], string> = {
+  pending: "Pending",
+  success: "Success",
+  error: "Error",
+};
+
+/** Downloadable Official Sales report: one line per staged row, styled like the template. */
+export async function buildOfficialSalesReportWorkbook(
+  rows: OfficialSalesImportRow[],
+): Promise<Buffer> {
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = "ISMS";
+  workbook.created = new Date();
+
+  const sheet = workbook.addWorksheet(SHEET_NAME);
+  sheet.addRow([...REPORT_HEADERS]);
+  for (const row of rows) {
+    sheet.addRow([
+      row.dealer ?? "",
+      row.brand ?? "",
+      row.branchSold ?? "",
+      isoDay(row.drDate),
+      row.drNo ?? "",
+      isoDay(row.siDate),
+      row.siNo ?? "",
+      row.itemModel ?? "",
+      row.serial,
+      row.saleAmount == null ? null : Number(row.saleAmount),
+      row.packageName ?? "",
+      row.action ?? "",
+      STATUS_LABELS[row.status],
+      row.result ?? "",
+      row.processedAt ? row.processedAt.toISOString().slice(0, 19).replace("T", " ") : "",
+    ]);
+  }
+
+  const headerRow = sheet.getRow(1);
+  headerRow.font = { bold: true };
+  headerRow.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+  headerRow.height = 22;
+  headerRow.eachCell((cell) => {
+    cell.border = THIN_BORDER;
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD9D9D9" } };
+  });
+
+  REPORT_COLUMN_WIDTHS.forEach((width, index) => {
+    sheet.getColumn(index + 1).width = width;
+  });
+  sheet.getColumn(SALE_AMOUNT_COLUMN).numFmt = "#,##0.00";
+  sheet.views = [{ state: "frozen", ySplit: 1 }];
+  sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: REPORT_HEADERS.length } };
 
   const buffer = await workbook.xlsx.writeBuffer();
   return Buffer.from(buffer);

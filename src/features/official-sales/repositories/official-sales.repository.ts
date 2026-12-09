@@ -58,6 +58,42 @@ const OPEN_SALE_DETAIL_SELECT = {
   },
 } as const;
 
+/** Filters shared by the on-screen list and the downloadable report. */
+export type OfficialSalesReportFilter = {
+  /** Sale date, YYYY-MM-DD, inclusive. The date is the SI date, or the DR date when there is no SI date. */
+  from?: string;
+  to?: string;
+  dealer?: string;
+  status?: OfficialSalesImportRowStatus;
+};
+
+/** Staged dates are stored as UTC midnight of the calendar day. */
+function utcDay(iso: string): Date {
+  return new Date(`${iso}T00:00:00.000Z`);
+}
+
+function reportWhere(
+  tenantId: string,
+  filter: OfficialSalesReportFilter,
+): Prisma.OfficialSalesImportRowWhereInput {
+  const range = {
+    ...(filter.from ? { gte: utcDay(filter.from) } : {}),
+    ...(filter.to ? { lte: utcDay(filter.to) } : {}),
+  };
+  const hasRange = Boolean(filter.from || filter.to);
+  return {
+    tenantId,
+    ...(filter.status ? { status: filter.status } : {}),
+    ...(filter.dealer ? { dealer: { equals: filter.dealer, mode: "insensitive" } } : {}),
+    ...(hasRange
+      ? { OR: [{ siDate: range }, { siDate: null, drDate: range }] }
+      : {}),
+  };
+}
+
+/** Upper bound on one report download, so a wide range cannot exhaust memory. */
+export const OFFICIAL_SALES_REPORT_MAX_ROWS = 50_000;
+
 export const officialSalesRepository = {
   countByStatus(tenantId: string) {
     return prisma.officialSalesImportRow.groupBy({
@@ -71,9 +107,9 @@ export const officialSalesRepository = {
     return prisma.officialSalesImportRow.count({ where: { tenantId } });
   },
 
-  listStagingRows(tenantId: string) {
+  listStagingRows(tenantId: string, filter: OfficialSalesReportFilter = {}) {
     return prisma.officialSalesImportRow.findMany({
-      where: { tenantId },
+      where: reportWhere(tenantId, filter),
       include: {
         batch: {
           select: {
@@ -87,6 +123,25 @@ export const officialSalesRepository = {
       orderBy: [{ createdAt: "desc" }, { id: "asc" }],
       take: 500,
     });
+  },
+
+  /** Every row matching the filter, for the downloadable report (no 500-row screen cap). */
+  listReportRows(tenantId: string, filter: OfficialSalesReportFilter) {
+    return prisma.officialSalesImportRow.findMany({
+      where: reportWhere(tenantId, filter),
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+      take: OFFICIAL_SALES_REPORT_MAX_ROWS + 1,
+    });
+  },
+
+  async listDealers(tenantId: string): Promise<string[]> {
+    const rows = await prisma.officialSalesImportRow.findMany({
+      where: { tenantId, dealer: { not: null } },
+      select: { dealer: true },
+      distinct: ["dealer"],
+      orderBy: { dealer: "asc" },
+    });
+    return rows.flatMap((row) => (row.dealer ? [row.dealer] : []));
   },
 
   createBatchWithRows(

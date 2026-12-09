@@ -1,6 +1,8 @@
 import { auditService } from "@/features/audit/services/audit.service";
 import {
+  OFFICIAL_SALES_REPORT_MAX_ROWS,
   officialSalesRepository,
+  type OfficialSalesReportFilter,
   type OfficialSalesRowCreateInput,
 } from "@/features/official-sales/repositories/official-sales.repository";
 import {
@@ -8,7 +10,10 @@ import {
   normalizeProcessAction,
   processOfficialSalesRow,
 } from "@/features/official-sales/services/official-sales-process";
-import { buildOfficialSalesTemplateWorkbook } from "@/features/official-sales/services/official-sales.workbook";
+import {
+  buildOfficialSalesReportWorkbook,
+  buildOfficialSalesTemplateWorkbook,
+} from "@/features/official-sales/services/official-sales.workbook";
 import { reasonStatusService } from "@/features/reason-status/services/reason-status.service";
 import * as XLSX from "xlsx";
 
@@ -220,8 +225,22 @@ function parseUploadBuffer(buffer: ArrayBuffer | Buffer): OfficialSalesRowCreate
 }
 
 export const officialSalesService = {
-  listStaging(tenantId: string) {
-    return officialSalesRepository.listStagingRows(tenantId);
+  listStaging(tenantId: string, filter?: OfficialSalesReportFilter) {
+    return officialSalesRepository.listStagingRows(tenantId, filter);
+  },
+
+  listDealers(tenantId: string) {
+    return officialSalesRepository.listDealers(tenantId);
+  },
+
+  async buildReport(tenantId: string, filter: OfficialSalesReportFilter) {
+    const rows = await officialSalesRepository.listReportRows(tenantId, filter);
+    if (rows.length > OFFICIAL_SALES_REPORT_MAX_ROWS) {
+      return {
+        error: `More than ${OFFICIAL_SALES_REPORT_MAX_ROWS} rows match. Narrow the date range or pick a dealer.`,
+      } as const;
+    }
+    return { buffer: await buildOfficialSalesReportWorkbook(rows), rowCount: rows.length } as const;
   },
 
   async upload(

@@ -122,19 +122,45 @@ export async function listVarianceReportBranchesAction() {
   const scope = await resolveReportBranchIds(session, "ALL_BRANCHES");
   const all = await branchService.listBranches(session.user.tenantId);
   const branches = scope === undefined ? all : all.filter((branch) => scope.includes(branch.id));
-  return branches.map((branch) => ({ id: branch.id, name: branch.name }));
+  return branches.map((branch) => ({
+    id: branch.id,
+    name: branch.name,
+    dealerId: branch.dealer?.id ?? null,
+    dealerName: branch.dealer?.name ?? null,
+  }));
 }
 
-export async function exportVarianceReportXlsxAction(input?: { branchId?: string }) {
+export async function exportVarianceReportXlsxAction(input?: {
+  branchId?: string;
+  dealerId?: string;
+  from?: string;
+  to?: string;
+}) {
   const session = await requireAnyPermission([...INVENTORY_REPORT_ACCESS]);
+  const parsed = parseReportDateRange(input?.from, input?.to);
+  if (!parsed.ok) return { error: parsed.error };
+
   const scope = await resolveReportBranchIds(session, "ALL_BRANCHES");
+  const dealerId = input?.dealerId?.trim() || undefined;
+  let dealerScope = scope;
+  if (dealerId) {
+    const all = await branchService.listBranches(session.user.tenantId);
+    const ofDealer = all.filter((branch) => branch.dealer?.id === dealerId).map((branch) => branch.id);
+    dealerScope = scope === undefined ? ofDealer : ofDealer.filter((id) => scope.includes(id));
+  }
+
   const requestedId = input?.branchId?.trim() || undefined;
-  const branchIds = narrowBranchScope(scope, requestedId);
-  if (branchIds === null) return { error: "Branch is outside your assigned area." };
+  const branchIds = narrowBranchScope(dealerScope, requestedId);
+  if (branchIds === null) return { error: "Branch is outside your assigned area or the chosen dealer." };
 
   const result = await varianceReportService.generateVarianceWorkbook(
     session.user.tenantId,
-    { branchIds, requestedBranch: Boolean(requestedId) },
+    {
+      branchIds,
+      requestedBranch: Boolean(requestedId),
+      range: parsed.range,
+      narrowed: Boolean(dealerId || input?.from || input?.to),
+    },
     { generatedBy: reportPersonName(session.user), generatedAt: new Date() },
   );
   if ("error" in result) return result;

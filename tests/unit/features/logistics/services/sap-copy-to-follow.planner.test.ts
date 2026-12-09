@@ -200,4 +200,15 @@ describe("placementsToReplace", () => {
     expect(replaceIds).toEqual(["wh", "stk"]);
     expect(blocked.map((row) => row.id)).toEqual(["sold", "sc"]);
   });
+
+  it("replaces the old branch row of a pulled-out unit (PO, or DIT of a sent pull-out)", () => {
+    const rows = [
+      placement({ id: "po", serialNumberId: "s1", statusCode: "PO" }),
+      placement({ id: "dit-sent", serialNumberId: "s2", statusCode: "DIT" }),
+      placement({ id: "dit-other", serialNumberId: "s3", statusCode: "DIT" }),
+    ];
+    const { replaceIds, blocked } = placementsToReplace(rows, new Set(["s2"]));
+    expect(replaceIds).toEqual(["po", "dit-sent"]);
+    expect(blocked.map((row) => row.id)).toEqual(["dit-other"]);
+  });
 });

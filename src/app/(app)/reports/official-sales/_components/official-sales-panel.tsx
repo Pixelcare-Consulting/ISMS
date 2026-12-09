@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import {
   deleteOfficialSalesRowsAction,
   downloadOfficialSalesTemplateAction,
+  exportOfficialSalesReportAction,
   processOfficialSalesAction,
   uploadOfficialSalesAction,
 } from "@/features/official-sales/actions/official-sales.actions";
@@ -25,6 +26,10 @@ import {
   useClientTablePagination,
   useTableSelection,
 } from "@/components/data-table";
+import { TableDateRangeFilter } from "@/components/data-table/table-date-range-filter";
+import { useUrlFilterParams } from "@/components/data-table/use-url-filter-params";
+import { SearchableSelect } from "@/components/ui/searchable-select";
+import type { DateRangeFilter } from "@/utils/date-range-filter";
 import {
   ActionProgressDialog,
   runWithActionProgress,
@@ -94,6 +99,12 @@ interface OfficialSalesPanelProps {
   canManage: boolean;
   /** Status KPI card filter from `?status=`. */
   statusFilter?: OfficialSalesStagingRow["status"];
+  /** Sale date range from `?from=&to=`, applied on the server. */
+  dateRange: DateRangeFilter;
+  /** Dealer from `?dealer=`, applied on the server. */
+  dealer?: string;
+  /** Every dealer in the staged rows, for the dealer filter. */
+  dealers: string[];
 }
 
 const salesColumn = createColumnHelper<DataTableFeatures, OfficialSalesStagingRow>();
@@ -364,10 +375,15 @@ export function OfficialSalesPanel({
   rows,
   canManage,
   statusFilter,
+  dateRange,
+  dealer,
+  dealers,
 }: OfficialSalesPanelProps) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
+  const { apply: applyFilters, pending: filtering } = useUrlFilterParams();
   const [query, setQuery] = useState("");
+  const [isExporting, setIsExporting] = useState(false);
   const [showAllColumns, setShowAllColumns] = usePersistedBoolean(
     "isms.official-sales.showAllColumns",
   );
@@ -526,6 +542,28 @@ export function OfficialSalesPanel({
     if (fileRef.current) fileRef.current.value = "";
     toast.success(`Uploaded ${outcome.result.rowCount} row(s)`);
     router.refresh();
+  }
+
+  async function onDownloadReport() {
+    if (isExporting) return;
+    setIsExporting(true);
+    try {
+      const result = await exportOfficialSalesReportAction({
+        ...dateRange,
+        dealer,
+        status: statusFilter,
+      });
+      if ("error" in result) {
+        toast.error(result.error);
+        return;
+      }
+      downloadWorkbook(result.base64, result.filename);
+      toast.success(`Report downloaded (${result.rowCount} row${result.rowCount === 1 ? "" : "s"})`);
+    } catch {
+      toast.error("Report download failed");
+    } finally {
+      setIsExporting(false);
+    }
   }
 
   async function onDownloadTemplate() {
@@ -943,6 +981,66 @@ export function OfficialSalesPanel({
 
   return (
     <TooltipProvider delayDuration={300}>
+      <div className="mb-3 flex flex-wrap items-center gap-2" aria-busy={filtering}>
+            <TableDateRangeFilter
+              label="Sale date"
+              idPrefix="official-sales-date"
+              value={dateRange}
+              onChange={(range) => applyFilters({ from: range.from, to: range.to })}
+              disabled={filtering}
+            />
+            <SearchableSelect
+              id="official-sales-dealer-filter"
+              ariaLabel="Dealer"
+              options={dealers.map((name) => ({ id: name, label: name }))}
+              value={dealer ?? ""}
+              onChange={(name) => applyFilters({ dealer: name || undefined })}
+              placeholder="All dealers"
+              searchPlaceholder="Search dealer…"
+              emptyMessage="No dealer matches."
+              allowClear
+              disabled={filtering}
+              side="bottom"
+              align="start"
+              className="min-w-0 flex-1 basis-36 sm:w-56 sm:flex-none"
+            />
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="min-w-38"
+              disabled={isExporting}
+              onClick={() => void onDownloadReport()}
+            >
+              {isExporting ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  Downloading…
+                </>
+              ) : (
+                "Download report"
+              )}
+            </Button>
+            {canManage ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="min-w-38"
+                disabled={isDownloading || writeBusy || progressOpen}
+                onClick={() => void onDownloadTemplate()}
+              >
+                {isDownloading ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" />
+                    Downloading…
+                  </>
+                ) : (
+                  "Download Template"
+                )}
+              </Button>
+            ) : null}
+      </div>
       <DataTable
         data={rows.length === 0 ? [] : pageItems}
         columns={columns}
@@ -963,27 +1061,6 @@ export function OfficialSalesPanel({
           placeholder: "Search staging rows…",
           suggestions,
         }}
-        searchTrailing={
-          canManage ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="min-w-38"
-              disabled={isDownloading || writeBusy || progressOpen}
-              onClick={() => void onDownloadTemplate()}
-            >
-              {isDownloading ? (
-                <>
-                  <Loader2 className="size-4 animate-spin" />
-                  Downloading…
-                </>
-              ) : (
-                "Download Template"
-              )}
-            </Button>
-          ) : null
-        }
         toolbarLeading={
           canManage ? (
             <TableSelectionBadge

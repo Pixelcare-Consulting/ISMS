@@ -1,5 +1,5 @@
 import { Prisma } from "@/lib/database/generated/prisma/client";
-import { statusUpdatedStamp } from "@/features/inventory/lib/status-updated-stamp";
+import { PULLOUT_WORKFLOW_CODE } from "@/features/logistics/constants/workflow-codes";
 import {
   loadCurrentPlacements,
   lockSerialNumbers,
@@ -317,6 +317,28 @@ export async function resolveSerials(
   return idBySerial;
 }
 
+/** Serials on a pull-out that was sent and not yet received or refused (their old branch row lingers). */
+async function findSentOnPulloutSerialIds(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  serialIds: string[],
+): Promise<Set<string>> {
+  if (serialIds.length === 0) return new Set();
+  const lines = await tx.branchPulloutLine.findMany({
+    where: {
+      serialNumberId: { in: serialIds },
+      receivedAt: null,
+      rejectedAt: null,
+      pullout: {
+        tenantId,
+        statusCode: { code: { in: [PULLOUT_WORKFLOW_CODE.in_transit, PULLOUT_WORKFLOW_CODE.pulled_out] } },
+      },
+    },
+    select: { serialNumberId: true },
+  });
+  return new Set(lines.map((line) => line.serialNumberId));
+}
+
 async function applyDocument(
   tenantId: string,
   deliveryId: string,
@@ -360,7 +382,8 @@ async function applyDocument(
       serialIds.length === 0
         ? []
         : (await loadCurrentPlacements(tx, serialIds)).filter((row) => row.tenantId === tenantId);
-    const { replaceIds, blocked } = placementsToReplace(placements);
+    const sentOnPullout = await findSentOnPulloutSerialIds(tx, tenantId, serialIds);
+    const { replaceIds, blocked } = placementsToReplace(placements, sentOnPullout);
     if (blocked.length > 0) {
       throw new FollowError(
         SAP_FOLLOW_STATUS.FAILED,
@@ -378,12 +401,15 @@ async function applyDocument(
     }
     if (branchRows.length > 0) {
       const moved = await tx.branchInventory.updateMany({
-        where: { id: { in: branchRows.map((row) => row.id) }, statusCodeId: codes.stk },
+        where: {
+          id: { in: branchRows.map((row) => row.id) },
+          statusCode: { code: { in: ["STK", "DIT", "PO"] } },
+        },
         data: {
           branchId: delivery.branchId,
           statusCodeId: codes.dit,
           warehouseLocationId: null,
-          ...statusUpdatedStamp(codes.stk, codes.dit),
+          statusUpdatedAt: new Date(),
         },
       });
       if (moved.count !== branchRows.length) {

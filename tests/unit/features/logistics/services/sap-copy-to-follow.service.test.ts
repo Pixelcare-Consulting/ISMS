@@ -8,6 +8,7 @@ jest.mock("@/lib/database/client", () => {
     branchInventory: { updateMany: jest.fn(), createMany: jest.fn() },
     warehouseInventory: { deleteMany: jest.fn() },
     branchDeliveryLine: { createMany: jest.fn() },
+    branchPulloutLine: { findMany: jest.fn() },
     serialNumberHistory: { createMany: jest.fn() },
     reasonStatusCode: { findFirst: jest.fn() },
     deliverySapDocument: { upsert: jest.fn() },
@@ -143,6 +144,7 @@ beforeEach(() => {
     statusCode: { code: "approved" },
     lines: [],
   });
+  mockTx.branchPulloutLine.findMany.mockResolvedValue([]);
   mockTx.serialNumber.findMany.mockResolvedValue([{ id: "s1", serialNo: "SN1", deletedAt: null }]);
   mockTx.reasonStatusCode.findFirst.mockResolvedValue({ id: "wf-pending" });
   // The serial sync already made it Stock at the source branch.
@@ -180,7 +182,7 @@ it("applies only the IT that belongs to an open ISMS delivery and moves the curs
   expect(reads).toHaveLength(1);
 
   expect(mockTx.branchInventory.updateMany).toHaveBeenCalledWith({
-    where: { id: { in: ["bi1"] }, statusCodeId: "inv-STK" },
+    where: { id: { in: ["bi1"] }, statusCode: { code: { in: ["STK", "DIT", "PO"] } } },
     data: {
       branchId: "b1",
       statusCodeId: "inv-DIT",

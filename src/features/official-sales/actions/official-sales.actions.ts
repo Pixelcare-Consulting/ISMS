@@ -3,16 +3,48 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import type { OfficialSalesReportFilter } from "@/features/official-sales/repositories/official-sales.repository";
 import { officialSalesService } from "@/features/official-sales/services/official-sales.service";
 import { officialSalesKpiService } from "@/features/official-sales/services/official-sales-kpi.service";
 import { requireAnyPermission, requirePermission } from "@/lib/auth/permissions";
+import { parseDateRangeFilter } from "@/utils/date-range-filter";
 
-export async function listOfficialSalesStagingAction() {
+const reportFilterSchema = z.object({
+  from: z.string().optional(),
+  to: z.string().optional(),
+  dealer: z.string().trim().max(200).optional(),
+  status: z.enum(["pending", "success", "error"]).optional(),
+});
+
+/** Drops malformed dates and blank values; the same filter feeds the list and the download. */
+function toReportFilter(input: z.infer<typeof reportFilterSchema>): OfficialSalesReportFilter {
+  const range = parseDateRangeFilter(input);
+  return {
+    ...range,
+    ...(input.dealer ? { dealer: input.dealer } : {}),
+    ...(input.status ? { status: input.status } : {}),
+  };
+}
+
+export async function listOfficialSalesDealersAction() {
   const session = await requireAnyPermission([
     "official_sales.view",
     "official_sales.manage",
   ]);
-  const rows = await officialSalesService.listStaging(session.user.tenantId);
+  return officialSalesService.listDealers(session.user.tenantId);
+}
+
+export async function listOfficialSalesStagingAction(
+  filter: OfficialSalesReportFilter = {},
+) {
+  const session = await requireAnyPermission([
+    "official_sales.view",
+    "official_sales.manage",
+  ]);
+  const rows = await officialSalesService.listStaging(
+    session.user.tenantId,
+    toReportFilter(filter),
+  );
   return rows.map((row) => ({
     id: row.id,
     serial: row.serial,
@@ -34,6 +66,34 @@ export async function listOfficialSalesStagingAction() {
     batchFileName: row.batch.fileName,
     createdAt: row.createdAt.toISOString(),
   }));
+}
+
+export async function exportOfficialSalesReportAction(input: unknown) {
+  const session = await requireAnyPermission([
+    "official_sales.view",
+    "official_sales.manage",
+  ]);
+  const parsed = reportFilterSchema.safeParse(input ?? {});
+  if (!parsed.success) return { error: "Invalid report filters" as const };
+
+  const filter = toReportFilter(parsed.data);
+  if (filter.from && filter.to && filter.to < filter.from) {
+    return { error: "The end date must be on or after the start date." as const };
+  }
+
+  try {
+    const report = await officialSalesService.buildReport(session.user.tenantId, filter);
+    if ("error" in report) return { error: report.error };
+    const range = [filter.from, filter.to].filter(Boolean).join("-to-");
+    return {
+      success: true as const,
+      base64: report.buffer.toString("base64"),
+      rowCount: report.rowCount,
+      filename: `official-sales${range ? `-${range}` : ""}.xlsx`,
+    };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Report failed" };
+  }
 }
 
 export async function uploadOfficialSalesAction(formData: FormData) {

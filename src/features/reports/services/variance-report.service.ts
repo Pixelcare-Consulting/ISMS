@@ -44,12 +44,20 @@ type CountLine = {
 
 export const varianceReportService = {
   /**
-   * Latest closed count for one branch. Every count line is included, matched lines too.
+   * Latest closed count for one branch, or the newest across the dealer's branches when no
+   * branch is picked. Every count line is included, matched lines too.
    * Age is counted to the session close date from the delivery date, or inventory createdAt.
    */
   async generateVarianceWorkbook(
     tenantId: string,
-    filters: { branchIds?: string[]; requestedBranch: boolean },
+    filters: {
+      branchIds?: string[];
+      requestedBranch: boolean;
+      /** Only counts closed inside this range are considered. */
+      range: ReportInstantRange;
+      /** True when a dealer or date filter is set, for the "nothing found" message. */
+      narrowed: boolean;
+    },
     meta: VarianceReportMeta,
   ): Promise<{ error: string } | { buffer: Buffer; branchName: string }> {
     if (filters.branchIds && filters.branchIds.length === 0) {
@@ -60,7 +68,13 @@ export const varianceReportService = {
       where: {
         tenantId,
         status: "closed",
-        closedAt: { not: null },
+        closedAt:
+          filters.range.from || filters.range.to
+            ? {
+                ...(filters.range.from ? { gte: filters.range.from } : {}),
+                ...(filters.range.to ? { lte: filters.range.to } : {}),
+              }
+            : { not: null },
         ...(filters.branchIds ? { branchId: { in: filters.branchIds } } : {}),
       },
       orderBy: [{ closedAt: "desc" }, { createdAt: "desc" }],
@@ -75,8 +89,10 @@ export const varianceReportService = {
     if (!session) {
       return {
         error: filters.requestedBranch
-          ? "No closed stock count for that branch."
-          : "No closed stock count in your area.",
+          ? "No closed stock count for that branch in this date range."
+          : filters.narrowed
+            ? "No closed stock count matches these filters."
+            : "No closed stock count in your area.",
       };
     }
 
