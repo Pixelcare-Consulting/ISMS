@@ -116,6 +116,7 @@ describe("pulloutReportService.listRows", () => {
       accessoryCompleteness: "Charger, Manual",
       remarks: "Fragile",
       sapDocument: "",
+      sapDocDate: "",
     });
     expect(rows[1]).toMatchObject({ serialNo: "SN-2", condition: "DEF", sapDocument: "IT: 88" });
   });

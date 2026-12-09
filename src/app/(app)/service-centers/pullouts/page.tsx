@@ -23,6 +23,7 @@ import {
 } from "@/app/(app)/logistics/_components/logistics-paths";
 import { requireAuth } from "@/lib/auth/permissions";
 import { parseKpiStatusParam } from "@/lib/kpi-cards";
+import { parseDateRangeFilter } from "@/utils/date-range-filter";
 import { pageMetadata } from "@/lib/shared/seo";
 
 export const metadata = pageMetadata(
@@ -38,6 +39,8 @@ interface PageProps {
     dir?: string;
     q?: string;
     status?: string;
+    from?: string;
+    to?: string;
   }>;
 }
 
@@ -58,6 +61,8 @@ export default async function ScPulloutsPage({ searchParams }: PageProps) {
       sortDir: params.dir,
       q: params.q,
       status,
+      from: params.from,
+      to: params.to,
     }),
     getScPulloutKpisAction(),
     loadWorkflowCatalog(session.user.tenantId, "pullout_workflow"),
@@ -86,6 +91,7 @@ export default async function ScPulloutsPage({ searchParams }: PageProps) {
               params.sort ? params.dir : undefined,
               params.q,
               next,
+              parseDateRangeFilter({ from: params.from, to: params.to }),
             ),
         }}
       />

@@ -155,6 +155,7 @@ export const DATASET_CATALOG = {
       str("accessoryCompleteness", "Accessory Completeness"),
       str("remarks", "Remarks"),
       str("sapDocument", "SAP Document"),
+      str("sapDocDate", "SAP Date"),
     ],
   },
   daily_stock: {

@@ -499,7 +499,10 @@ describe("workbook header order", () => {
       "DATETIME SCHEDULED",
       "DATETIME PULLED OUT",
       "WAYBILL NO",
+      "COURIER",
       "ACTUAL SCHEDULED DATE",
+      "SAP IT/RETURN NO.",
+      "SAP DOC DATE",
       ...ORG_HEADERS,
     ]);
     expect([...WORKBOOK_DAILY_STOCK_RANGE_METRICS]).toEqual(["INV", "SOLD"]);

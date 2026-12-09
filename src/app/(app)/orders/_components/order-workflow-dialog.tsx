@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 
 import { OrderApprovalTimeline } from "@/app/(app)/orders/_components/order-approval-timeline";
 import {
+  defaultReviewBrandId,
   reviewBrandOptions,
   SupplyPlanningRail,
 } from "@/app/(app)/orders/_components/supply-planning-rail";
@@ -131,11 +132,12 @@ export function OrderWorkflowDialog({
   const [confirmAction, setConfirmAction] = useState<"approve" | "reject" | null>(null);
   const [drafts, setDrafts] = useState<Record<string, WorksheetDraftInput>>({});
   const [draftsForOrderId, setDraftsForOrderId] = useState<string | null>(null);
-  const [brandId, setBrandId] = useState("");
+  // null = untouched: follow the order's only brand. "" = the user chose All brands.
+  const [brandChoice, setBrandId] = useState<string | null>(null);
   const [brandForOrderId, setBrandForOrderId] = useState<string | null>(null);
   if (brandForOrderId !== orderId) {
     setBrandForOrderId(orderId);
-    setBrandId("");
+    setBrandId(null);
   }
   const modelIds = useMemo(() => lines.map((line) => line.modelId), [lines]);
   const worksheet = useOrderWorksheet({
@@ -150,6 +152,7 @@ export function OrderWorkflowDialog({
     () => worksheetLinesOnOrder(worksheet.payload?.lines ?? [], orderModelIds),
     [orderModelIds, worksheet.payload],
   );
+  const brandId = brandChoice ?? defaultReviewBrandId(orderSheetLines);
   const reviewBrands = useMemo(
     () => reviewBrandOptions(worksheet.payload?.brands ?? [], worksheet.payload?.lines ?? []),
     [worksheet.payload],

@@ -151,6 +151,7 @@ export const REPORT_DEFINITIONS = {
           { header: "Accessory Completeness", name: "accessoryCompleteness", weight: 11 },
           { header: "Remarks", name: "remarks", weight: 10 },
           { header: "SAP Document", name: "sapDocument", weight: 7 },
+          { header: "SAP Date", name: "sapDocDate", weight: 6 },
         ],
       },
     ],

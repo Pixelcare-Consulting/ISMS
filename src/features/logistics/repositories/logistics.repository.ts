@@ -280,13 +280,17 @@ export const logisticsRepository = {
     sort?: { field?: PulloutListSort; dir?: LogisticsListSortDir },
     q?: string,
     status?: string,
+    /** Request date (`createdAt`), Manila days, inclusive. */
+    requested?: DateRangeFilter,
   ) {
     const { limit, page, skip } = resolvePagination(pagination);
+    const requestedBounds = dateRangeBounds(requested);
     const where: Prisma.BranchPulloutWhereInput = {
       tenantId,
       AND: [
         q ? pulloutSearchWhere(q) : {},
         status ? { statusCode: { code: status } } : {},
+        requestedBounds ? { createdAt: requestedBounds } : {},
       ],
     };
     const orderBy = sort?.field

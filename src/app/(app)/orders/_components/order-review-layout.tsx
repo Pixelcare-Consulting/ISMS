@@ -12,6 +12,7 @@ import {
 import {
   formatRequestAt,
   RailFact,
+  defaultReviewBrandId,
   reviewBrandOptions,
   SupplyPlanningRail,
 } from "@/app/(app)/orders/_components/supply-planning-rail";
@@ -75,7 +76,8 @@ export function OrderReviewLayout({
   snapshot: OrderCreationSnapshot | null;
   worksheet: OrderReviewLayoutWorksheet;
 }) {
-  const [brandId, setBrandId] = useState("");
+  // null = untouched: follow the order's only brand. "" = the user chose All brands.
+  const [brandChoice, setBrandChoice] = useState<string | null>(null);
   // Before Supply Planning decides, no line has an approved qty: hide it rather than
   // showing the request as approved.
   const hasApproval = lines.some((line) => line.approvedQty != null);
@@ -99,6 +101,8 @@ export function OrderReviewLayout({
     [orderSources, sheet.lines],
   );
   const brands = useMemo(() => reviewBrandOptions([], sheet.lines), [sheet.lines]);
+  const brandId = brandChoice ?? defaultReviewBrandId(sheet.lines);
+  const setBrandId = setBrandChoice;
   const brandSalesQty = useMemo(
     () =>
       snapshot

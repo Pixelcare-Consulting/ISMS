@@ -217,7 +217,7 @@ function workbookRow(row: PulloutReportRow, context: PulloutCsvContext): string[
     extra?.reasonCodeBySerial.get(row.serialNo) ?? "",
     org.dealerName,
     row.branch,
-    "",
+    row.pulloutNo,
     reportModelName({ name: row.model, skuCode: row.skuCode }),
     row.serialNo,
     row.remarks,
@@ -234,7 +234,10 @@ function workbookRow(row: PulloutReportRow, context: PulloutCsvContext): string[
     row.scheduledAt,
     pulled ? manilaDateTime(pulled.at).dateTime : "",
     row.waybillNo,
+    row.courier,
     row.actualPulloutDate,
+    row.sapDocument,
+    row.sapDocDate,
     ...reportOrgCells(org),
   ];
   if (cells.length !== WORKBOOK_PULLOUT_HEADERS.length) {
@@ -246,7 +249,7 @@ function workbookRow(row: PulloutReportRow, context: PulloutCsvContext): string[
 export const pulloutReportCsvService = {
   /**
    * One workbook row per pull-out line. The line set is `listRows`, so the CSV
-   * matches the preview's date, status, branch, and unit filters. RS stays blank.
+   * matches the preview's date, status, branch, and unit filters.
    */
   async generateCsv(tenantId: string, filters: PulloutReportFilters): Promise<string> {
     const rows = await pulloutReportService.listRows(tenantId, filters);

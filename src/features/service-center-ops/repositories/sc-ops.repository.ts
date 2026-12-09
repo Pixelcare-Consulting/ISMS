@@ -1,5 +1,6 @@
 import type { Prisma } from "@/lib/database/generated/prisma/client";
 import { prisma } from "@/lib/database/client";
+import { dateRangeBounds, type DateRangeFilter } from "@/utils/date-range-filter";
 import {
   resolvePagination,
   toPaginatedResult,
@@ -268,14 +269,18 @@ export const scOpsRepository = {
     sort?: { field?: ScPulloutListSort; dir?: "asc" | "desc" },
     q?: string,
     status?: string,
+    /** Request date (`createdAt`), Manila days, inclusive. */
+    requested?: DateRangeFilter,
   ) {
     const { page, limit, skip, take } = resolvePagination(pagination);
     const scopeWhere = scPulloutWhere(tenantId, serviceCenterIds);
+    const requestedBounds = dateRangeBounds(requested);
     const where = {
       AND: [
         scopeWhere,
         q ? scPulloutSearchWhere(q) : {},
         status ? { statusCode: { code: status } } : {},
+        requestedBounds ? { createdAt: requestedBounds } : {},
       ],
     };
     const dir = sort?.dir ?? "desc";

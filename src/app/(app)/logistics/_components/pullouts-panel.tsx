@@ -3,7 +3,7 @@
 import { createColumnHelper } from "@tanstack/react-table";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { PulloutsCheckSapButton } from "@/app/(app)/logistics/_components/pullouts-check-sap-button";
 import { PulloutRequestDialog } from "@/app/(app)/logistics/_components/pullout-request-dialog";
@@ -22,6 +22,9 @@ import {
   type DataTableFeatures,
 } from "@/lib/data-table";
 import { Button } from "@/components/ui/button";
+import { TableDateRangeFilter } from "@/components/data-table/table-date-range-filter";
+import { useUrlFilterParams } from "@/components/data-table/use-url-filter-params";
+import { parseDateRangeFilter, type DateRangeFilter } from "@/utils/date-range-filter";
 import { buildLogisticsPageHref } from "@/app/(app)/logistics/_components/logistics-paths";
 import { CompactProgressRail } from "@/app/(app)/logistics/_components/compact-progress-rail";
 import { buildPulloutTracker } from "@/app/(app)/logistics/_components/pullout-tracker";
@@ -88,6 +91,15 @@ export function PulloutsPanel({
   const statusFilter = searchParams.get("status");
   const { listHref, detailHref, copy } = usePulloutSource();
   const [progressView] = useLogisticsListProgressView();
+  const dateRange = useMemo(
+    () => parseDateRangeFilter({ from: searchParams.get("from"), to: searchParams.get("to") }),
+    [searchParams],
+  );
+  const { apply: applyFilters, pending: filtering } = useUrlFilterParams();
+  const applyDateRange = useCallback(
+    (range: DateRangeFilter) => applyFilters({ from: range.from, to: range.to }),
+    [applyFilters],
+  );
   const [query, setQuery] = useState(initialQuery);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -114,6 +126,7 @@ export function PulloutsPanel({
         sort ? sortDir : undefined,
         query,
         statusFilter,
+        dateRange,
       ),
     );
   }
@@ -129,6 +142,7 @@ export function PulloutsPanel({
         next.dir,
         query,
         statusFilter,
+        dateRange,
       ),
     );
   }
@@ -147,6 +161,7 @@ export function PulloutsPanel({
           sort ? sortDir : undefined,
           value,
           statusFilter,
+          dateRange,
         ),
       );
     }, SEARCH_DEBOUNCE_MS);
@@ -288,6 +303,17 @@ export function PulloutsPanel({
         placeholder: "Search pull-out, serial no., status…",
         suggestions,
       }}
+      searchTrailing={
+        <div aria-busy={filtering}>
+          <TableDateRangeFilter
+            label="Requested"
+            idPrefix="pullouts-requested"
+            value={dateRange}
+            onChange={applyDateRange}
+            disabled={filtering}
+          />
+        </div>
+      }
       toolbarActions={
         <>
         <LogisticsListViewSwitch />
@@ -317,6 +343,7 @@ export function PulloutsPanel({
             sort ? sortDir : undefined,
             query,
             statusFilter,
+            dateRange,
           ),
       }}
       pageSize={{ value: pageSize, onChange: handlePageSizeChange }}

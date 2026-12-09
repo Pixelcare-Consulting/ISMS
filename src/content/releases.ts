@@ -68,6 +68,34 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.107.2",
+    date: "2026-12-09",
+    releasedAt: "2026-12-09T18:53:00+08:00",
+    title: "Pull-out filter and report details",
+    highlights: [
+      "Pull-outs can be filtered by requested date.",
+      "The pull-out report shows the RS number, SAP IT or Return number, SAP date and courier.",
+      "Supply planning opens on the order's own brand.",
+    ],
+    changes: [
+      {
+        type: "improvement",
+        description:
+          "Filter the pull-out list by requested date, for branch and service center pull-outs.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The pull-out report and its Excel file show the RS number, SAP IT or Return number, SAP date and courier.",
+      },
+      {
+        type: "fix",
+        description:
+          "Supply planning opens on the order's brand, so quota is no longer combined across brands.",
+      },
+    ],
+  },
+  {
     version: "0.107.1",
     date: "2026-12-09",
     releasedAt: "2026-12-09T15:00:00+08:00",

@@ -618,6 +618,8 @@ export async function listPulloutsAction(input?: {
   sortDir?: string;
   q?: string;
   status?: string;
+  from?: string;
+  to?: string;
 }) {
   const session = await requirePermission(PULLOUTS_VIEW);
   return logisticsRepository.listPullouts(
@@ -629,6 +631,7 @@ export async function listPulloutsAction(input?: {
     { field: parsePulloutSort(input?.sort), dir: parseSortDir(input?.sortDir) },
     parseListSearch(input?.q),
     parseKpiStatusParam(input?.status),
+    parseDateRangeFilter({ from: input?.from, to: input?.to }),
   );
 }
 

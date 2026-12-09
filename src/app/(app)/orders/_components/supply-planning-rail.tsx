@@ -88,6 +88,19 @@ export function reviewBrandOptions(
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/**
+ * The brand to preselect in the SP view: the order's only brand, so the figures (quota,
+ * Target DII, stock) are that brand's rather than a sum across brands. "" when the order
+ * mixes brands or none is known.
+ */
+export function defaultReviewBrandId(
+  lines: readonly Pick<OrderWorksheetLine, "brandId">[],
+): string {
+  const ids = new Set<string>();
+  for (const line of lines) if (line.brandId) ids.add(line.brandId);
+  return ids.size === 1 ? [...ids][0] : "";
+}
+
 export function formatRequestAt(value: string | Date | null | undefined): string {
   if (!value) return "—";
   const date = value instanceof Date ? value : new Date(value);

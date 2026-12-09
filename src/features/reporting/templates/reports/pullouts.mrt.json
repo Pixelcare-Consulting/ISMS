@@ -1,10 +1,10 @@
 {
   "ReportVersion": "2026.4.1",
-  "ReportGuid": "8f967e8870142e14495958d35fa832bf",
+  "ReportGuid": "24fc18c9c06affe8610cf03fde39ed2a",
   "ReportName": "pullouts",
   "ReportAlias": "Pull-outs",
-  "ReportCreated": "/Date(1796701442000+0800)/",
-  "ReportChanged": "/Date(1796701442000+0800)/",
+  "ReportCreated": "/Date(1796813389000+0800)/",
+  "ReportChanged": "/Date(1796813389000+0800)/",
   "EngineVersion": "EngineV2",
   "ReportUnit": "Centimeters",
   "ScriptLanguage": "CSharp",
@@ -167,6 +167,12 @@
             "NameInSource": "sapDocument",
             "Alias": "SAP Document",
             "Type": "System.String"
+          },
+          "24": {
+            "Name": "sapDocDate",
+            "NameInSource": "sapDocDate",
+            "Alias": "SAP Date",
+            "Type": "System.String"
           }
         },
         "NameInSource": "pullouts.pullouts"
@@ -177,7 +183,7 @@
     "0": {
       "Ident": "StiPage",
       "Name": "Page1",
-      "Guid": "32d6c869170e0e100fc968d8f2e68f04",
+      "Guid": "01ba998a5c95b5a83091e04f015d269d",
       "Interaction": {
         "Ident": "StiInteraction"
       },
@@ -316,7 +322,7 @@
               "Name": "S0H_serialNo",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "0,0,2.77,0.7",
+              "ClientRectangle": "0,0,2.61,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -343,7 +349,7 @@
               "Name": "S0H_skuCode",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "2.77,0,2.22,0.7",
+              "ClientRectangle": "2.61,0,2.09,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -370,7 +376,7 @@
               "Name": "S0H_model",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "4.99,0,3.32,0.7",
+              "ClientRectangle": "4.7,0,3.14,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -397,7 +403,7 @@
               "Name": "S0H_condition",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "8.31,0,1.38,0.7",
+              "ClientRectangle": "7.84,0,1.31,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -424,7 +430,7 @@
               "Name": "S0H_reason",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "9.7,0,2.22,0.7",
+              "ClientRectangle": "9.15,0,2.09,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -451,7 +457,7 @@
               "Name": "S0H_problemDescription",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "11.91,0,3.32,0.7",
+              "ClientRectangle": "11.24,0,3.14,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -478,7 +484,7 @@
               "Name": "S0H_classification",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "15.24,0,2.22,0.7",
+              "ClientRectangle": "14.37,0,2.09,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -505,7 +511,7 @@
               "Name": "S0H_packingCondition",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "17.45,0,2.49,0.7",
+              "ClientRectangle": "16.46,0,2.35,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -532,7 +538,7 @@
               "Name": "S0H_accessoryCompleteness",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "19.94,0,3.05,0.7",
+              "ClientRectangle": "18.82,0,2.87,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -559,7 +565,7 @@
               "Name": "S0H_remarks",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "22.99,0,2.77,0.7",
+              "ClientRectangle": "21.69,0,2.61,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -586,12 +592,39 @@
               "Name": "S0H_sapDocument",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "25.76,0,1.94,0.7",
+              "ClientRectangle": "24.3,0,1.83,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
               "Text": {
                 "Value": "SAP Document"
+              },
+              "VertAlignment": "Center",
+              "Font": "Geist;7;Bold;",
+              "Border": "Bottom;228,230,234;;;;;;solid:Black",
+              "Brush": "solid:238,240,243",
+              "TextBrush": "solid:23,23,28",
+              "TextOptions": {
+                "WordWrap": true
+              },
+              "Margins": {
+                "Left": 2,
+                "Right": 2,
+                "Top": 0,
+                "Bottom": 0
+              }
+            },
+            "11": {
+              "Ident": "StiText",
+              "Name": "S0H_sapDocDate",
+              "CanGrow": true,
+              "GrowToHeight": true,
+              "ClientRectangle": "26.13,0,1.57,0.7",
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
+              "Text": {
+                "Value": "SAP Date"
               },
               "VertAlignment": "Center",
               "Font": "Geist;7;Bold;",
@@ -669,7 +702,7 @@
               "Name": "S0D_serialNo",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "0,0,2.77,0.6",
+              "ClientRectangle": "0,0,2.61,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -696,7 +729,7 @@
               "Name": "S0D_skuCode",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "2.77,0,2.22,0.6",
+              "ClientRectangle": "2.61,0,2.09,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -723,7 +756,7 @@
               "Name": "S0D_model",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "4.99,0,3.32,0.6",
+              "ClientRectangle": "4.7,0,3.14,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -750,7 +783,7 @@
               "Name": "S0D_condition",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "8.31,0,1.38,0.6",
+              "ClientRectangle": "7.84,0,1.31,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -777,7 +810,7 @@
               "Name": "S0D_reason",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "9.7,0,2.22,0.6",
+              "ClientRectangle": "9.15,0,2.09,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -804,7 +837,7 @@
               "Name": "S0D_problemDescription",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "11.91,0,3.32,0.6",
+              "ClientRectangle": "11.24,0,3.14,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -831,7 +864,7 @@
               "Name": "S0D_classification",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "15.24,0,2.22,0.6",
+              "ClientRectangle": "14.37,0,2.09,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -858,7 +891,7 @@
               "Name": "S0D_packingCondition",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "17.45,0,2.49,0.6",
+              "ClientRectangle": "16.46,0,2.35,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -885,7 +918,7 @@
               "Name": "S0D_accessoryCompleteness",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "19.94,0,3.05,0.6",
+              "ClientRectangle": "18.82,0,2.87,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -912,7 +945,7 @@
               "Name": "S0D_remarks",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "22.99,0,2.77,0.6",
+              "ClientRectangle": "21.69,0,2.61,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -939,12 +972,39 @@
               "Name": "S0D_sapDocument",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "25.76,0,1.94,0.6",
+              "ClientRectangle": "24.3,0,1.83,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
               "Text": {
                 "Value": "{pullouts.sapDocument}"
+              },
+              "VertAlignment": "Center",
+              "Font": "Geist;7;;",
+              "Border": "Bottom;228,230,234;;;;;;solid:Black",
+              "Brush": "solid:",
+              "TextBrush": "solid:23,23,28",
+              "TextOptions": {
+                "WordWrap": true
+              },
+              "Margins": {
+                "Left": 2,
+                "Right": 2,
+                "Top": 0,
+                "Bottom": 0
+              }
+            },
+            "11": {
+              "Ident": "StiText",
+              "Name": "S0D_sapDocDate",
+              "CanGrow": true,
+              "GrowToHeight": true,
+              "ClientRectangle": "26.13,0,1.57,0.6",
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
+              "Text": {
+                "Value": "{pullouts.sapDocDate}"
               },
               "VertAlignment": "Center",
               "Font": "Geist;7;;",

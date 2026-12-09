@@ -62,6 +62,8 @@ export interface PulloutReportRow {
   remarks: string;
   /** "IT: 123" / "Return: 456", or blank before Check SAP finds it. */
   sapDocument: string;
+  /** SAP document date, YYYY-MM-DD, or blank. */
+  sapDocDate: string;
 }
 
 interface PulloutDates {
@@ -212,6 +214,7 @@ export const pulloutReportService = {
             remarks: true,
             sapDocType: true,
             sapDocNum: true,
+            sapDocDate: true,
             priorStatusCode: { select: { code: true } },
             reasonCode: { select: { name: true } },
             problemDescriptions: {
@@ -294,6 +297,8 @@ export const pulloutReportService = {
         remarks: line.remarks?.trim() ?? "",
         sapDocument:
           line.sapDocType && line.sapDocNum != null ? formatPulloutSapDoc(line.sapDocType, line.sapDocNum) : "",
+        // Stored as a calendar date at UTC midnight.
+        sapDocDate: line.sapDocDate?.toISOString().slice(0, 10) ?? "",
       }));
     });
   },

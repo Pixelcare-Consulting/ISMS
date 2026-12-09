@@ -17,6 +17,7 @@ import {
   buildLogisticsPageHref,
 } from "@/app/(app)/logistics/_components/logistics-paths";
 import { parseKpiStatusParam } from "@/lib/kpi-cards";
+import { parseDateRangeFilter } from "@/utils/date-range-filter";
 
 
 interface PickupsPageProps {
@@ -27,6 +28,8 @@ interface PickupsPageProps {
     dir?: string;
     q?: string;
     status?: string;
+    from?: string;
+    to?: string;
   }>;
 }
 
@@ -45,6 +48,8 @@ export default async function PickupsPage({ searchParams }: PickupsPageProps) {
       sortDir: params.dir,
       q: params.q,
       status,
+      from: params.from,
+      to: params.to,
     }),
     getPulloutKpisAction(),
     loadWorkflowCatalog(session.user.tenantId, "pullout_workflow"),
@@ -69,6 +74,7 @@ export default async function PickupsPage({ searchParams }: PickupsPageProps) {
               params.sort ? params.dir : undefined,
               params.q,
               next,
+              parseDateRangeFilter({ from: params.from, to: params.to }),
             ),
         }}
       />
