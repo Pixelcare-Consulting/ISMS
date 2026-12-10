@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 
 import { OrderApprovalTimeline } from "@/app/(app)/orders/_components/order-approval-timeline";
+import { OrderAttachmentReview } from "@/app/(app)/orders/_components/order-attachment-review";
 import {
   defaultReviewBrandId,
   reviewBrandOptions,
@@ -85,6 +86,7 @@ interface OrderWorkflowDialogProps {
   createdAt?: string | Date | null;
   updatedAt?: string | Date | null;
   deliverySchedule?: unknown;
+  attachments: readonly string[];
   lines: OrderWorkflowLine[];
   approvalLevels?: readonly ApprovalTimelineSource[];
   status: BranchOrderStatus;
@@ -117,6 +119,7 @@ export function OrderWorkflowDialog({
   createdAt,
   updatedAt,
   deliverySchedule,
+  attachments,
   lines,
   approvalLevels = [],
   status,
@@ -322,6 +325,12 @@ export function OrderWorkflowDialog({
                   ) : null}
                 </>
               )}
+              <div className="space-y-1.5 text-sm">
+                <p className="font-medium">Attachments</p>
+                <div>
+                  <OrderAttachmentReview orderId={orderId} paths={attachments} />
+                </div>
+              </div>
               {isSpFinalStep ? (
                 <div className="space-y-1.5">
                   <Label htmlFor="delivery-due">Delivery due date (optional)</Label>

@@ -10,7 +10,7 @@ import { prisma } from "@/lib/database/client";
 const findMany = prisma.user.findMany as jest.Mock;
 
 describe("orderRepository.listTeamLeaderOptions", () => {
-  it("lists every active user holding the Team Leader review checkbox", async () => {
+  it("lists active users with an active branch AOR", async () => {
     findMany.mockResolvedValue([
       { id: "tl-maria", name: "Maria Santos", email: "maria@example.com" },
     ]);
@@ -24,21 +24,16 @@ describe("orderRepository.listTeamLeaderOptions", () => {
         tenantId: "tenant-1",
         deletedAt: null,
         disabledAt: null,
-        userRoles: {
+        aors: {
           some: {
-            role: {
-              tenantId: "tenant-1",
-              deletedAt: null,
-              rolePermissions: {
-                some: { permission: { slug: "orders.auto_replenish.approve_tl" } },
-              },
-            },
+            tenantId: "tenant-1",
+            status: "active",
+            branchId: { not: null },
           },
         },
       },
       select: { id: true, name: true, email: true },
       orderBy: [{ name: "asc" }, { email: "asc" }],
     });
-    expect(findMany.mock.calls[0][0].where).not.toHaveProperty("aors");
   });
 });

@@ -32,13 +32,13 @@ export function PixelcareAwareShell(props: {
         {hideChrome ? null : props.header}
         <div
           className={cn(
-            "flex min-h-0 flex-1 flex-col bg-background",
-            isAi ? "overflow-hidden" : "content-scrollbar overflow-y-auto",
+            "flex min-h-0 min-w-0 flex-1 flex-col bg-background",
+            isAi ? "overflow-hidden" : "content-scrollbar overflow-x-hidden overflow-y-auto",
           )}
         >
           <div
             className={cn(
-              "w-full",
+              "w-full min-w-0",
               isAi
                 ? "flex min-h-0 flex-1 flex-col"
                 : "px-5 py-6 sm:px-7 lg:px-10",

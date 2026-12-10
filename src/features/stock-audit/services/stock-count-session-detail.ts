@@ -1,68 +1,125 @@
 import type {
+  MonthlySirRequestStatus,
   StockCountSessionStatus,
   StockVarianceStatus,
 } from "@prisma/client";
+
+/** Person attached to a session, count line, or variance. */
+export type StockCountActorDto = {
+  name: string | null;
+  email: string;
+};
+
+/** Linked Monthly SIR request, when this session was opened from one. */
+export type StockCountLinkedRequestDto = {
+  id: string;
+  status: MonthlySirRequestStatus;
+  purpose: string;
+  createdAt: string;
+  uploadedAt: string | null;
+};
 
 /** Plain props for the stock-count detail client panel (RSC-safe). */
 export type StockCountSessionDetailDto = {
   id: string;
   sessionNo: string;
   status: StockCountSessionStatus;
-  branch: { name: string; sapCode: string };
+  createdAt: string;
+  closedAt: string | null;
+  createdBy: StockCountActorDto;
+  branch: { id: string; name: string; sapCode: string };
   lines: {
     id: string;
     status: string;
     expectedInCount: boolean;
+    countedAt: string | null;
+    countedStatusCode: string | null;
+    notes: string | null;
     serialNumber: { serialNo: string };
     model: { skuCode: string; name: string; brand: { name: string } | null };
-    countedBy: { name: string | null; email: string } | null;
+    countedBy: StockCountActorDto | null;
   }[];
   variances: {
     id: string;
     varianceType: string;
     status: StockVarianceStatus;
     description: string | null;
+    createdAt: string;
+    investigatedAt: string | null;
     investigationNotes: string | null;
+    adjustmentRequestedAt: string | null;
     sapDocRef: string | null;
+    investigatedBy: StockCountActorDto | null;
     line: {
       id: string;
       serialNumber: { serialNo: string };
       model: { skuCode: string; name: string };
     } | null;
   }[];
+  monthlySirRequest: StockCountLinkedRequestDto | null;
 };
 
 type SessionDetailSource = {
   id: string;
   sessionNo: string;
   status: StockCountSessionStatus;
-  branch: { name: string; sapCode: string };
+  createdAt: Date;
+  closedAt: Date | null;
+  createdBy: StockCountActorDto;
+  branch: { id: string; name: string; sapCode: string };
   lines: {
     id: string;
     status: string;
     expectedInCount: boolean;
+    countedAt: Date | null;
+    countedStatusCode: string | null;
+    notes: string | null;
     serialNumber: { serialNo: string };
     model: {
       skuCode: string;
       name: string;
       brand: { name: string } | null;
     };
-    countedBy: { name: string | null; email: string } | null;
+    countedBy: StockCountActorDto | null;
   }[];
   variances: {
     id: string;
     varianceType: string;
     status: StockVarianceStatus;
     description: string | null;
+    createdAt: Date;
+    investigatedAt: Date | null;
     investigationNotes: string | null;
+    adjustmentRequestedAt: Date | null;
     sapDocRef: string | null;
+    investigatedBy: StockCountActorDto | null;
     line: {
       id: string;
       serialNumber: { serialNo: string };
       model: { skuCode: string; name: string };
     } | null;
   }[];
+  monthlySirRequest: {
+    id: string;
+    status: MonthlySirRequestStatus;
+    purpose: string;
+    createdAt: Date;
+    uploadedAt: Date | null;
+  } | null;
 };
+
+function toIso(value: Date): string {
+  return value.toISOString();
+}
+
+function toIsoOrNull(value: Date | null): string | null {
+  return value ? value.toISOString() : null;
+}
+
+function toActor(actor: StockCountActorDto | null): StockCountActorDto | null {
+  if (!actor) return null;
+  return { name: actor.name, email: actor.email };
+}
 
 /** True when an in-progress count has no expected STK lines yet (safe to backfill). */
 export function shouldRefreshExpectedLines(session: {
@@ -80,7 +137,14 @@ export function toStockCountSessionDetailDto(
     id: session.id,
     sessionNo: session.sessionNo,
     status: session.status,
+    createdAt: toIso(session.createdAt),
+    closedAt: toIsoOrNull(session.closedAt),
+    createdBy: {
+      name: session.createdBy.name,
+      email: session.createdBy.email,
+    },
     branch: {
+      id: session.branch.id,
       name: session.branch.name,
       sapCode: session.branch.sapCode,
     },
@@ -88,23 +152,28 @@ export function toStockCountSessionDetailDto(
       id: line.id,
       status: line.status,
       expectedInCount: line.expectedInCount,
+      countedAt: toIsoOrNull(line.countedAt),
+      countedStatusCode: line.countedStatusCode,
+      notes: line.notes,
       serialNumber: { serialNo: line.serialNumber.serialNo },
       model: {
         skuCode: line.model.skuCode,
         name: line.model.name,
         brand: line.model.brand ? { name: line.model.brand.name } : null,
       },
-      countedBy: line.countedBy
-        ? { name: line.countedBy.name, email: line.countedBy.email }
-        : null,
+      countedBy: toActor(line.countedBy),
     })),
     variances: session.variances.map((variance) => ({
       id: variance.id,
       varianceType: variance.varianceType,
       status: variance.status,
       description: variance.description,
+      createdAt: toIso(variance.createdAt),
+      investigatedAt: toIsoOrNull(variance.investigatedAt),
       investigationNotes: variance.investigationNotes,
+      adjustmentRequestedAt: toIsoOrNull(variance.adjustmentRequestedAt),
       sapDocRef: variance.sapDocRef,
+      investigatedBy: toActor(variance.investigatedBy),
       line: variance.line
         ? {
             id: variance.line.id,
@@ -118,5 +187,14 @@ export function toStockCountSessionDetailDto(
           }
         : null,
     })),
+    monthlySirRequest: session.monthlySirRequest
+      ? {
+          id: session.monthlySirRequest.id,
+          status: session.monthlySirRequest.status,
+          purpose: session.monthlySirRequest.purpose,
+          createdAt: toIso(session.monthlySirRequest.createdAt),
+          uploadedAt: toIsoOrNull(session.monthlySirRequest.uploadedAt),
+        }
+      : null,
   };
 }

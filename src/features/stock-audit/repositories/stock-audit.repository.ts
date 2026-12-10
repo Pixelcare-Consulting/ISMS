@@ -44,6 +44,15 @@ const sessionDetailInclude = {
       adjustmentRequestedBy: { select: { name: true, email: true } },
     },
   },
+  monthlySirRequest: {
+    select: {
+      id: true,
+      status: true,
+      purpose: true,
+      createdAt: true,
+      uploadedAt: true,
+    },
+  },
 } satisfies Prisma.StockCountSessionInclude;
 
 function resolveClosedSessionOrderBy(

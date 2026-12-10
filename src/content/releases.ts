@@ -68,6 +68,48 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.108.0",
+    date: "2026-12-10",
+    releasedAt: "2026-12-10T13:50:00+08:00",
+    title: "Monthly SIR and Open P-Count",
+    highlights: [
+      "Monthly counting now has a control center and a dedicated counting workspace.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Monthly SIR is a control center with live counts, and Open P-Count is a counting workspace with scan at the top of the list.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Request details show the count session before you upload, with clearer actions. Upload-day rules appear as a notice, a soft freeze is a warning on the count, and Complete counting sits with the list tools in green.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Recounting a variance on a P-Count is its own Monthly SIR permission.",
+      },
+    ],
+  },
+  {
+    version: "0.107.3",
+    date: "2026-12-10",
+    releasedAt: "2026-12-10T12:10:00+08:00",
+    title: "Variance report filters",
+    highlights: [
+      "Variance & discrepancy can be limited to a date range and to one dealer or all dealers.",
+    ],
+    changes: [
+      {
+        type: "improvement",
+        description:
+          "Variance & discrepancy can be limited to a date range and to one dealer or all dealers.",
+      },
+    ],
+  },
+  {
     version: "0.107.2",
     date: "2026-12-09",
     releasedAt: "2026-12-09T18:53:00+08:00",

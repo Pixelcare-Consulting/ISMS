@@ -1,5 +1,13 @@
 import type { MonthlySirRequestStatus, Prisma } from "@prisma/client";
 
+import {
+  EMPTY_MONTHLY_SIR_SUMMARY,
+  MONTHLY_SIR_IN_PROGRESS_SESSION_STATUSES,
+  MONTHLY_SIR_OPEN_STAGE_EXCLUDED_SESSION_STATUSES,
+  type MonthlySirExpectedLineGroup,
+  type MonthlySirStageFilter,
+  type MonthlySirSummary,
+} from "@/features/monthly-sir/lib/monthly-sir-workflow";
 import { prisma } from "@/lib/database/client";
 import { resolvePagination, toPaginatedResult } from "@/lib/shared/pagination";
 
@@ -13,30 +21,146 @@ const requestInclude = {
   },
 } satisfies Prisma.MonthlySirRequestInclude;
 
+export type MonthlySirRequestRecord = Prisma.MonthlySirRequestGetPayload<{
+  include: typeof requestInclude;
+}>;
+
+export interface MonthlySirListFilters {
+  branchIds?: string[];
+  branchId?: string;
+  status?: MonthlySirRequestStatus;
+  /** Inclusive Asia/Manila month start. Applied only with monthEndExclusive. */
+  monthStart?: Date;
+  /** Exclusive Asia/Manila month end. */
+  monthEndExclusive?: Date;
+  /** Branch name, branch code, session number, or purpose. */
+  q?: string;
+  stage?: MonthlySirStageFilter;
+  page?: number;
+  limit?: number;
+}
+
+export interface MonthlySirSummaryFilters {
+  branchIds?: string[];
+  branchId?: string;
+  monthStart?: Date;
+  monthEndExclusive?: Date;
+}
+
+/**
+ * Approved / Uploaded stay available when the session is missing.
+ * Closed and pending-SAP sessions leave those chips. Mirrors monthlySirMatchesStage.
+ */
+function sessionStillOnOpenStage(): Prisma.MonthlySirRequestWhereInput {
+  return {
+    OR: [
+      { stockCountSessionId: null },
+      {
+        stockCountSession: {
+          is: {
+            status: { notIn: [...MONTHLY_SIR_OPEN_STAGE_EXCLUDED_SESSION_STATUSES] },
+          },
+        },
+      },
+    ],
+  };
+}
+
+function stageWhere(
+  stage: MonthlySirStageFilter | undefined,
+): Prisma.MonthlySirRequestWhereInput | null {
+  switch (stage) {
+    case undefined:
+    case "all":
+      return null;
+    case "for_approval":
+      return { status: "pending" };
+    case "disapproved":
+      return { status: "rejected" };
+    case "completed":
+      return { stockCountSession: { is: { status: "closed" } } };
+    case "uploaded":
+      return {
+        AND: [
+          { status: "approved" },
+          { uploadedAt: { not: null } },
+          sessionStillOnOpenStage(),
+        ],
+      };
+    case "approved":
+      return {
+        AND: [
+          { status: "approved" },
+          { uploadedAt: null },
+          sessionStillOnOpenStage(),
+        ],
+      };
+    default: {
+      const _exhaustive: never = stage;
+      return _exhaustive;
+    }
+  }
+}
+
+function searchWhere(q: string): Prisma.MonthlySirRequestWhereInput {
+  return {
+    OR: [
+      { purpose: { contains: q, mode: "insensitive" } },
+      { branch: { is: { name: { contains: q, mode: "insensitive" } } } },
+      { branch: { is: { sapCode: { contains: q, mode: "insensitive" } } } },
+      {
+        stockCountSession: {
+          is: { sessionNo: { contains: q, mode: "insensitive" } },
+        },
+      },
+    ],
+  };
+}
+
+function scopeWhere(
+  tenantId: string,
+  filters: MonthlySirSummaryFilters,
+): Prisma.MonthlySirRequestWhereInput | null {
+  if (filters.branchIds && filters.branchIds.length === 0) return null;
+  const and: Prisma.MonthlySirRequestWhereInput[] = [{ tenantId }];
+  if (filters.branchId) {
+    and.push({ branchId: filters.branchId });
+  } else if (filters.branchIds) {
+    and.push({ branchId: { in: filters.branchIds } });
+  }
+  if (filters.monthStart && filters.monthEndExclusive) {
+    and.push({
+      createdAt: {
+        gte: filters.monthStart,
+        lt: filters.monthEndExclusive,
+      },
+    });
+  }
+  return { AND: and };
+}
+
+function listWhere(
+  tenantId: string,
+  filters: MonthlySirListFilters,
+): Prisma.MonthlySirRequestWhereInput | null {
+  const scope = scopeWhere(tenantId, filters);
+  if (!scope) return null;
+  const and: Prisma.MonthlySirRequestWhereInput[] = [scope];
+  if (filters.status) and.push({ status: filters.status });
+  const stage = stageWhere(filters.stage);
+  if (stage) and.push(stage);
+  const q = filters.q?.trim();
+  if (q) and.push(searchWhere(q));
+  return { AND: and };
+}
+
 export const monthlySirRepository = {
-  list(
-    tenantId: string,
-    filters: {
-      branchIds?: string[];
-      branchId?: string;
-      status?: MonthlySirRequestStatus;
-      page?: number;
-      limit?: number;
-    },
-  ) {
+  list(tenantId: string, filters: MonthlySirListFilters) {
     const { page, limit, skip } = resolvePagination(filters);
-    if (filters.branchIds && filters.branchIds.length === 0) {
+    const where = listWhere(tenantId, filters);
+    if (!where) {
       return Promise.resolve(toPaginatedResult([], 0, page, limit));
     }
-    const where: Prisma.MonthlySirRequestWhereInput = {
-      tenantId,
-      ...(filters.branchId
-        ? { branchId: filters.branchId }
-        : filters.branchIds
-          ? { branchId: { in: filters.branchIds } }
-          : {}),
-      ...(filters.status ? { status: filters.status } : {}),
-    };
     return Promise.all([
       prisma.monthlySirRequest.findMany({
         where,
@@ -47,6 +171,70 @@ export const monthlySirRepository = {
       }),
       prisma.monthlySirRequest.count({ where }),
     ]).then(([items, total]) => toPaginatedResult(items, total, page, limit));
+  },
+
+  /**
+   * KPI counts for the same AOR, branch, and Manila month as the list.
+   * Search text and stage chips do not change these totals.
+   */
+  async summarize(
+    tenantId: string,
+    filters: MonthlySirSummaryFilters,
+  ): Promise<MonthlySirSummary> {
+    const where = scopeWhere(tenantId, filters);
+    if (!where) return EMPTY_MONTHLY_SIR_SUMMARY;
+    const [total, forApproval, inProgress, pendingSap] = await Promise.all([
+      prisma.monthlySirRequest.count({ where }),
+      prisma.monthlySirRequest.count({
+        where: { AND: [where, { status: "pending" }] },
+      }),
+      prisma.monthlySirRequest.count({
+        where: {
+          AND: [
+            where,
+            { status: "approved" },
+            {
+              stockCountSession: {
+                is: {
+                  status: { in: [...MONTHLY_SIR_IN_PROGRESS_SESSION_STATUSES] },
+                },
+              },
+            },
+          ],
+        },
+      }),
+      prisma.monthlySirRequest.count({
+        where: {
+          AND: [
+            where,
+            {
+              stockCountSession: {
+                is: { status: "adjustment_requested" },
+              },
+            },
+          ],
+        },
+      }),
+    ]);
+    return { total, forApproval, inProgress, pendingSap };
+  },
+
+  /** One grouped count for the current page. Does not load serials. */
+  async groupExpectedLines(
+    sessionIds: string[],
+  ): Promise<MonthlySirExpectedLineGroup[]> {
+    if (sessionIds.length === 0) return [];
+    const rows = await prisma.stockCountLine.groupBy({
+      by: ["sessionId", "status", "expectedInCount"],
+      where: { sessionId: { in: sessionIds } },
+      _count: { id: true },
+    });
+    return rows.map((row) => ({
+      sessionId: row.sessionId,
+      status: row.status,
+      expectedInCount: row.expectedInCount,
+      count: row._count.id,
+    }));
   },
 
   /** AOR-scoped count for a single status (sidebar For approval badge). */

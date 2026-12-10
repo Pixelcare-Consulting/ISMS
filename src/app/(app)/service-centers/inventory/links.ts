@@ -1,4 +1,5 @@
 import { DEFAULT_TABLE_PAGE_SIZE } from "@/components/data-table/table-page-size";
+import type { DateRangeFilter } from "@/utils/date-range-filter";
 
 export const SC_INVENTORY_HREF = "/service-centers/inventory";
 
@@ -11,6 +12,8 @@ export function scInventoryHref(input?: {
   locationId?: string;
   /** Active series id from Master data. Omitted means All series. */
   series?: string;
+  /** DR date range, Manila calendar days. */
+  dates?: DateRangeFilter;
   page?: number;
   limit?: number;
 }): string {
@@ -24,6 +27,8 @@ export function scInventoryHref(input?: {
   if (input?.locationId) params.set("location", input.locationId);
   const series = input?.series?.trim();
   if (series) params.set("series", series);
+  if (input?.dates?.from) params.set("from", input.dates.from);
+  if (input?.dates?.to) params.set("to", input.dates.to);
   if (input?.page && input.page > 1) params.set("page", String(input.page));
   if (input?.limit && input.limit !== DEFAULT_TABLE_PAGE_SIZE) params.set("limit", String(input.limit));
   const query = params.toString();

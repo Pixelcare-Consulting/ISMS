@@ -1,3 +1,6 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+
 import { SidebarNavCountBadge } from "@/app/(app)/_components/sidebar-nav-count-badge";
 import { isBranchInventoryV2HiddenStatus } from "@/features/inventory/utils/branch-inventory-v2";
 import type { BranchInventoryV2StatusAmounts } from "@/features/inventory/utils/branch-inventory-v2-card-amounts";
@@ -18,6 +21,43 @@ interface V2StatStripProps {
   maxStatusCards?: number;
   /** Service centers have no planogram, so their strip leaves this card out. */
   showOffPlanogram?: boolean;
+  /**
+   * Turns the total and status cards into the status filter. Every status gets a card,
+   * because the cards are then the only way to pick one.
+   */
+  filter?: {
+    selectedCode?: string;
+    /** Null clears the status. */
+    hrefFor: (code: string | null) => string;
+  };
+}
+
+const CARD_CLASS = "rounded-xl border border-border/80 bg-card px-3 py-3 shadow-sm";
+
+function StatCard({
+  href,
+  active,
+  children,
+}: {
+  href?: string;
+  active: boolean;
+  children: ReactNode;
+}) {
+  if (!href) return <div className={CARD_CLASS}>{children}</div>;
+  return (
+    <Link
+      href={href}
+      scroll={false}
+      aria-current={active ? "true" : undefined}
+      className={cn(
+        CARD_CLASS,
+        "block outline-none transition-colors hover:border-teal-500 focus-visible:ring-2 focus-visible:ring-ring",
+        active && "border-teal-600 bg-teal-50 ring-1 ring-teal-600 dark:bg-teal-950/40",
+      )}
+    >
+      {children}
+    </Link>
+  );
 }
 
 function StatAmount({ amount, className }: { amount: number; className?: string }) {
@@ -36,10 +76,12 @@ export function V2StatStrip({
   className,
   maxStatusCards = 6,
   showOffPlanogram = true,
+  filter,
 }: V2StatStripProps) {
-  const visible = statuses
-    .filter((status) => !isBranchInventoryV2HiddenStatus(status.code))
-    .slice(0, maxStatusCards);
+  const shown = statuses.filter((status) => !isBranchInventoryV2HiddenStatus(status.code));
+  const visible = filter
+    ? shown.filter((status) => status.count > 0 || status.code === filter.selectedCode)
+    : shown.slice(0, maxStatusCards);
   const showTotal = totalUnits != null;
   if (!showTotal && visible.length === 0 && offPlanogramCount === 0) return null;
 
@@ -51,18 +93,21 @@ export function V2StatStrip({
       )}
     >
       {showTotal ? (
-        <div className="rounded-xl border border-border/80 bg-card px-3 py-3 shadow-sm">
+        <StatCard href={filter?.hrefFor(null)} active={!filter?.selectedCode}>
           <p className="text-xs font-medium text-muted-foreground">Total units</p>
           <p className="mt-2 text-xl font-semibold tabular-nums">{totalUnits.toLocaleString()}</p>
           <StatAmount amount={statusAmounts.total} />
-        </div>
+        </StatCard>
       ) : null}
       {visible.map((status) => {
         const unread = unreadByCode[status.code] ?? 0;
+        const active = filter?.selectedCode === status.code;
         return (
-          <div
+          <StatCard
             key={status.code}
-            className="rounded-xl border border-border/80 bg-card px-3 py-3 shadow-sm"
+            // Clicking the active card again clears the filter.
+            href={filter?.hrefFor(active ? null : status.code)}
+            active={active}
           >
             <StatusCodeBadge
               code={status.code}
@@ -77,7 +122,7 @@ export function V2StatStrip({
               />
             </p>
             <StatAmount amount={statusAmounts.byStatus[status.code] ?? 0} />
-          </div>
+          </StatCard>
         );
       })}
       {showOffPlanogram && (offPlanogramCount > 0 || showTotal) ? (

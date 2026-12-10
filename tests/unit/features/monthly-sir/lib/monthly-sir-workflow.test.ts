@@ -1,0 +1,269 @@
+import type { MonthlySirNextStepCapabilities } from "@/features/monthly-sir/lib/monthly-sir-workflow";
+import {
+  expectedLineTotalsBySession,
+  manilaMonthBounds,
+  manilaMonthKey,
+  monthlySirLineProgress,
+  monthlySirMatchesStage,
+  monthlySirNextStep,
+  monthlySirWorkflowStage,
+  parseMonthlySirMonth,
+  parseMonthlySirStage,
+} from "@/features/monthly-sir/lib/monthly-sir-workflow";
+
+const noneCapabilities: MonthlySirNextStepCapabilities = {
+  canApprove: false,
+  canUpload: false,
+  canScanSerials: false,
+  canOpenPcount: false,
+  canGenerateVariance: false,
+};
+
+describe("manila month key and bounds", () => {
+  it("uses the Asia/Manila calendar, including the UTC+8 date line", () => {
+    expect(manilaMonthKey(new Date("2026-02-28T15:59:59.999Z"))).toBe("2026-02");
+    expect(manilaMonthKey(new Date("2026-02-28T16:00:00.000Z"))).toBe("2026-03");
+    expect(manilaMonthKey(new Date("2026-12-31T15:59:59.999Z"))).toBe("2026-12");
+    expect(manilaMonthKey(new Date("2026-12-31T16:00:00.000Z"))).toBe("2027-01");
+  });
+
+  it("returns a half-open createdAt window and rejects keys that are not a month", () => {
+    const march = manilaMonthBounds("2026-03");
+    expect(march).toEqual({
+      monthKey: "2026-03",
+      start: new Date("2026-02-28T16:00:00.000Z"),
+      endExclusive: new Date("2026-03-31T16:00:00.000Z"),
+    });
+
+    const december = manilaMonthBounds("2026-12");
+    expect(december?.start).toEqual(new Date("2026-11-30T16:00:00.000Z"));
+    expect(december?.endExclusive).toEqual(new Date("2026-12-31T16:00:00.000Z"));
+
+    expect(manilaMonthBounds("2026-13")).toBeNull();
+    expect(manilaMonthBounds("2026-00")).toBeNull();
+    expect(manilaMonthBounds("2026-3")).toBeNull();
+    expect(parseMonthlySirMonth(" 2026-03 ")).toBe("2026-03");
+    expect(parseMonthlySirMonth("nope")).toBeUndefined();
+    expect(parseMonthlySirMonth("")).toBeUndefined();
+  });
+});
+
+describe("monthlySirWorkflowStage", () => {
+  const uploadedAt = new Date("2026-03-02T00:00:00.000Z");
+
+  it("lets request status win over the session", () => {
+    expect(
+      monthlySirWorkflowStage({
+        status: "rejected",
+        sessionStatus: "closed",
+        uploadedAt,
+      }),
+    ).toBe("disapproved");
+    expect(
+      monthlySirWorkflowStage({
+        status: "pending",
+        sessionStatus: "in_progress",
+        uploadedAt,
+      }),
+    ).toBe("for_approval");
+  });
+
+  it("derives the session and upload stages for an approved request", () => {
+    expect(
+      monthlySirWorkflowStage({
+        status: "approved",
+        sessionStatus: "closed",
+        uploadedAt,
+      }),
+    ).toBe("completed");
+    expect(
+      monthlySirWorkflowStage({
+        status: "approved",
+        sessionStatus: "adjustment_requested",
+        uploadedAt,
+      }),
+    ).toBe("pending_sap");
+    expect(
+      monthlySirWorkflowStage({
+        status: "approved",
+        sessionStatus: "in_progress",
+        uploadedAt,
+      }),
+    ).toBe("uploaded");
+    expect(
+      monthlySirWorkflowStage({
+        status: "approved",
+        sessionStatus: null,
+        uploadedAt,
+      }),
+    ).toBe("uploaded");
+    expect(
+      monthlySirWorkflowStage({
+        status: "approved",
+        sessionStatus: null,
+        uploadedAt: null,
+      }),
+    ).toBe("approved");
+    expect(
+      monthlySirWorkflowStage({
+        status: "approved",
+        sessionStatus: "counting_complete",
+        uploadedAt: null,
+      }),
+    ).toBe("approved");
+  });
+});
+
+describe("monthlySirMatchesStage", () => {
+  const uploadedAt = new Date("2026-03-02T00:00:00.000Z");
+
+  it("keeps pagination filters aligned with the chip predicates", () => {
+    const uploadedWithoutSession = {
+      status: "approved" as const,
+      sessionStatus: null,
+      uploadedAt,
+    };
+    expect(monthlySirMatchesStage(uploadedWithoutSession, "uploaded")).toBe(true);
+    expect(monthlySirMatchesStage(uploadedWithoutSession, "approved")).toBe(false);
+
+    const approvedOpen = {
+      status: "approved" as const,
+      sessionStatus: "in_progress" as const,
+      uploadedAt: null,
+    };
+    expect(monthlySirMatchesStage(approvedOpen, "approved")).toBe(true);
+    expect(monthlySirMatchesStage(approvedOpen, "uploaded")).toBe(false);
+
+    const pendingSap = {
+      status: "approved" as const,
+      sessionStatus: "adjustment_requested" as const,
+      uploadedAt,
+    };
+    expect(monthlySirMatchesStage(pendingSap, "all")).toBe(true);
+    expect(monthlySirMatchesStage(pendingSap, "uploaded")).toBe(false);
+    expect(monthlySirMatchesStage(pendingSap, "approved")).toBe(false);
+    expect(monthlySirMatchesStage(pendingSap, "completed")).toBe(false);
+
+    const closed = {
+      status: "approved" as const,
+      sessionStatus: "closed" as const,
+      uploadedAt,
+    };
+    expect(monthlySirMatchesStage(closed, "completed")).toBe(true);
+    expect(monthlySirMatchesStage(closed, "uploaded")).toBe(false);
+
+    expect(
+      monthlySirMatchesStage(
+        { status: "pending", sessionStatus: null, uploadedAt: null },
+        "for_approval",
+      ),
+    ).toBe(true);
+    expect(
+      monthlySirMatchesStage(
+        { status: "rejected", sessionStatus: null, uploadedAt: null },
+        "disapproved",
+      ),
+    ).toBe(true);
+    expect(parseMonthlySirStage("uploaded")).toBe("uploaded");
+    expect(parseMonthlySirStage("pending_sap")).toBe("all");
+    expect(parseMonthlySirStage(null)).toBe("all");
+  });
+});
+
+describe("monthlySirLineProgress", () => {
+  it("counts expected lines only and does not divide by zero", () => {
+    const totals = expectedLineTotalsBySession([
+      { sessionId: "s1", status: "counted", expectedInCount: true, count: 2 },
+      { sessionId: "s1", status: "pending", expectedInCount: true, count: 3 },
+      { sessionId: "s1", status: "variance", expectedInCount: true, count: 1 },
+      { sessionId: "s1", status: "resolved", expectedInCount: true, count: 1 },
+      { sessionId: "s1", status: "counted", expectedInCount: false, count: 9 },
+      { sessionId: "s2", status: "pending", expectedInCount: true, count: 4 },
+    ]);
+
+    expect(totals.get("s1")).toEqual({ expectedTotal: 7, expectedCounted: 4 });
+    expect(totals.get("s2")).toEqual({ expectedTotal: 4, expectedCounted: 0 });
+
+    expect(
+      monthlySirLineProgress({
+        hasSession: true,
+        expectedTotal: 7,
+        expectedCounted: 4,
+      }),
+    ).toEqual({ counted: 4, expected: 7, ratio: 4 / 7 });
+    expect(
+      monthlySirLineProgress({
+        hasSession: true,
+        expectedTotal: 4,
+        expectedCounted: 0,
+      }),
+    ).toEqual({ counted: 0, expected: 4, ratio: 0 });
+    expect(
+      monthlySirLineProgress({
+        hasSession: false,
+        expectedTotal: 4,
+        expectedCounted: 1,
+      }),
+    ).toBeNull();
+    expect(
+      monthlySirLineProgress({
+        hasSession: true,
+        expectedTotal: 0,
+        expectedCounted: 0,
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("monthlySirNextStep", () => {
+  it("picks one step from status, session, upload, and capabilities", () => {
+    expect(
+      monthlySirNextStep({
+        status: "pending",
+        sessionStatus: null,
+        uploadedAt: null,
+        capabilities: { ...noneCapabilities, canApprove: true },
+      }).kind,
+    ).toBe("approve");
+    expect(
+      monthlySirNextStep({
+        status: "rejected",
+        sessionStatus: null,
+        uploadedAt: null,
+        capabilities: noneCapabilities,
+      }),
+    ).toEqual({ kind: "none", message: "No further action" });
+    expect(
+      monthlySirNextStep({
+        status: "approved",
+        sessionStatus: "in_progress",
+        uploadedAt: null,
+        capabilities: { ...noneCapabilities, canUpload: true, canScanSerials: true },
+      }).kind,
+    ).toBe("upload_file");
+    expect(
+      monthlySirNextStep({
+        status: "approved",
+        sessionStatus: "in_progress",
+        uploadedAt: new Date("2026-03-02T00:00:00.000Z"),
+        capabilities: { ...noneCapabilities, canOpenPcount: true, canGenerateVariance: true },
+      }).kind,
+    ).toBe("open_session");
+    expect(
+      monthlySirNextStep({
+        status: "approved",
+        sessionStatus: "adjustment_requested",
+        uploadedAt: new Date("2026-03-02T00:00:00.000Z"),
+        capabilities: { ...noneCapabilities, canOpenPcount: true },
+      }),
+    ).toEqual({ kind: "wait_for_sap", message: "Waiting for SAP" });
+    expect(
+      monthlySirNextStep({
+        status: "approved",
+        sessionStatus: "closed",
+        uploadedAt: new Date("2026-03-02T00:00:00.000Z"),
+        capabilities: noneCapabilities,
+      }).kind,
+    ).toBe("none");
+  });
+});

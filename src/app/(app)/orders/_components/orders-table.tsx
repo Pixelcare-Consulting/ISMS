@@ -920,6 +920,7 @@ export function OrdersTable({
           createdAt={workflowOrder.createdAt}
           updatedAt={workflowOrder.updatedAt}
           deliverySchedule={workflowOrder.branch.deliverySchedule}
+          attachments={workflowOrder.attachments ?? []}
           lines={workflowOrder.details.map((d) => ({
             detailId: d.id,
             modelId: d.model.id,

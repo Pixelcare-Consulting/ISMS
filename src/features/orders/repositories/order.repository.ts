@@ -1,8 +1,6 @@
 import { DELIVERY_WORKFLOW_CODE } from "@/features/logistics/constants/workflow-codes";
 import { lockDeliveryRow, txWorkflowCodeId } from "@/features/logistics/services/delivery-settle";
 import { prisma } from "@/lib/database/client";
-import { holdsPermissionWhere } from "@/lib/auth/permission-holders";
-import { orderStepPermission } from "@/features/orders/constants/order-step-permissions";
 import { resolvePagination, toPaginatedResult } from "@/lib/shared/pagination";
 import {
   getInitialOrderStatus,
@@ -150,13 +148,22 @@ function orderPrismaOrderBy(
 
 export const orderRepository = {
   /**
-   * Team Leaders for the Orders filter: every active user holding the Team Leader review
-   * checkbox. A leader with no branches is still listed. Choosing one limits orders to that
-   * person's branches.
+   * Team Leaders for the Orders filter are identified by their active branch AOR assignments.
    */
   listTeamLeaderOptions(tenantId: string) {
     return prisma.user.findMany({
-      where: holdsPermissionWhere(tenantId, orderStepPermission("auto_replenish", "approve_tl")),
+      where: {
+        tenantId,
+        deletedAt: null,
+        disabledAt: null,
+        aors: {
+          some: {
+            tenantId,
+            status: "active",
+            branchId: { not: null },
+          },
+        },
+      },
       select: { id: true, name: true, email: true },
       orderBy: [{ name: "asc" }, { email: "asc" }],
     });

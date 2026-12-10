@@ -1,6 +1,7 @@
 import {
   MONTHLY_SIR_APPROVE_SLUG,
   MONTHLY_SIR_PERMISSION_CATALOG,
+  MONTHLY_SIR_RECOUNT_SLUG,
   MONTHLY_SIR_USE_SLUGS,
   MONTHLY_SIR_VIEW_SLUG,
 } from "@/features/monthly-sir/constants/monthly-sir-permissions";
@@ -287,6 +288,7 @@ const BASE_ROLES = [
       MONTHLY_SIR_VIEW_SLUG,
       ...MONTHLY_SIR_USE_SLUGS,
       MONTHLY_SIR_APPROVE_SLUG,
+      MONTHLY_SIR_RECOUNT_SLUG,
       "inventory.manage",
       ...ORDERS_VIEW_ALL,
       ...ORDERS_CREATE_ALL,

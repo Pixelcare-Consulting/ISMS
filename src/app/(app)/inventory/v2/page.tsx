@@ -325,7 +325,6 @@ async function renderScreen(input: {
         q: input.q,
         sku: input.sku,
         seriesId: input.seriesId,
-        offPlanogram: input.offPlanogram,
       });
       const identity = input.branches.find((row) => row.branch.id === branchId) ?? null;
       const scopedBranch = scopedBranches
@@ -351,7 +350,7 @@ async function renderScreen(input: {
       );
       return (
         <BranchInventorySerialScreen
-          key={`${branchId}:${statusCodeId ?? ""}:${input.sku ?? ""}:${input.seriesId ?? ""}:${input.offPlanogram ? "1" : "0"}`}
+          key={`${branchId}:${statusCodeId ?? ""}:${input.sku ?? ""}:${input.seriesId ?? ""}`}
           branchId={branchId}
           branch={branch}
           result={result}
@@ -362,7 +361,6 @@ async function renderScreen(input: {
           sku={input.sku}
           seriesId={input.seriesId}
           seriesOptions={input.seriesOptions}
-          initialOffPlanogram={input.offPlanogram}
           limit={input.limit}
           approvalBranchIds={input.approvalBranchIds}
           canChangeToStock={input.canChangeToStock}

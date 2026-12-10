@@ -2,7 +2,6 @@
 
 import { createColumnHelper } from "@tanstack/react-table";
 import { Trash2 } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   FormEvent,
@@ -19,6 +18,7 @@ import {
   parseTablePageSize,
   type TablePageSize,
 } from "@/components/data-table/table-page-size";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   DataTable,
   type DataTableColumn,
@@ -37,7 +37,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { LoadingModal } from "@/components/ui/loading-modal";
 import { SearchableSelect } from "@/components/ui/searchable-select";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
   applyMonthlySirUploadAction,
@@ -50,62 +49,52 @@ import {
   reviewMonthlySirRequestAction,
   validateMonthlySirScansAction,
 } from "@/features/monthly-sir/actions/monthly-sir.actions";
-import {
-  MONTHLY_SIR_STATUS_LABELS,
-  MONTHLY_SIR_STATUS_VARIANTS,
-} from "@/features/monthly-sir/constants/monthly-sir";
 import type { MonthlySirCapabilities } from "@/features/monthly-sir/constants/monthly-sir-permissions";
+import {
+  EMPTY_MONTHLY_SIR_SUMMARY,
+  type MonthlySirStageFilter,
+  type MonthlySirSummary,
+} from "@/features/monthly-sir/lib/monthly-sir-workflow";
 import type { PcountUploadAllowance } from "@/features/monthly-sir/lib/pcount-upload-allowance";
 import { cn } from "@/utils/cn";
+
+import { MonthlySirDetailsSheet } from "./monthly-sir-details-sheet";
+import { MonthlySirHeader } from "./monthly-sir-header";
+import { MonthlySirKpiCards } from "./monthly-sir-kpi-cards";
+import {
+  buildMonthlySirMonthOptions,
+  resolveMonthlySirQuickTarget,
+  type MonthlySirListPage,
+  type MonthlySirRow,
+} from "./monthly-sir-model";
+import {
+  canShowMonthlySirQuickActions,
+  MonthlySirQuickActions,
+} from "./monthly-sir-quick-actions";
+import { MonthlySirRequestFilters } from "./monthly-sir-request-filters";
+import { MonthlySirRequestTable } from "./monthly-sir-request-table";
 
 const XLSX_MIME =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-function allowanceBadgeLabel(allowance: PcountUploadAllowance): string {
-  if (allowance.role === "ps") {
-    return allowance.canDirectUpload ? "Upload open today" : "Upload closed today";
-  }
-  if ((allowance.slotsRemainingToday ?? 0) > 0) {
-    return `${allowance.slotsRemainingToday} of ${allowance.slotsTotalMonth} free left`;
-  }
-  return "0 free · request needed";
-}
-
-interface MonthlySirRow {
-  id: string;
-  purpose: string;
-  status: keyof typeof MONTHLY_SIR_STATUS_LABELS;
-  reviewRemarks: string | null;
-  createdAt: Date;
-  uploadedAt: Date | null;
-  branch: { id: string; name: string; sapCode: string };
-  requestedBy: { name: string | null; email: string };
-  stockCountSession: {
-    id: string;
-    sessionNo: string;
-    status: string;
-  } | null;
-}
-
-const sirColumn = createColumnHelper<DataTableFeatures, MonthlySirRow>();
 const scanColumn = createColumnHelper<DataTableFeatures, ScannedSerial>();
 
-interface PaginatedRequests {
-  items: MonthlySirRow[];
-  total: number;
-  page: number;
-  limit: number;
-  totalPages: number;
-}
-
 interface MonthlySirPanelProps {
-  requests: PaginatedRequests;
+  requests: MonthlySirListPage;
   branches: { id: string; name: string; sapCode: string }[];
-  tab: "all" | "approval";
   branchId: string;
   capabilities: MonthlySirCapabilities;
   initialAllowance?: PcountUploadAllowance | null;
   initialAllowanceBranchId?: string;
+  /** AOR summary for the selected branch and month. Search and stage do not change it. */
+  summary?: MonthlySirSummary;
+  /** Applied `YYYY-MM` filter. Empty means all periods. */
+  month?: string;
+  /** Applied search. Empty means no text filter. */
+  q?: string;
+  stage?: MonthlySirStageFilter;
+  /** `reports.view`. Hides the reports link when false. */
+  canViewReports?: boolean;
 }
 
 interface UploadPreview {
@@ -122,6 +111,15 @@ interface ScannedSerial {
   id: number;
   serialNo: string;
   status: ScanStatus;
+}
+
+interface MonthlySirHref {
+  branch?: string;
+  page?: number;
+  limit?: number;
+  month?: string;
+  q?: string;
+  stage?: MonthlySirStageFilter;
 }
 
 function downloadWorkbook(base64: string, filename: string) {
@@ -141,11 +139,15 @@ function downloadWorkbook(base64: string, filename: string) {
 export function MonthlySirPanel({
   requests,
   branches,
-  tab,
   branchId,
   capabilities,
   initialAllowance = null,
   initialAllowanceBranchId = "",
+  summary: summaryProp,
+  month = "",
+  q = "",
+  stage = "all",
+  canViewReports = false,
 }: MonthlySirPanelProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -160,6 +162,7 @@ export function MonthlySirPanel({
   const [allowanceBranchId, setAllowanceBranchId] = useState(
     () => initialAllowanceBranchId,
   );
+  const [detailRow, setDetailRow] = useState<MonthlySirRow | null>(null);
   const [reviewRow, setReviewRow] = useState<MonthlySirRow | null>(null);
   const [remarks, setRemarks] = useState("");
   const [uploadRow, setUploadRow] = useState<MonthlySirRow | null>(null);
@@ -177,18 +180,17 @@ export function MonthlySirPanel({
   const allowanceLoading = Boolean(
     selectedBranchId && allowanceBranchId !== selectedBranchId,
   );
-  const {
-    canDownloadTemplate,
-    canScanSerials,
-    canUpload,
-    canGenerateVariance,
-    canOpenPcount,
-    canApprove,
-  } = capabilities;
+  const { canUpload } = capabilities;
   const canDirectUpload = allowanceForBranch?.canDirectUpload ?? false;
   const startMode = canDirectUpload ? "direct" : "request";
   const psUploadClosed =
     allowanceForBranch?.role === "ps" && !allowanceForBranch.canDirectUpload;
+  const summary = summaryProp ?? requests.summary ?? EMPTY_MONTHLY_SIR_SUMMARY;
+  const openRow = detailRow
+    ? requests.items.find((item) => item.id === detailRow.id) ?? detailRow
+    : null;
+  const quickTarget = resolveMonthlySirQuickTarget(requests.items, branchId, openRow);
+  const monthOptions = useMemo(() => buildMonthlySirMonthOptions(month), [month]);
 
   useEffect(() => {
     if (!selectedBranchId || allowanceBranchId === selectedBranchId) return;
@@ -212,22 +214,27 @@ export function MonthlySirPanel({
     };
   }, [selectedBranchId, allowanceBranchId]);
 
-  function href(next: {
-    tab?: "all" | "approval";
-    branch?: string;
-    page?: number;
-    limit?: number;
-  }) {
+  function href(next: MonthlySirHref) {
     const params = new URLSearchParams();
-    const nextTab = next.tab ?? tab;
     const nextBranch = next.branch === undefined ? branchId : next.branch;
     const nextLimit = next.limit ?? requests.limit;
-    if (nextTab === "approval") params.set("tab", "approval");
+    const nextMonth = next.month === undefined ? month : next.month;
+    const nextQ = next.q === undefined ? q : next.q;
+    const nextStage = next.stage === undefined ? stage : next.stage;
     if (nextBranch) params.set("branch", nextBranch);
     if ((next.page ?? 1) > 1) params.set("page", String(next.page));
     if (nextLimit !== DEFAULT_TABLE_PAGE_SIZE) params.set("limit", String(nextLimit));
+    if (nextMonth) params.set("month", nextMonth);
+    if (nextQ) params.set("q", nextQ);
+    if (nextStage !== "all") params.set("stage", nextStage);
     const query = params.toString();
     return query ? `/inventory/monthly-sir?${query}` : "/inventory/monthly-sir";
+  }
+
+  function go(next: MonthlySirHref) {
+    startTransition(() => {
+      router.push(href(next));
+    });
   }
 
   function submitStart() {
@@ -248,7 +255,6 @@ export function MonthlySirPanel({
       );
       setPurpose("");
       setRequestOpen(false);
-      // Refresh allowance after free Start (slot consumed immediately).
       if (selectedBranchId) {
         const next = await getPcountUploadAllowanceAction({
           branchId: selectedBranchId,
@@ -311,6 +317,12 @@ export function MonthlySirPanel({
     } finally {
       setDownloadKind(null);
     }
+  }
+
+  function openScan(row: MonthlySirRow) {
+    setScans([]);
+    setScanInput("");
+    setScanRow(row);
   }
 
   async function addScan(event: FormEvent<HTMLFormElement>) {
@@ -436,164 +448,10 @@ export function MonthlySirPanel({
   }
 
   const pageSize = parseTablePageSize(requests.limit);
-  const indexOffset = (requests.page - 1) * requests.limit;
 
   function handlePageSizeChange(limit: TablePageSize) {
-    router.push(href({ page: 1, limit }));
+    go({ page: 1, limit });
   }
-
-  const columns = useMemo(() => {
-    const cols: DataTableColumn<MonthlySirRow>[] = [
-      sirColumn.display({
-        id: "index",
-        header: "#",
-        cell: ({ row }) => indexOffset + row.index + 1,
-        meta: { className: "text-center tabular-nums text-muted-foreground" },
-      }),
-      sirColumn.display({
-        id: "branch",
-        header: "Branch",
-        cell: ({ row }) => (
-          <div>
-            <div className="font-medium">{row.original.branch.name}</div>
-            <div className="text-xs text-muted-foreground">{row.original.branch.sapCode}</div>
-          </div>
-        ),
-      }),
-      sirColumn.display({
-        id: "requestedBy",
-        header: "Requested By",
-        cell: ({ row }) => row.original.requestedBy.name || row.original.requestedBy.email,
-      }),
-      sirColumn.accessor((row) => row.purpose, {
-        id: "purpose",
-        header: "Purpose",
-        meta: { wrap: true, className: "max-w-65 whitespace-normal" },
-      }),
-      sirColumn.display({
-        id: "createdAt",
-        header: "Request Date",
-        cell: ({ row }) => new Date(row.original.createdAt).toLocaleDateString(),
-      }),
-      sirColumn.display({
-        id: "status",
-        header: "Status",
-        cell: ({ row }) => (
-          <Badge
-            variant="outline"
-            className={cn("font-normal", MONTHLY_SIR_STATUS_VARIANTS[row.original.status])}
-          >
-            {MONTHLY_SIR_STATUS_LABELS[row.original.status]}
-          </Badge>
-        ),
-      }),
-      sirColumn.display({
-        id: "actions",
-        header: "Actions",
-        enableHiding: false,
-        cell: ({ row }) => {
-          const request = row.original;
-          return (
-            <div className="flex flex-wrap gap-2">
-              {request.status === "pending" && canApprove ? (
-                <Button size="sm" onClick={() => setReviewRow(request)}>
-                  Review
-                </Button>
-              ) : null}
-              {request.status === "approved" ? (
-                <>
-                  {canDownloadTemplate ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={downloadKind === "template"}
-                      onClick={() => downloadTemplate(request)}
-                    >
-                      Download template
-                    </Button>
-                  ) : null}
-                  {request.stockCountSession?.status === "in_progress" ? (
-                    <>
-                      {canScanSerials ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setScans([]);
-                            setScanInput("");
-                            setScanRow(request);
-                          }}
-                        >
-                          Scan serials
-                        </Button>
-                      ) : null}
-                      {canUpload ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={psUploadClosed}
-                          title={
-                            psUploadClosed
-                              ? allowanceForBranch?.message ?? undefined
-                              : undefined
-                          }
-                          onClick={() => setUploadRow(request)}
-                        >
-                          Upload P-COUNT
-                        </Button>
-                      ) : null}
-                    </>
-                  ) : canGenerateVariance ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={downloadKind === "variance"}
-                      onClick={() => generateVariance(request)}
-                    >
-                      Generate variance
-                    </Button>
-                  ) : null}
-                  {canOpenPcount ? (
-                    request.stockCountSession ? (
-                      <Button asChild size="sm" variant="outline">
-                        <Link href={`/inventory/stock-count/${request.stockCountSession.id}`}>
-                          Open P-Count
-                        </Link>
-                      </Button>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          toast.error(
-                            "No P-Count session is linked. Ask a Team Leader to re-approve this request.",
-                          )
-                        }
-                      >
-                        Open P-Count
-                      </Button>
-                    )
-                  ) : null}
-                </>
-              ) : null}
-            </div>
-          );
-        },
-      }),
-    ];
-    return cols;
-  }, [
-    allowanceForBranch?.message,
-    canApprove,
-    canDownloadTemplate,
-    canGenerateVariance,
-    canOpenPcount,
-    canScanSerials,
-    canUpload,
-    downloadKind,
-    indexOffset,
-    psUploadClosed,
-  ]);
 
   const scanColumns = useMemo(() => {
     const cols: DataTableColumn<ScannedSerial>[] = [
@@ -641,87 +499,78 @@ export function MonthlySirPanel({
   }, []);
 
   return (
-    <div className="space-y-4">
-      <p className="rounded-xl border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
-        Scan serials, build the filled Excel file, upload it for validation, then
-        generate the variance report.
-      </p>
-      <div className="flex flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <Tabs
-            value={tab}
-            onValueChange={(value) => {
-              const next = value === "approval" ? "approval" : "all";
-              if (next === tab) return;
-              startTransition(() => {
-                router.push(href({ tab: next, page: 1 }));
-              });
-            }}
-            className="w-fit"
-          >
-            <TabsList className="gap-2">
-              <TabsTrigger value="all">ALL</TabsTrigger>
-              <TabsTrigger value="approval">FOR APPROVAL</TabsTrigger>
-            </TabsList>
-          </Tabs>
-          <SearchableSelect
-            className="w-55"
-            options={[
-              { id: "", label: "All branches" },
-              ...branches.map((branch) => ({
-                id: branch.id,
-                label: `${branch.name} (${branch.sapCode})`,
-              })),
-            ]}
-            value={branchId}
-            onChange={(value) => {
-              if (value) setSelectedBranchId(value);
-              router.push(href({ branch: value, page: 1 }));
-            }}
-            placeholder="All branches"
-            searchPlaceholder="Search branches…"
-            emptyMessage="No branches found."
-          />
-        </div>
-        <div className="flex flex-col items-stretch gap-1 sm:items-end">
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {canUpload &&
-            allowanceForBranch &&
-            !allowanceForBranch.unlimited &&
-            (allowanceForBranch.role === "tl" ||
-              allowanceForBranch.role === "ps") ? (
-              <Badge variant="outline" className="font-normal text-muted-foreground">
-                {allowanceBadgeLabel(allowanceForBranch)}
-              </Badge>
-            ) : null}
-            {canUpload ? (
-              <Button
-                disabled={!selectedBranchId || allowanceLoading}
-                onClick={() => setRequestOpen(true)}
-              >
-                {canDirectUpload ? "Upload P-COUNT" : "Request to upload P-COUNT"}
-              </Button>
-            ) : null}
-          </div>
-        </div>
+    <div className="min-w-0 space-y-4">
+      <MonthlySirHeader
+        month={month}
+        monthOptions={monthOptions}
+        onMonthChange={(nextMonth) => go({ month: nextMonth, page: 1 })}
+        allowance={allowanceForBranch}
+        canUpload={canUpload}
+        canDirectUpload={canDirectUpload}
+        startDisabled={!selectedBranchId || allowanceLoading}
+        onStart={() => setRequestOpen(true)}
+      />
+      <MonthlySirKpiCards summary={summary} />
+      <div
+        className={cn(
+          "grid min-w-0 grid-cols-1 items-start gap-4",
+          canShowMonthlySirQuickActions(capabilities, canViewReports) &&
+            "xl:grid-cols-[minmax(0,1fr)_17rem]",
+        )}
+      >
+        <Card className="min-w-0 shadow-sm">
+          <CardHeader className="p-4 pb-3">
+            <CardTitle className="text-base">Requests</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4 p-4 pt-0">
+            <MonthlySirRequestFilters
+              q={q}
+              stage={stage}
+              summary={summary}
+              branches={branches}
+              branchId={branchId}
+              onSearch={(nextQ) => go({ q: nextQ, page: 1 })}
+              onStage={(nextStage) => go({ stage: nextStage, page: 1 })}
+              onBranch={(value) => {
+                if (value) setSelectedBranchId(value);
+                go({ branch: value, page: 1 });
+              }}
+            />
+            <MonthlySirRequestTable
+              requests={requests}
+              onView={setDetailRow}
+              onPageSizeChange={handlePageSizeChange}
+              buildPageHref={(page) => href({ page, limit: pageSize })}
+            />
+          </CardContent>
+        </Card>
+        <MonthlySirQuickActions
+          target={quickTarget}
+          capabilities={capabilities}
+          canViewReports={canViewReports}
+          psUploadClosed={psUploadClosed}
+          uploadClosedMessage={allowanceForBranch?.message ?? undefined}
+          downloadKind={downloadKind}
+          onDownloadTemplate={downloadTemplate}
+          onScan={openScan}
+          onUpload={setUploadRow}
+        />
       </div>
 
-      <DataTable
-        data={requests.items}
-        columns={columns}
-        getRowId={(row) => row.id}
-        manualPagination
-        stickyHeader
-        pageSize={{ value: pageSize, onChange: handlePageSizeChange }}
-        pagination={{
-          total: requests.total,
-          page: requests.page,
-          totalPages: requests.totalPages,
-          itemLabel: "request",
-          buildHref: (page) => href({ page, limit: pageSize }),
+      <MonthlySirDetailsSheet
+        row={openRow}
+        capabilities={capabilities}
+        psUploadClosed={psUploadClosed}
+        uploadClosedMessage={allowanceForBranch?.message ?? undefined}
+        downloadKind={downloadKind}
+        onOpenChange={(open) => {
+          if (!open) setDetailRow(null);
         }}
-        empty={requests.items.length === 0}
-        emptyMessage="No Monthly SIR requests found."
+        onReview={setReviewRow}
+        onDownloadTemplate={downloadTemplate}
+        onScan={openScan}
+        onUpload={setUploadRow}
+        onGenerateVariance={generateVariance}
       />
 
       <Dialog open={requestOpen} onOpenChange={setRequestOpen}>

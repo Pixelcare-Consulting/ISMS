@@ -13,7 +13,10 @@ const SAP_HEADER = "SAP DOCUMENT ITR/SO";
 
 function workbookRow(
   over: Partial<
-    Pick<ProcessedOrdersWorkbookSource, "sapDocType" | "sapDocNum" | "sapDocRef" | "skuCode">
+    Pick<
+      ProcessedOrdersWorkbookSource,
+      "sapDocType" | "sapDocNum" | "sapDocRef" | "skuCode" | "notes" | "lineRemarks"
+    >
   > = {},
 ): string[] {
   return processedOrdersWorkbookCells({
@@ -28,6 +31,7 @@ function workbookRow(
     quantity: 2,
     approvedQty: 1,
     notes: "",
+    lineRemarks: null,
     spaRemarks: "",
     createdBy: null,
     spaName: "",
@@ -59,5 +63,25 @@ describe("processed orders workbook SAP document", () => {
       "ITR 12345",
     );
     expect(workbookRow({ sapDocRef: "not-a-document" })[sapIndex]).toBe("");
+  });
+});
+
+describe("processed orders workbook order remarks", () => {
+  const remarksIndex = WORKBOOK_PROCESSED_ORDERS_HEADERS.indexOf("ORDER REMARKS");
+  const remarks = (notes: string | null, lineRemarks: string | null) =>
+    workbookRow({ notes, lineRemarks })[remarksIndex];
+
+  it("carries the line remarks, such as a dealer PO number", () => {
+    expect(remarks(null, "PO 4500123")).toBe("PO 4500123");
+  });
+
+  it("keeps the order note, and shows both when both are filled", () => {
+    expect(remarks("Deliver AM", null)).toBe("Deliver AM");
+    expect(remarks("Deliver AM", "PO 4500123")).toBe("PO 4500123 | Deliver AM");
+  });
+
+  it("prints the same text once and stays blank when neither is filled", () => {
+    expect(remarks("PO 4500123", " PO 4500123 ")).toBe("PO 4500123");
+    expect(remarks("  ", null)).toBe("");
   });
 });

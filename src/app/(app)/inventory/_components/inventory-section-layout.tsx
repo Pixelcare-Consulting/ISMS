@@ -1,6 +1,12 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import {
+  createContext,
+  useContext,
+  useState,
+  type ReactNode,
+} from "react";
 
 import type { PageTutorialContent } from "@/components/page-tutorial/types";
 import { SectionLayout } from "@/components/navigation/section-layout";
@@ -42,22 +48,33 @@ function resolveInventoryDescription(pathname: string): string {
   return "Serialized units by branch.";
 }
 
+const InventoryHeaderAsideContext = createContext<(node: ReactNode) => void>(() => {});
+
+/** Place a node on the inventory page title row. Cleared when the caller unmounts. */
+export function useInventoryHeaderAsideSetter(): (node: ReactNode) => void {
+  return useContext(InventoryHeaderAsideContext);
+}
+
 export function InventorySectionLayout({
   children,
 }: {
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   const pathname = usePathname();
   const tutorial = resolveInventoryTutorial(pathname);
   const title = resolveRouteTitle(pathname) ?? "Inventory";
+  const [titleAside, setTitleAside] = useState<ReactNode>(null);
 
   return (
-    <SectionLayout
-      title={title}
-      description={resolveInventoryDescription(pathname)}
-      tutorial={tutorial}
-    >
-      {children}
-    </SectionLayout>
+    <InventoryHeaderAsideContext.Provider value={setTitleAside}>
+      <SectionLayout
+        title={title}
+        description={resolveInventoryDescription(pathname)}
+        tutorial={tutorial}
+        titleAside={titleAside}
+      >
+        {children}
+      </SectionLayout>
+    </InventoryHeaderAsideContext.Provider>
   );
 }

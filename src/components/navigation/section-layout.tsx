@@ -16,6 +16,8 @@ interface SectionLayoutProps {
   /** Grouped, horizontally scrollable tab bar (takes precedence over `tabs`). */
   tabGroups?: RouteTabGroup[];
   actions?: React.ReactNode;
+  /** Sits on the title row, after the heading. */
+  titleAside?: React.ReactNode;
   children: React.ReactNode;
   tabVariant?: "pill" | "underline";
   tabsAriaLabel?: string;
@@ -32,17 +34,19 @@ export function SectionLayout({
   tabs,
   tabGroups,
   actions,
+  titleAside,
   children,
   tabVariant = "pill",
   tabsAriaLabel,
 }: SectionLayoutProps) {
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <PageHeader
         title={title}
         description={description}
         tutorial={tutorial}
         actions={actions}
+        titleAside={titleAside}
         sticky={false}
       />
       {tabGroups && tabGroups.length > 0 ? (

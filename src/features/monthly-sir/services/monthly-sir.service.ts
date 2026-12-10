@@ -12,6 +12,16 @@ import {
   uploadedPcountStatusText,
 } from "@/features/monthly-sir/constants/pcount-upload";
 import {
+  expectedLineTotalsBySession,
+  manilaMonthBounds,
+  monthlySirLineProgress,
+  monthlySirWorkflowStage,
+  type MonthlySirLineProgress,
+  type MonthlySirStageFilter,
+  type MonthlySirSummary,
+  type MonthlySirWorkflowStage,
+} from "@/features/monthly-sir/lib/monthly-sir-workflow";
+import {
   assertPcountAllowanceRole,
   assertPsPcountUploadAllowed,
   pcountMonthWindows,
@@ -20,7 +30,10 @@ import {
   type PcountAllowanceRole,
   type PcountUploadAllowance,
 } from "@/features/monthly-sir/lib/pcount-upload-allowance";
-import { monthlySirRepository } from "@/features/monthly-sir/repositories/monthly-sir.repository";
+import {
+  monthlySirRepository,
+  type MonthlySirRequestRecord,
+} from "@/features/monthly-sir/repositories/monthly-sir.repository";
 import { monthlySirPolicyService } from "@/features/monthly-sir/services/monthly-sir-policy.service";
 import {
   buildMonthlySirBlankTemplate,
@@ -196,6 +209,58 @@ async function createLinkedCountSession(input: {
   return countSession;
 }
 
+export interface MonthlySirListItem extends MonthlySirRequestRecord {
+  workflowStage: MonthlySirWorkflowStage;
+  expectedTotal: number;
+  expectedCounted: number;
+  /** Null when there is no session or the expected-line denominator is 0. */
+  progress: MonthlySirLineProgress | null;
+}
+
+export interface MonthlySirListResult {
+  items: MonthlySirListItem[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  summary: MonthlySirSummary;
+}
+
+async function attachListProgress(
+  items: MonthlySirRequestRecord[],
+): Promise<MonthlySirListItem[]> {
+  const sessionIds = [
+    ...new Set(
+      items.flatMap((item) =>
+        item.stockCountSession ? [item.stockCountSession.id] : [],
+      ),
+    ),
+  ];
+  const groups = await monthlySirRepository.groupExpectedLines(sessionIds);
+  const totals = expectedLineTotalsBySession(groups);
+  return items.map((item) => {
+    const sessionId = item.stockCountSession?.id ?? null;
+    const counts = sessionId
+      ? totals.get(sessionId) ?? { expectedTotal: 0, expectedCounted: 0 }
+      : { expectedTotal: 0, expectedCounted: 0 };
+    return {
+      ...item,
+      workflowStage: monthlySirWorkflowStage({
+        status: item.status,
+        sessionStatus: item.stockCountSession?.status ?? null,
+        uploadedAt: item.uploadedAt,
+      }),
+      expectedTotal: counts.expectedTotal,
+      expectedCounted: counts.expectedCounted,
+      progress: monthlySirLineProgress({
+        hasSession: sessionId !== null,
+        expectedTotal: counts.expectedTotal,
+        expectedCounted: counts.expectedCounted,
+      }),
+    };
+  });
+}
+
 export const monthlySirService = {
   async list(
     tenantId: string,
@@ -204,14 +269,36 @@ export const monthlySirService = {
     filters: {
       branchId?: string;
       status?: MonthlySirRequestStatus;
+      month?: string;
+      q?: string;
+      stage?: MonthlySirStageFilter;
       page?: number;
       limit?: number;
     },
-  ) {
+  ): Promise<MonthlySirListResult> {
     const branchIds = unrestricted
       ? undefined
       : await aorService.getBranchIdsForUser(tenantId, userId);
-    return monthlySirRepository.list(tenantId, { ...filters, branchIds });
+    const bounds = filters.month ? manilaMonthBounds(filters.month) : null;
+    const scope = {
+      branchIds,
+      branchId: filters.branchId,
+      monthStart: bounds?.start,
+      monthEndExclusive: bounds?.endExclusive,
+    };
+    const [page, summary] = await Promise.all([
+      monthlySirRepository.list(tenantId, {
+        ...scope,
+        status: filters.status,
+        q: filters.q,
+        stage: filters.stage,
+        page: filters.page,
+        limit: filters.limit,
+      }),
+      monthlySirRepository.summarize(tenantId, scope),
+    ]);
+    const items = await attachListProgress(page.items);
+    return { ...page, items, summary };
   },
 
   /** Sidebar: For approval requests the reviewer can act on (AOR-scoped). */

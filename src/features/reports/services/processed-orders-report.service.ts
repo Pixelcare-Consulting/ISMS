@@ -56,6 +56,18 @@ export function processedOrderSapDocument(order: {
   return `${match[1]} ${match[2]}`;
 }
 
+/**
+ * ORDER REMARKS cell: the line's remarks, then the order note. Requesters put the dealer's
+ * PO number in either one, and SPAs copy it from here into SAP.
+ */
+function processedOrderRemarks(
+  lineRemarks: string | null | undefined,
+  orderNote: string | null | undefined,
+): string {
+  const parts = [lineRemarks, orderNote].map((text) => text?.trim() ?? "").filter(Boolean);
+  return [...new Set(parts)].join(" | ");
+}
+
 function orderWhere(tenantId: string, filters: ProcessedOrdersReportFilters) {
   const q = filters.q?.trim();
   return {
@@ -188,6 +200,7 @@ export type ProcessedOrdersWorkbookSource = {
   quantity: number;
   approvedQty: number;
   notes: string | null;
+  lineRemarks: string | null;
   spaRemarks: string | null;
   createdBy: { name: string | null; email: string } | null;
   spaName: string;
@@ -209,7 +222,7 @@ export function processedOrdersWorkbookCells(source: ProcessedOrdersWorkbookSour
     source.skuCode,
     String(source.quantity),
     String(source.approvedQty),
-    source.notes ?? "",
+    processedOrderRemarks(source.lineRemarks, source.notes),
     source.spaRemarks ?? "",
     personName(source.createdBy),
     source.spaName,
@@ -284,7 +297,7 @@ export const processedOrdersReportService = {
           skuCode: detail.model.skuCode,
           orderedQty: detail.quantity,
           approvedQty,
-          orderRemarks: order.notes ?? "",
+          orderRemarks: processedOrderRemarks(detail.remarks, order.notes),
           spaRemarks: order.spaRemarks ?? "",
           // BranchOrder has no updatedBy. Last updated user is the person who created the order.
           lastUpdatedBy: personName(order.createdBy),
@@ -359,6 +372,7 @@ export const processedOrdersReportService = {
             quantity: detail.quantity,
             approvedQty: detail.approvedQty ?? detail.quantity,
             notes: order.notes,
+            lineRemarks: detail.remarks,
             spaRemarks: order.spaRemarks,
             // BranchOrder has no updatedBy. Last updated user is the person who created the order.
             createdBy: order.createdBy,

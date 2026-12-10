@@ -306,7 +306,12 @@ export const stockAuditService = {
     userId: string,
     sessionId: string,
     serialNoRaw: string,
-  ): Promise<{ kind: "counted" | "surplus"; lineId: string; serialNo: string }> {
+  ): Promise<{
+    kind: "counted" | "surplus";
+    lineId: string;
+    serialNo: string;
+    countedStatusCode: string | null;
+  }> {
     const serialNo = serialNoRaw.trim();
     if (!serialNo) throw new Error("Serial number is required");
 
@@ -327,7 +332,7 @@ export const stockAuditService = {
     const existingLine = await stockAuditRepository.findLineBySerial(sessionId, serial.id);
     if (existingLine) {
       if (existingLine.status === "pending") {
-        await stockAuditRepository.markLineCounted(existingLine.id, userId);
+        const updated = await stockAuditRepository.markLineCounted(existingLine.id, userId);
         await auditService.log({
           tenantId,
           userId,
@@ -336,7 +341,12 @@ export const stockAuditService = {
           entityId: existingLine.id,
           metadata: { sessionId, sessionNo: session.sessionNo, serialNo: serial.serialNo },
         });
-        return { kind: "counted", lineId: existingLine.id, serialNo: serial.serialNo };
+        return {
+          kind: "counted",
+          lineId: existingLine.id,
+          serialNo: serial.serialNo,
+          countedStatusCode: updated.countedStatusCode,
+        };
       }
       throw new Error(`Serial ${serial.serialNo} is already recorded on this count`);
     }
@@ -375,7 +385,12 @@ export const stockAuditService = {
       metadata: { sessionId, sessionNo: session.sessionNo, serialNo: serial.serialNo },
     });
 
-    return { kind: "surplus", lineId: line.id, serialNo: serial.serialNo };
+    return {
+      kind: "surplus",
+      lineId: line.id,
+      serialNo: serial.serialNo,
+      countedStatusCode: line.countedStatusCode,
+    };
   },
 
   /** Clear Counted flag and reopen for recount (before posting). */

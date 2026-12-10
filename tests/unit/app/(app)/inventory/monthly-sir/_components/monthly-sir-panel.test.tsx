@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 import { MonthlySirPanel } from "@/app/(app)/inventory/monthly-sir/_components/monthly-sir-panel";
@@ -10,6 +10,23 @@ type MockCell = (context: { row: { original: unknown; index: number } }) => Reac
 
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ push: jest.fn(), refresh: jest.fn(), replace: jest.fn() }),
+}));
+
+jest.mock("next/link", () => ({
+  __esModule: true,
+  default: ({
+    children,
+    href,
+    className,
+  }: {
+    children: ReactNode;
+    href: string;
+    className?: string;
+  }) => (
+    <a href={href} className={className}>
+      {children}
+    </a>
+  ),
 }));
 
 // @tanstack/react-table ships ESM that Jest cannot load. The stand-in still
@@ -73,6 +90,7 @@ const noButtons: MonthlySirCapabilities = {
   canUpload: false,
   canGenerateVariance: false,
   canOpenPcount: false,
+  canRecount: false,
   canApprove: false,
 };
 
@@ -101,7 +119,6 @@ function renderPanel(capabilities: MonthlySirCapabilities) {
         totalPages: 1,
       }}
       branches={[branch]}
-      tab="all"
       branchId={branch.id}
       capabilities={capabilities}
       initialAllowance={closedAllowance}
@@ -110,23 +127,40 @@ function renderPanel(capabilities: MonthlySirCapabilities) {
   );
 }
 
+function expectFileActionsHidden(scope: {
+  queryByRole: typeof screen.queryByRole;
+}) {
+  expect(scope.queryByRole("button", { name: "Upload P-COUNT" })).not.toBeInTheDocument();
+  expect(scope.queryByRole("button", { name: "New Request" })).not.toBeInTheDocument();
+  expect(
+    scope.queryByRole("button", { name: "Request to upload P-COUNT" }),
+  ).not.toBeInTheDocument();
+  expect(scope.queryByRole("button", { name: "Download template" })).not.toBeInTheDocument();
+  expect(scope.queryByRole("button", { name: "Scan serials" })).not.toBeInTheDocument();
+  expect(scope.queryByRole("button", { name: "Scan serial numbers" })).not.toBeInTheDocument();
+}
+
 describe("Monthly SIR panel buttons", () => {
-  it("does not show upload when the role only has View", () => {
+  it("does not show upload when the role only has View", async () => {
     renderPanel(noButtons);
 
-    expect(screen.queryByRole("button", { name: "Upload P-COUNT" })).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Request to upload P-COUNT" }),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Download template" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Scan serials" })).not.toBeInTheDocument();
+    expectFileActionsHidden(screen);
+
+    fireEvent.click(screen.getByRole("button", { name: "View details" }));
+    const dialog = await screen.findByRole("dialog", { name: "PC-1" });
+    expectFileActionsHidden(within(dialog));
   });
 
-  it("keeps upload, including Request to upload, when that checkbox is on", () => {
+  it("keeps upload on an approved count when that checkbox is on", async () => {
     renderPanel({ ...noButtons, canUpload: true });
 
-    expect(screen.getByRole("button", { name: "Request to upload P-COUNT" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Upload P-COUNT" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New Request" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Scan serials" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Scan serial numbers" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "View details" }));
+    const dialog = await screen.findByRole("dialog", { name: "PC-1" });
+    expect(within(dialog).getByRole("button", { name: "Upload P-COUNT" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Scan serials" })).not.toBeInTheDocument();
   });
 });

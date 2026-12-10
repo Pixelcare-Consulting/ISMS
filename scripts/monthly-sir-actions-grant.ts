@@ -2,12 +2,14 @@
  * New Monthly SIR / P-COUNT action permissions.
  * A role with View receives the buttons it can already use.
  * Approve is only for a role that also has Branch inventory Manage.
+ * Recount is not granted here. View does not include it, and an admin assigns it.
  * Nothing else in the catalog is touched.
  */
 import {
   INVENTORY_MANAGE_SLUG,
   MONTHLY_SIR_APPROVE_SLUG,
   MONTHLY_SIR_PERMISSION_CATALOG,
+  MONTHLY_SIR_RECOUNT_SLUG,
   MONTHLY_SIR_VIEW_SLUG,
 } from "../src/features/monthly-sir/constants/monthly-sir-permissions";
 
@@ -23,7 +25,9 @@ export interface MonthlySirActionGrant {
 
 export const MONTHLY_SIR_ACTION_GRANTS: readonly MonthlySirActionGrant[] =
   MONTHLY_SIR_PERMISSION_CATALOG.filter(
-    (permission) => permission.slug !== MONTHLY_SIR_VIEW_SLUG,
+    (permission) =>
+      permission.slug !== MONTHLY_SIR_VIEW_SLUG &&
+      permission.slug !== MONTHLY_SIR_RECOUNT_SLUG,
   ).map((permission) => ({
     slug: permission.slug,
     name: permission.name,

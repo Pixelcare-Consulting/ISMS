@@ -20,7 +20,6 @@ import type { TablePageSize } from "@/components/data-table/table-page-size";
 import { uniqueSearchSuggestions } from "@/components/data-table/table-search-bar";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -68,7 +67,6 @@ interface SerialListScreenProps {
   seriesOptions: BranchInventorySeriesOption[];
   /** Selected series id. Omitted means All series. */
   seriesId?: string;
-  initialOffPlanogram?: boolean;
   limit: number;
   approvalBranchIds: string[] | null;
   /** Server already checked inventory.change_to_stock. */
@@ -232,7 +230,6 @@ function SerialListBody({
   sku,
   seriesOptions,
   seriesId,
-  initialOffPlanogram = false,
   limit,
   singleBranch = false,
   offPlanogramCount,
@@ -243,7 +240,6 @@ function SerialListBody({
 }: SerialListScreenProps) {
   const router = useRouter();
   const [query, setQuery] = useState(q);
-  const [offPlanogramOnly, setOffPlanogramOnly] = useState(initialOffPlanogram);
   const urlQueryRef = useRef(q);
   const [selected, setSelected] = useState<SelectedSerial[]>([]);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -336,7 +332,6 @@ function SerialListBody({
       sku?: string;
       page?: number;
       limit?: number;
-      offPlanogram?: boolean;
       /** Null clears the series. Omitted keeps the current series. */
       series?: string | null;
     }) =>
@@ -347,10 +342,9 @@ function SerialListBody({
         sku: next.sku,
         page: next.page,
         limit: next.limit ?? limit,
-        offPlanogram: next.offPlanogram ?? offPlanogramOnly,
         series: next.series === null ? undefined : (next.series ?? seriesId),
       }),
-    [branchId, limit, offPlanogramOnly, seriesId],
+    [branchId, limit, seriesId],
   );
 
   useEffect(() => {
@@ -398,20 +392,6 @@ function SerialListBody({
     }
     setConfirmKind(confirmKindFor(source));
     setConfirmOpen(true);
-  }
-
-  function toggleOffPlanogram(checked: boolean) {
-    setOffPlanogramOnly(checked);
-    router.push(
-      hrefFor({
-        q: query.trim(),
-        statusCodeId,
-        sku,
-        page: 1,
-        offPlanogram: checked,
-      }),
-      { scroll: false },
-    );
   }
 
   function selectSeries(value: string) {
@@ -762,6 +742,16 @@ function SerialListBody({
         offPlanogramCount={offPlanogramCount}
         statusAmounts={statusAmounts}
         unreadByCode={unreadByCode}
+        filter={{
+          selectedCode: selectedStatusCode,
+          hrefFor: (code) =>
+            hrefFor({
+              q: query.trim(),
+              statusCodeId: statusMenu.find((option) => option.code === code)?.id,
+              sku,
+              page: 1,
+            }),
+        }}
       />
 
       {seriesSummary ? <div className="motion-reduce:transition-none">{seriesSummary}</div> : null}
@@ -844,32 +834,6 @@ function SerialListBody({
               </SelectContent>
             </Select>
             <Select
-              value={statusCodeId ?? "all"}
-              onValueChange={(value) => {
-                router.push(
-                  hrefFor({
-                    q: query.trim(),
-                    statusCodeId: value === "all" ? undefined : value,
-                    sku,
-                    page: 1,
-                  }),
-                  { scroll: false },
-                );
-              }}
-            >
-              <SelectTrigger aria-label="Filter by status" className="w-11rem">
-                <SelectValue placeholder="All statuses" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All statuses</SelectItem>
-                {statusMenu.map((option) => (
-                  <SelectItem key={option.id} value={option.id}>
-                    {option.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
               value={sku ?? "all"}
               onValueChange={(value) => {
                 router.push(
@@ -895,17 +859,6 @@ function SerialListBody({
                 ))}
               </SelectContent>
             </Select>
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="v2-branch-off-planogram"
-                checked={offPlanogramOnly}
-                aria-label="Off-planogram only"
-                onCheckedChange={(checked) => toggleOffPlanogram(checked === true)}
-              />
-              <Label htmlFor="v2-branch-off-planogram" className="font-normal">
-                Off-planogram only
-              </Label>
-            </div>
           </>
         }
        

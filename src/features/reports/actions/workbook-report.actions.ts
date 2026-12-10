@@ -4,11 +4,15 @@ import { branchService } from "@/features/branches/services/branch.service";
 import { manilaTodayIso } from "@/features/orders/utils/manila-calendar";
 import { INVENTORY_REPORT_ACCESS, SALES_REPORT_ACCESS } from "@/features/reports/constants/report-access";
 import {
-  narrowBranchScope,
   resolveReportBranchScope,
   type UnassignedBranchRule,
 } from "@/features/reports/lib/report-branch-scope";
 import { reportPeriodLabel, reportPersonName } from "@/features/reports/lib/report-display";
+import {
+  varianceDateInputs,
+  varianceDealerOptions,
+  varianceExportBranchIds,
+} from "@/features/reports/lib/variance-report-filters";
 import {
   parseReportDateRange,
   requireBoundedReportRange,
@@ -117,49 +121,47 @@ export async function exportBranchReturnReportCsvAction(input?: { from?: string;
   };
 }
 
-export async function listVarianceReportBranchesAction() {
+export async function listVarianceReportDealersAction() {
   const session = await requireAnyPermission([...INVENTORY_REPORT_ACCESS]);
   const scope = await resolveReportBranchIds(session, "ALL_BRANCHES");
-  const all = await branchService.listBranches(session.user.tenantId);
-  const branches = scope === undefined ? all : all.filter((branch) => scope.includes(branch.id));
-  return branches.map((branch) => ({
-    id: branch.id,
-    name: branch.name,
-    dealerId: branch.dealer?.id ?? null,
-    dealerName: branch.dealer?.name ?? null,
-  }));
+  const branches = await branchService.listBranches(session.user.tenantId);
+  return varianceDealerOptions(
+    branches.map((branch) => ({
+      id: branch.id,
+      dealerId: branch.dealer?.id ?? null,
+      dealerName: branch.dealer?.name ?? null,
+    })),
+    scope,
+  );
 }
 
-export async function exportVarianceReportXlsxAction(input?: {
-  branchId?: string;
-  dealerId?: string;
-  from?: string;
-  to?: string;
-}) {
+export async function exportVarianceReportXlsxAction(input?: { from?: string; to?: string; dealerId?: string }) {
   const session = await requireAnyPermission([...INVENTORY_REPORT_ACCESS]);
-  const parsed = parseReportDateRange(input?.from, input?.to);
+  const dates = varianceDateInputs("CUSTOM", input?.from ?? "", input?.to ?? "");
+  if ("error" in dates) return { error: dates.error };
+  const parsed = parseReportDateRange(dates.from, dates.to);
   if (!parsed.ok) return { error: parsed.error };
 
   const scope = await resolveReportBranchIds(session, "ALL_BRANCHES");
-  const dealerId = input?.dealerId?.trim() || undefined;
-  let dealerScope = scope;
-  if (dealerId) {
-    const all = await branchService.listBranches(session.user.tenantId);
-    const ofDealer = all.filter((branch) => branch.dealer?.id === dealerId).map((branch) => branch.id);
-    dealerScope = scope === undefined ? ofDealer : ofDealer.filter((id) => scope.includes(id));
-  }
-
-  const requestedId = input?.branchId?.trim() || undefined;
-  const branchIds = narrowBranchScope(dealerScope, requestedId);
-  if (branchIds === null) return { error: "Branch is outside your assigned area or the chosen dealer." };
+  const branches = await branchService.listBranches(session.user.tenantId);
+  const narrowed = varianceExportBranchIds(
+    branches.map((branch) => ({
+      id: branch.id,
+      dealerId: branch.dealer?.id ?? null,
+      dealerName: branch.dealer?.name ?? null,
+    })),
+    scope,
+    input?.dealerId?.trim() || undefined,
+  );
+  if ("error" in narrowed) return narrowed;
 
   const result = await varianceReportService.generateVarianceWorkbook(
     session.user.tenantId,
     {
-      branchIds,
-      requestedBranch: Boolean(requestedId),
+      branchIds: narrowed.branchIds,
       range: parsed.range,
-      narrowed: Boolean(dealerId || input?.from || input?.to),
+      dealerLabel: narrowed.dealerLabel,
+      periodLabel: reportPeriodLabel(dates.from, dates.to),
     },
     { generatedBy: reportPersonName(session.user), generatedAt: new Date() },
   );

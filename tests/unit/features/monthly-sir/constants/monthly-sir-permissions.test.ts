@@ -1,7 +1,9 @@
 import { appModules } from "@/config/app-modules";
 import { groupPermissionsByModule } from "@/features/roles/lib/group-permissions-by-module";
 import {
+  INVENTORY_MANAGE_SLUG,
   MONTHLY_SIR_PERMISSION_CATALOG,
+  MONTHLY_SIR_RECOUNT_SLUG,
   MONTHLY_SIR_UPLOAD_SLUG,
   MONTHLY_SIR_VIEW_SLUG,
   resolveMonthlySirCapabilities,
@@ -21,6 +23,7 @@ describe("Monthly SIR permission card", () => {
       "Upload with free slots",
       "Generate variance",
       "Open P-Count",
+      "Recount",
       "Approve",
     ]);
     expect(
@@ -47,6 +50,7 @@ describe("Monthly SIR permission card", () => {
       "Upload P-COUNT",
       "Generate variance",
       "Open P-Count",
+      "Recount",
       "Approve",
     ]);
   });
@@ -57,5 +61,14 @@ describe("Monthly SIR permission card", () => {
     expect(
       resolveMonthlySirCapabilities([MONTHLY_SIR_VIEW_SLUG, MONTHLY_SIR_UPLOAD_SLUG]).canUpload,
     ).toBe(true);
+  });
+
+  it("requires the recount checkbox and does not treat View or inventory manage as recount", () => {
+    expect(MONTHLY_SIR_PERMISSION_CATALOG.map((permission) => permission.slug)).toContain(
+      MONTHLY_SIR_RECOUNT_SLUG,
+    );
+    expect(resolveMonthlySirCapabilities([MONTHLY_SIR_VIEW_SLUG]).canRecount).toBe(false);
+    expect(resolveMonthlySirCapabilities([INVENTORY_MANAGE_SLUG]).canRecount).toBe(false);
+    expect(resolveMonthlySirCapabilities([MONTHLY_SIR_RECOUNT_SLUG]).canRecount).toBe(true);
   });
 });

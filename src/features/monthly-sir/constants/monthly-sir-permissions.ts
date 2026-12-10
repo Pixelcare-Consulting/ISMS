@@ -9,6 +9,8 @@ export const MONTHLY_SIR_UPLOAD_SLUG = "inventory.monthly_sir.upload";
 export const MONTHLY_SIR_GENERATE_VARIANCE_SLUG =
   "inventory.monthly_sir.generate_variance";
 export const MONTHLY_SIR_OPEN_PCOUNT_SLUG = "inventory.monthly_sir.open_pcount";
+/** Recount a variance line on an open P-Count. View does not include this. */
+export const MONTHLY_SIR_RECOUNT_SLUG = "inventory.monthly_sir.recount";
 /** Approve or reject a request that is waiting on For approval. */
 export const MONTHLY_SIR_APPROVE_SLUG = "inventory.monthly_sir.approve";
 
@@ -28,6 +30,10 @@ export const MONTHLY_SIR_PERMISSION_CATALOG = [
     name: "Generate Monthly SIR variance",
   },
   { slug: MONTHLY_SIR_OPEN_PCOUNT_SLUG, name: "Open Monthly SIR P-Count" },
+  {
+    slug: MONTHLY_SIR_RECOUNT_SLUG,
+    name: "Recount a variance line on an open P-Count",
+  },
   { slug: MONTHLY_SIR_APPROVE_SLUG, name: "Approve Monthly SIR" },
 ] as const;
 
@@ -49,6 +55,7 @@ export const MONTHLY_SIR_ACTION_CAPABILITIES = {
   canUpload: MONTHLY_SIR_UPLOAD_SLUG,
   canGenerateVariance: MONTHLY_SIR_GENERATE_VARIANCE_SLUG,
   canOpenPcount: MONTHLY_SIR_OPEN_PCOUNT_SLUG,
+  canRecount: MONTHLY_SIR_RECOUNT_SLUG,
   canApprove: MONTHLY_SIR_APPROVE_SLUG,
 } as const;
 
@@ -58,6 +65,7 @@ export type MonthlySirCapabilities = {
   canUpload: boolean;
   canGenerateVariance: boolean;
   canOpenPcount: boolean;
+  canRecount: boolean;
   canApprove: boolean;
 };
 
@@ -75,6 +83,7 @@ export function resolveMonthlySirCapabilities(
     canUpload: hasSlug(permissions, MONTHLY_SIR_ACTION_CAPABILITIES.canUpload),
     canGenerateVariance: hasSlug(permissions, MONTHLY_SIR_ACTION_CAPABILITIES.canGenerateVariance),
     canOpenPcount: hasSlug(permissions, MONTHLY_SIR_ACTION_CAPABILITIES.canOpenPcount),
+    canRecount: hasSlug(permissions, MONTHLY_SIR_ACTION_CAPABILITIES.canRecount),
     canApprove: hasSlug(permissions, MONTHLY_SIR_ACTION_CAPABILITIES.canApprove),
   };
 }

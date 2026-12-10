@@ -63,7 +63,7 @@ function resolveReportsDescription(pathname: string): string {
     return "Service returns and replacements, with the service center and the problem.";
   }
   if (pathname.startsWith("/reports/variance-discrepancy")) {
-    return "The latest closed stock count for one branch, including units that matched.";
+    return "Closed stock counts you can see, including units that matched. Filter by when the count closed, and by one dealer or all dealers.";
   }
   if (pathname.startsWith("/reports/consolidated-discrepancy")) {
     return "Closed stock-count lines for the branches you can see, over the dates you choose.";

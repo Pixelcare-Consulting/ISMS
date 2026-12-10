@@ -18,6 +18,7 @@ import {
 } from "@/lib/auth/permissions";
 import { aorService } from "@/features/aors/services/aor.service";
 import { branchRepository } from "@/features/branches/repositories/branch.repository";
+import { MONTHLY_SIR_RECOUNT_SLUG } from "@/features/monthly-sir/constants/monthly-sir-permissions";
 import { STOCK_COUNT_PERMISSION_MESSAGE } from "@/features/stock-audit/constants/stock-count-permissions";
 import { stockAuditService } from "@/features/stock-audit/services/stock-audit.service";
 import type {
@@ -208,6 +209,11 @@ export async function scanStockCountSerialAction(input: unknown) {
 export async function recountStockCountLineAction(sessionId: string, lineId: string) {
   const { error, session } = await requireStockCountManage();
   if (error || !session) return { error: error ?? STOCK_COUNT_PERMISSION_MESSAGE };
+  if (!hasPermission(session.user.permissions, MONTHLY_SIR_RECOUNT_SLUG)) {
+    return {
+      error: "You need the Recount permission to recount a variance on an open P-Count.",
+    };
+  }
 
   try {
     await stockAuditService.recountLine(

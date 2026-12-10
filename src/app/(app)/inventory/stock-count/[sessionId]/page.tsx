@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { StockCountDetailPanel } from "@/app/(app)/inventory/stock-count/_components/stock-count-detail-panel";
+import { resolveMonthlySirCapabilities } from "@/features/monthly-sir/constants/monthly-sir-permissions";
 import { stockAuditService } from "@/features/stock-audit/services/stock-audit.service";
 import { requirePermission } from "@/lib/auth/permissions";
 
@@ -21,5 +22,11 @@ export default async function StockCountDetailPage({
   );
   if (!session) notFound();
 
-  return <StockCountDetailPanel session={session} />;
+  return (
+    <StockCountDetailPanel
+      session={session}
+      capabilities={resolveMonthlySirCapabilities(auth.user.permissions)}
+      canViewReports={auth.user.permissions.includes("reports.view")}
+    />
+  );
 }

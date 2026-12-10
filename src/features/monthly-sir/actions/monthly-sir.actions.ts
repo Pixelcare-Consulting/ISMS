@@ -14,6 +14,10 @@ import {
   MONTHLY_SIR_VIEW_SLUG,
 } from "@/features/monthly-sir/constants/monthly-sir-permissions";
 import {
+  parseMonthlySirMonth,
+  parseMonthlySirStage,
+} from "@/features/monthly-sir/lib/monthly-sir-workflow";
+import {
   createMonthlySirRequestSchema,
   monthlySirScansSchema,
   monthlySirUploadSchema,
@@ -25,6 +29,7 @@ import {
   hasPermission,
   requirePermission,
 } from "@/lib/auth/permissions";
+import { parseListSearch } from "@/lib/shared/pagination";
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
@@ -61,6 +66,12 @@ export async function listMonthlySirRequestsAction(input?: {
   branchId?: string;
   page?: number;
   limit?: number;
+  /** `YYYY-MM` in Asia/Manila. Blank or invalid keeps every period. */
+  month?: string;
+  /** Branch name, branch code, session number, or purpose. */
+  q?: string;
+  /** Table chip. Pending SAP is not a chip; unknown values mean all. */
+  stage?: string;
 }) {
   const session = await requirePermission(MONTHLY_SIR_VIEW_SLUG);
   return monthlySirService.list(
@@ -70,6 +81,9 @@ export async function listMonthlySirRequestsAction(input?: {
     {
       branchId: input?.branchId || undefined,
       status: input?.tab === "approval" ? "pending" : undefined,
+      month: parseMonthlySirMonth(input?.month),
+      q: parseListSearch(input?.q),
+      stage: parseMonthlySirStage(input?.stage),
       page: input?.page,
       limit: parseTablePageSize(input?.limit),
     },

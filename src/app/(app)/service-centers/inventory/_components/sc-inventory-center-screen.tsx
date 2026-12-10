@@ -8,6 +8,7 @@ import { V2StatStrip } from "@/app/(app)/inventory/v2/_components/v2-stat-strip"
 import { V2TealLink } from "@/app/(app)/inventory/v2/_components/v2-teal-link";
 import { ScInventoryUnitDrawer } from "@/app/(app)/service-centers/inventory/_components/sc-inventory-unit-drawer";
 import { scInventoryHref } from "@/app/(app)/service-centers/inventory/links";
+import { TableDateRangeFilter } from "@/components/data-table/table-date-range-filter";
 import type { TablePageSize } from "@/components/data-table/table-page-size";
 import { uniqueSearchSuggestions } from "@/components/data-table/table-search-bar";
 import {
@@ -24,6 +25,7 @@ import type {
 } from "@/features/service-center-ops/actions/sc-inventory.actions";
 import { DataTable, type DataTableColumn, type DataTableFeatures } from "@/lib/data-table";
 import type { PaginatedResult } from "@/lib/shared/pagination";
+import { hasDateRangeFilter, type DateRangeFilter } from "@/utils/date-range-filter";
 
 interface ScInventoryCenterScreenProps {
   center: ScInventoryOverviewDto["centers"][number];
@@ -37,13 +39,23 @@ interface ScInventoryCenterScreenProps {
   statusCodeId?: string;
   sku?: string;
   locationId?: string;
+  /** DR date range from the address bar. */
+  dates: DateRangeFilter;
   /** Series chosen on the center list. */
   seriesId?: string;
   limit: number;
   seriesSummary?: ReactNode;
 }
 
-type Filters = { q?: string; statusCodeId?: string; sku?: string; locationId?: string; page?: number; limit?: number };
+type Filters = {
+  q?: string;
+  statusCodeId?: string;
+  sku?: string;
+  locationId?: string;
+  dates?: DateRangeFilter;
+  page?: number;
+  limit?: number;
+};
 
 const unitColumn = createColumnHelper<DataTableFeatures, ScInventoryUnitDto>();
 const SEARCH_DEBOUNCE_MS = 300;
@@ -90,6 +102,7 @@ export function ScInventoryCenterScreen({
   statusCodeId,
   sku,
   locationId,
+  dates,
   seriesId,
   limit,
   seriesSummary,
@@ -108,6 +121,7 @@ export function ScInventoryCenterScreen({
         statusCodeId: next.statusCodeId,
         sku: next.sku,
         locationId: next.locationId,
+        dates: next.dates,
         page: next.page,
         limit: next.limit ?? limit,
         series: seriesId,
@@ -115,7 +129,7 @@ export function ScInventoryCenterScreen({
     [center.id, limit, seriesId],
   );
 
-  const current: Filters = { q: query.trim(), statusCodeId, sku, locationId };
+  const current: Filters = { q: query.trim(), statusCodeId, sku, locationId, dates };
   function go(next: Partial<Filters>) {
     router.push(hrefFor({ ...current, page: 1, ...next }), { scroll: false });
   }
@@ -131,18 +145,18 @@ export function ScInventoryCenterScreen({
     const handle = window.setTimeout(() => {
       const next = query.trim();
       if (next === q) return;
-      router.push(hrefFor({ q: next, statusCodeId, sku, locationId, page: 1 }), { scroll: false });
+      router.push(hrefFor({ q: next, statusCodeId, sku, locationId, dates, page: 1 }), { scroll: false });
     }, SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(handle);
-  }, [hrefFor, locationId, q, query, router, sku, statusCodeId]);
+  }, [dates, hrefFor, locationId, q, query, router, sku, statusCodeId]);
 
+  const selectedStatus = statusOptions.find((option) => option.id === statusCodeId);
+  // The selected status keeps its card even with no units left, so the filter stays visible.
+  const statusCards =
+    selectedStatus && !statuses.some((status) => status.code === selectedStatus.code)
+      ? [...statuses, { ...selectedStatus, count: 0 }]
+      : statuses;
   // A filtered value that has no units any more still shows, so the menu matches the URL.
-  const statusMenu = useMemo(() => {
-    const present = new Set(statuses.map((status) => status.code));
-    return statusOptions
-      .filter((option) => present.has(option.code) || option.id === statusCodeId)
-      .map((option) => ({ value: option.id, label: option.name }));
-  }, [statusCodeId, statusOptions, statuses]);
   const modelMenu = useMemo(() => {
     const options = modelOptions.map((model) => ({ value: model.sku, label: model.sku }));
     return sku && !options.some((option) => option.value === sku) ? [...options, { value: sku, label: sku }] : options;
@@ -239,7 +253,7 @@ export function ScInventoryCenterScreen({
     [],
   );
 
-  const filtered = Boolean(q || statusCodeId || sku || locationId);
+  const filtered = Boolean(q || statusCodeId || sku || locationId || hasDateRangeFilter(dates));
 
   return (
     <div className="space-y-5">
@@ -254,10 +268,19 @@ export function ScInventoryCenterScreen({
       </header>
 
       <V2StatStrip
-        statuses={statuses}
+        statuses={statusCards}
         totalUnits={totalUnits}
         statusAmounts={statusAmounts}
         showOffPlanogram={false}
+        filter={{
+          selectedCode: selectedStatus?.code,
+          hrefFor: (code) =>
+            hrefFor({
+              ...current,
+              statusCodeId: statusOptions.find((option) => option.code === code)?.id,
+              page: 1,
+            }),
+        }}
       />
 
       {seriesSummary}
@@ -279,15 +302,16 @@ export function ScInventoryCenterScreen({
           suggestions,
         }}
         pageSize={{ value: limit, onChange: (next: TablePageSize) => go({ limit: next }) }}
+        searchTrailing={
+          <TableDateRangeFilter
+            label="DR date"
+            idPrefix="sc-inventory-dr"
+            value={dates}
+            onChange={(next) => go({ dates: next })}
+          />
+        }
         toolbarActions={
           <>
-            <FilterSelect
-              label="Filter by status"
-              allLabel="All statuses"
-              value={statusCodeId}
-              options={statusMenu}
-              onChange={(value) => go({ statusCodeId: value })}
-            />
             <FilterSelect
               label="Filter by model"
               allLabel="All models"
@@ -319,7 +343,7 @@ export function ScInventoryCenterScreen({
           page: result.page,
           totalPages: result.totalPages,
           itemLabel: "unit",
-          buildHref: (page) => hrefFor({ q, statusCodeId, sku, locationId, page }),
+          buildHref: (page) => hrefFor({ q, statusCodeId, sku, locationId, dates, page }),
         }}
       />
 

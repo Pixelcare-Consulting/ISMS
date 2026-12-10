@@ -6,6 +6,7 @@ import {
   toPaginatedResult,
   type PaginationInput,
 } from "@/lib/shared/pagination";
+import { dateRangeBounds, type DateRangeFilter } from "@/utils/date-range-filter";
 import { SC_INVENTORY_HIDDEN_STATUS_CODES } from "@/features/service-center-ops/lib/sc-inventory-overview";
 
 /**
@@ -33,6 +34,8 @@ export interface ScInventoryUnitFilters {
   seriesId?: string;
   /** Serial, SKU or model name. */
   q?: string;
+  /** The date Aging counts from: the DR date, else when the unit was placed. */
+  drDate?: DateRangeFilter;
 }
 
 function scopeIds(serviceCenterIds: string[] | null, serviceCenterId?: string): string[] | null {
@@ -70,6 +73,46 @@ function scSentOnPulloutSql(): Prisma.Sql {
   ))`;
 }
 
+/**
+ * Conditions keeping the units (`sci`) whose Aging date falls in the range: the DR date of
+ * the latest delivery line, else when the unit was placed. Shared by the cards and the table.
+ */
+function scDrDateConditions(range: DateRangeFilter | undefined): Prisma.Sql[] {
+  const bounds = dateRangeBounds(range);
+  if (!bounds) return [];
+  const anchor = Prisma.sql`COALESCE((
+    SELECT d.sap_doc_date
+    FROM service_center_delivery_lines l
+    INNER JOIN service_center_deliveries d ON d.id = l.delivery_id
+    WHERE l.serial_number_id = sci.serial_number_id
+      AND d.service_center_id = sci.service_center_id
+    ORDER BY l.created_at DESC
+    LIMIT 1
+  ), sci.created_at)`;
+  return [
+    ...(bounds.gte ? [Prisma.sql`${anchor} >= ${bounds.gte}`] : []),
+    ...(bounds.lte ? [Prisma.sql`${anchor} <= ${bounds.lte}`] : []),
+  ];
+}
+
+/** Ids of the units in the date range, for Prisma-built queries. Null means no date filter. */
+async function findScIdsByDrDate(
+  tenantId: string,
+  serviceCenterIds: readonly string[],
+  range: DateRangeFilter | undefined,
+) {
+  const dateConditions = scDrDateConditions(range);
+  if (dateConditions.length === 0) return null;
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT sci.id
+    FROM service_center_inventories sci
+    WHERE sci.tenant_id = ${tenantId}
+      AND sci.service_center_id IN (${Prisma.join([...serviceCenterIds])})
+      AND ${Prisma.join(dateConditions, " AND ")}
+  `;
+  return rows.map((row) => row.id);
+}
+
 /** SC inventory ids of the units sent on a pull-out, for Prisma-built queries. */
 async function findScSentOnPulloutIds(tenantId: string, serviceCenterIds: readonly string[]) {
   if (serviceCenterIds.length === 0) return [];
@@ -88,7 +131,7 @@ export const scInventoryViewRepository = {
   async aggregate(
     tenantId: string,
     serviceCenterIds: string[] | null,
-    filters: { serviceCenterId?: string; seriesId?: string } = {},
+    filters: { serviceCenterId?: string; seriesId?: string; drDate?: DateRangeFilter } = {},
   ) {
     const ids = scopeIds(serviceCenterIds, filters.serviceCenterId);
     if (ids && ids.length === 0) return [];
@@ -97,6 +140,7 @@ export const scInventoryViewRepository = {
       Prisma.sql`sci.tenant_id = ${tenantId}`,
       Prisma.sql`rsc.code NOT IN (${Prisma.join([...SC_INVENTORY_HIDDEN_STATUS_CODES])})`,
       Prisma.sql`NOT ${scSentOnPulloutSql()}`,
+      ...scDrDateConditions(filters.drDate),
     ];
     if (ids) conditions.push(Prisma.sql`sci.service_center_id IN (${Prisma.join(ids)})`);
     if (filters.seriesId) conditions.push(Prisma.sql`pm.series_id = ${filters.seriesId}`);
@@ -150,11 +194,14 @@ export const scInventoryViewRepository = {
     if (!ids || ids.length === 0) return toPaginatedResult([], 0, page, limit);
 
     const q = filters.q?.trim();
-    const sentIds = await findScSentOnPulloutIds(tenantId, ids);
+    const [sentIds, datedIds] = await Promise.all([
+      findScSentOnPulloutIds(tenantId, ids),
+      findScIdsByDrDate(tenantId, ids, filters.drDate),
+    ]);
     const where: Prisma.ServiceCenterInventoryWhereInput = {
       tenantId,
       serviceCenterId: { in: ids },
-      ...(sentIds.length > 0 ? { id: { notIn: sentIds } } : {}),
+      id: { notIn: sentIds, ...(datedIds ? { in: datedIds } : {}) },
       statusCode: { code: { notIn: [...SC_INVENTORY_HIDDEN_STATUS_CODES] } },
       ...(filters.statusCodeId ? { statusCodeId: filters.statusCodeId } : {}),
       ...(filters.serviceCenterLocationId ? { serviceCenterLocationId: filters.serviceCenterLocationId } : {}),

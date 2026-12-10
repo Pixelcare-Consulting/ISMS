@@ -262,7 +262,7 @@ export const appModules: AppModule[] = [
     navPermission: "inventory.monthly_sir.view",
     area: "Inventory",
     description:
-      "Opens Monthly SIR (P-COUNT, PCount) in Inventory. Download template, Scan serials, Upload P-COUNT, Generate variance, Open P-Count, and Approve each follow their own checkbox. Upload P-COUNT also covers Request to upload. Without Manage inventory, the upload budget is the scheduled Manila days or the monthly free slots.",
+      "Opens Monthly SIR (P-COUNT, PCount) in Inventory. Download template, Scan serials, Upload P-COUNT, Generate variance, Open P-Count, Recount, and Approve each follow their own checkbox. Recount lets someone recount a variance line on an open P-Count. Upload P-COUNT also covers Request to upload. Without Manage inventory, the upload budget is the scheduled Manila days or the monthly free slots.",
     actions: [
       { value: "view", label: "View" },
       { value: "download_template", label: "Download template" },
@@ -272,6 +272,7 @@ export const appModules: AppModule[] = [
       { value: "upload_slots", label: "Upload with free slots" },
       { value: "generate_variance", label: "Generate variance" },
       { value: "open_pcount", label: "Open P-Count" },
+      { value: "recount", label: "Recount" },
       { value: "approve", label: "Approve" },
     ],
   },

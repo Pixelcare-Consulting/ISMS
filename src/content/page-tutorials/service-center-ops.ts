@@ -18,7 +18,7 @@ export const SC_INVENTORY_PAGE_TUTORIAL: PageTutorialContent = {
       title: "How to use it",
       bullets: [
         "Pick a series to narrow the cards, the series panel and the service center list.",
-        "Open a service center to see its status totals and every unit. Filter by status, model or location, or search a serial.",
+        "Open a service center to see its status totals and every unit. Click a status card to filter by it, filter by model, location or DR date, or search a serial.",
         "Open a unit to see its location, DR number, DR date and aging (days since the DR date).",
         "Statuses cannot be changed here. Units arrive as DIT through Check SAP on Deliveries, become STK when accepted under Deliveries, and leave through sales and pull-outs.",
         "You only see service centers in your area of responsibility.",
