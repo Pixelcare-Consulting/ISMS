@@ -471,3 +471,30 @@ it("applies the next document of a split order after every unit of the first was
     order: { sapDocEntries: { isEmpty: false } },
   });
 });
+
+it("still ignores a rejected delivery of an order that was not split", async () => {
+  sapWith();
+  mockPrisma.branchDelivery.findMany.mockImplementation(
+    async ({ where }: { where: { order?: { orderNumber?: unknown } } }) =>
+      where.order?.orderNumber
+        ? [
+            {
+              id: "del1",
+              statusCode: { code: "rejected" },
+              order: {
+                orderNumber: "ITR#2026-10-89938",
+                sapDocType: "ITR",
+                sapDocEntry: 368865,
+                sapDocEntries: [368865],
+              },
+            },
+          ]
+        : [],
+  );
+
+  const result = await runSapCopyToFollow("t1");
+
+  expect(result).toMatchObject({ applied: 0, failed: 0, flagged: 0 });
+  expect(mockPrisma.deliverySapDocument.create).not.toHaveBeenCalled();
+  expect(request.mock.calls.filter(([arg]) => arg.path.startsWith("/StockTransfers("))).toHaveLength(0);
+});

@@ -120,6 +120,24 @@ describe("postSapOrderDocuments", () => {
     expect(quantities(posted.map((p) => p.lines))).toEqual([["Ax30"], ["Ax10", "Bx20"], ["Bx5"]]);
   });
 
+  it.each([1, 29, 30])("creates a single document for an order of %i units", async (quantity) => {
+    const sap = fakeSap();
+    const posted = await post([{ itemCode: "A", quantity }]);
+
+    expect(sap.creates()).toBe(1);
+    expect(sap.closed).toEqual([]);
+    expect(posted).toHaveLength(1);
+    expect(quantities([posted[0].lines])).toEqual([[`Ax${quantity}`]]);
+  });
+
+  it("creates a second document from the 31st unit", async () => {
+    const sap = fakeSap();
+    const posted = await post([{ itemCode: "A", quantity: 31 }]);
+
+    expect(sap.creates()).toBe(2);
+    expect(quantities(posted.map((p) => p.lines))).toEqual([["Ax30"], ["Ax1"]]);
+  });
+
   it("closes the documents already created when SAP refuses a later one", async () => {
     const sap = fakeSap({ failCreateAt: 3 });
 

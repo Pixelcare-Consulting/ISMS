@@ -175,7 +175,7 @@ async function readDocument(
 
 /**
  * Open deliveries whose order number is among `refs` and whose ITR/SO SAP posted. Includes
- * a delivery rejected on receipt (it has units), which a split order can still add to.
+ * a split order's delivery rejected on receipt (it has units): more can still be added.
  */
 async function openDeliveriesByOrderNumber(
   tenantId: string,
@@ -193,12 +193,15 @@ async function openDeliveriesByOrderNumber(
     },
     select: {
       id: true,
+      statusCode: { select: { code: true } },
       order: { select: { orderNumber: true, sapDocType: true, sapDocEntry: true, sapDocEntries: true } },
     },
   });
   const byRef = new Map<string, OpenDelivery>();
   for (const row of rows) {
     if (!row.order?.sapDocType || row.order.sapDocEntry == null) continue;
+    // The query cannot count the list: a rejected delivery stays closed unless split.
+    if (row.statusCode?.code === "rejected" && orderSapDocEntries(row.order).length < 2) continue;
     byRef.set(row.order.orderNumber, {
       id: row.id,
       orderNumber: row.order.orderNumber,
