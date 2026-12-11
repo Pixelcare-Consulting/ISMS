@@ -1,4 +1,4 @@
-import { ClipboardList, Cloud, Hourglass, ListChecks } from "lucide-react";
+import { ClipboardList, Hourglass, ListChecks } from "lucide-react";
 
 import type {
   MonthlySirStageFilter,
@@ -13,7 +13,7 @@ interface MonthlySirKpiCardsProps {
   hrefFor: (stage: MonthlySirStageFilter) => string;
 }
 
-const CARD_STAGES = ["for_approval", "in_progress", "pending_sap"] as const;
+const CARD_STAGES = ["for_approval", "in_progress"] as const;
 
 export function MonthlySirKpiCards({ summary, stage, hrefFor }: MonthlySirKpiCardsProps) {
   const items: KpiCardItem[] = [
@@ -37,13 +37,6 @@ export function MonthlySirKpiCards({ summary, stage, hrefFor }: MonthlySirKpiCar
       value: summary.inProgress,
       hint: "Approved counts still open",
       icon: <ListChecks aria-hidden="true" />,
-    },
-    {
-      key: "pending_sap",
-      label: "Pending SAP",
-      value: summary.pendingSap,
-      hint: "Posted and waiting on SAP",
-      icon: <Cloud aria-hidden="true" />,
     },
   ];
 

@@ -17,16 +17,16 @@ export const PCOUNT_DASHBOARD_PAGE_TUTORIAL: PageTutorialContent = {
     {
       title: "How to use it",
       bullets: [
-        "KPI cards show branches done this month, counts still open, ready to post, and posted with SAP still pending.",
+        "KPI cards show branches done this month, counts still open, counts ready to post, and posted counts.",
         "Filter by dealer and month, then Export to Excel for a progress matrix.",
-        "Open a dealer card row to see last count details, session history, and SAP document refs.",
-        "Use Open latest session to continue Counting → Posting. Post differences appears only when a session is ready and you can manage inventory.",
+        "Open a dealer card row to see last count details and session history.",
+        "Use Open latest session to continue counting or posting. Post differences corrects branch stock and does not send anything to SAP.",
       ],
     },
     {
       title: "Related screens",
       description:
-        "Inventory → P-Count runs sessions. Reports → P-Count lists closed sessions historically. Progress here counts a branch as done when its latest qualifying session is Closed or Posted · pending SAP.",
+        "Inventory → P-Count runs sessions. Reports → P-Count lists closed sessions historically. Progress here counts a branch as done when its latest qualifying session is Closed or Posted.",
     },
   ],
 };

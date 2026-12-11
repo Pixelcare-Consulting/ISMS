@@ -6,6 +6,7 @@ import { parseTablePageSize } from "@/components/data-table/table-page-size";
 import { aorService } from "@/features/aors/services/aor.service";
 import { branchRepository } from "@/features/branches/repositories/branch.repository";
 import {
+  MONTHLY_SIR_APPROVE_EXTRA_SLUG,
   MONTHLY_SIR_APPROVE_SLUG,
   MONTHLY_SIR_DOWNLOAD_TEMPLATE_SLUG,
   MONTHLY_SIR_GENERATE_VARIANCE_SLUG,
@@ -27,6 +28,7 @@ import {
 import { monthlySirService } from "@/features/monthly-sir/services/monthly-sir.service";
 import {
   hasPermission,
+  requireAnyPermission,
   requirePermission,
 } from "@/lib/auth/permissions";
 import { parseListSearch } from "@/lib/shared/pagination";
@@ -70,7 +72,7 @@ export async function listMonthlySirRequestsAction(input?: {
   month?: string;
   /** Branch name, branch code, session number, or purpose. */
   q?: string;
-  /** Table chip. Pending SAP is not a chip; unknown values mean all. */
+  /** Table chip. Unknown values mean all. */
   stage?: string;
 }) {
   const session = await requirePermission(MONTHLY_SIR_VIEW_SLUG);
@@ -158,7 +160,10 @@ export async function createMonthlySirRequestAction(input: unknown) {
 }
 
 export async function reviewMonthlySirRequestAction(input: unknown) {
-  const session = await requirePermission(MONTHLY_SIR_APPROVE_SLUG);
+  const session = await requireAnyPermission([
+    MONTHLY_SIR_APPROVE_SLUG,
+    MONTHLY_SIR_APPROVE_EXTRA_SLUG,
+  ]);
   const parsed = reviewMonthlySirRequestSchema.safeParse(input);
   if (!parsed.success) return { error: "Invalid review details" };
   try {
@@ -166,6 +171,7 @@ export async function reviewMonthlySirRequestAction(input: unknown) {
       tenantId: session.user.tenantId,
       userId: session.user.id,
       unrestricted: isUnrestricted(session.user.permissions),
+      permissions: session.user.permissions,
       requestId: parsed.data.requestId,
       decision: parsed.data.decision,
       remarks: parsed.data.remarks,

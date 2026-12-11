@@ -63,8 +63,8 @@ function investigationMessage(
 }
 
 /**
- * Posted locally. A SAP document number is stated only when one is stored.
- * Pending SAP is stated only while the variance is waiting on handoff.
+ * Posted locally. A stored SAP document number is included when one exists.
+ * sap_handoff means the local correction already finished and the variance is closed.
  */
 function adjustmentMessage(
   variance: StockCountSessionDetailDto["variances"][number],
@@ -72,7 +72,7 @@ function adjustmentMessage(
   const sapDocRef = variance.sapDocRef?.trim();
   if (sapDocRef) return `Adjustment posted. SAP document ${sapDocRef}`;
   if (variance.status === "sap_handoff") {
-    return "Adjustment posted. Pending SAP";
+    return "Adjustment posted. Closed";
   }
   return "Adjustment posted";
 }

@@ -49,7 +49,7 @@ export interface MonthlySirSummaryFilters {
 
 /**
  * Approved / Uploaded stay available when the session is missing.
- * Closed and pending-SAP sessions leave those chips. Mirrors monthlySirMatchesStage.
+ * Closed and locally posted sessions leave those chips. Mirrors monthlySirMatchesStage.
  */
 function sessionStillOnOpenStage(): Prisma.MonthlySirRequestWhereInput {
   return {
@@ -81,14 +81,16 @@ function stageWhere(
           is: { status: { in: [...MONTHLY_SIR_IN_PROGRESS_SESSION_STATUSES] } },
         },
       };
-    case "pending_sap":
-      return { stockCountSession: { is: { status: "adjustment_requested" } } };
     case "for_approval":
       return { status: "pending" };
     case "disapproved":
       return { status: "rejected" };
     case "completed":
-      return { stockCountSession: { is: { status: "closed" } } };
+      return {
+        stockCountSession: {
+          is: { status: { in: [...MONTHLY_SIR_OPEN_STAGE_EXCLUDED_SESSION_STATUSES] } },
+        },
+      };
     case "uploaded":
       return {
         AND: [
@@ -199,13 +201,12 @@ export const monthlySirRepository = {
         where: predicate ? { AND: [where, predicate] } : where,
       });
     };
-    const [total, forApproval, inProgress, pendingSap] = await Promise.all([
+    const [total, forApproval, inProgress] = await Promise.all([
       countStage("all"),
       countStage("for_approval"),
       countStage("in_progress"),
-      countStage("pending_sap"),
     ]);
-    return { total, forApproval, inProgress, pendingSap };
+    return { total, forApproval, inProgress };
   },
 
   /** One grouped count for the current page. Does not load serials. */
@@ -279,6 +280,34 @@ export const monthlySirRepository = {
         usesFreeSlot: data.usesFreeSlot ?? false,
       },
       include: requestInclude,
+    });
+  },
+
+  /**
+   * Approved requests this account created at the branch in the window.
+   * Pending and rejected rows do not use the monthly slot. `usesFreeSlot` is
+   * not required, so a manager's direct start still counts.
+   */
+  countApprovedByRequester(
+    tenantId: string,
+    filters: {
+      requestedById: string;
+      branchId: string;
+      createdAtFrom: Date;
+      createdAtToExclusive: Date;
+    },
+  ) {
+    return prisma.monthlySirRequest.count({
+      where: {
+        tenantId,
+        requestedById: filters.requestedById,
+        branchId: filters.branchId,
+        status: "approved",
+        createdAt: {
+          gte: filters.createdAtFrom,
+          lt: filters.createdAtToExclusive,
+        },
+      },
     });
   },
 

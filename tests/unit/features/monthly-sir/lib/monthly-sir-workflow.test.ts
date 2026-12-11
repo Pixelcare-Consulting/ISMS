@@ -3,6 +3,10 @@ import {
   expectedLineTotalsBySession,
   manilaMonthBounds,
   manilaMonthKey,
+  MONTHLY_SIR_STAGE_FILTERS,
+  MONTHLY_SIR_STAGE_FILTER_LABELS,
+  MONTHLY_SIR_WORKFLOW_STAGE_LABELS,
+  MONTHLY_SIR_WORKFLOW_STAGES,
   monthlySirLineProgress,
   monthlySirMatchesStage,
   monthlySirNextStep,
@@ -82,7 +86,11 @@ describe("monthlySirWorkflowStage", () => {
         sessionStatus: "adjustment_requested",
         uploadedAt,
       }),
-    ).toBe("pending_sap");
+    ).toBe("completed");
+    expect(MONTHLY_SIR_WORKFLOW_STAGES).not.toContain("pending_sap");
+    expect(Object.values(MONTHLY_SIR_WORKFLOW_STAGE_LABELS)).not.toContain(
+      "Pending SAP",
+    );
     expect(
       monthlySirWorkflowStage({
         status: "approved",
@@ -134,17 +142,20 @@ describe("monthlySirMatchesStage", () => {
     expect(monthlySirMatchesStage(approvedOpen, "approved")).toBe(true);
     expect(monthlySirMatchesStage(approvedOpen, "uploaded")).toBe(false);
 
-    const pendingSap = {
+    const postedLocally = {
       status: "approved" as const,
       sessionStatus: "adjustment_requested" as const,
       uploadedAt,
     };
-    expect(monthlySirMatchesStage(pendingSap, "all")).toBe(true);
-    expect(monthlySirMatchesStage(pendingSap, "pending_sap")).toBe(true);
-    expect(monthlySirMatchesStage(pendingSap, "in_progress")).toBe(false);
-    expect(monthlySirMatchesStage(pendingSap, "uploaded")).toBe(false);
-    expect(monthlySirMatchesStage(pendingSap, "approved")).toBe(false);
-    expect(monthlySirMatchesStage(pendingSap, "completed")).toBe(false);
+    expect(monthlySirMatchesStage(postedLocally, "all")).toBe(true);
+    expect(monthlySirMatchesStage(postedLocally, "completed")).toBe(true);
+    expect(monthlySirMatchesStage(postedLocally, "in_progress")).toBe(false);
+    expect(monthlySirMatchesStage(postedLocally, "uploaded")).toBe(false);
+    expect(monthlySirMatchesStage(postedLocally, "approved")).toBe(false);
+    expect(MONTHLY_SIR_STAGE_FILTERS).not.toContain("pending_sap");
+    expect(Object.values(MONTHLY_SIR_STAGE_FILTER_LABELS)).not.toContain(
+      "Pending SAP",
+    );
 
     const closed = {
       status: "approved" as const,
@@ -167,7 +178,7 @@ describe("monthlySirMatchesStage", () => {
       ),
     ).toBe(true);
     expect(parseMonthlySirStage("uploaded")).toBe("uploaded");
-    expect(parseMonthlySirStage("pending_sap")).toBe("pending_sap");
+    expect(parseMonthlySirStage("pending_sap")).toBe("all");
     expect(parseMonthlySirStage("in_progress")).toBe("in_progress");
     expect(parseMonthlySirStage("unknown")).toBe("all");
     expect(parseMonthlySirStage(null)).toBe("all");
@@ -260,7 +271,15 @@ describe("monthlySirNextStep", () => {
         uploadedAt: new Date("2026-03-02T00:00:00.000Z"),
         capabilities: { ...noneCapabilities, canOpenPcount: true },
       }),
-    ).toEqual({ kind: "wait_for_sap", message: "Waiting for SAP" });
+    ).toEqual({ kind: "none", message: "No further action" });
+    expect(
+      monthlySirNextStep({
+        status: "approved",
+        sessionStatus: "adjustment_requested",
+        uploadedAt: new Date("2026-03-02T00:00:00.000Z"),
+        capabilities: { ...noneCapabilities, canGenerateVariance: true },
+      }).kind,
+    ).toBe("generate_variance");
     expect(
       monthlySirNextStep({
         status: "approved",

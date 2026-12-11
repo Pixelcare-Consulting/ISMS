@@ -1,10 +1,12 @@
 import {
   assertPsPcountUploadAllowed,
   isPsPcountUploadDay,
+  PCOUNT_EXTRA_COUNT_MESSAGE,
   pcountMonthWindows,
   PS_PCOUNT_UPLOAD_CLOSED_MESSAGE,
   resolvePcountAllowanceRole,
   resolvePcountUploadAllowance,
+  type PcountAllowanceRole,
 } from "@/features/monthly-sir/lib/pcount-upload-allowance";
 
 /** Build a UTC instant that is `day` of `month`/`year` at noon Asia/Manila. */
@@ -191,11 +193,90 @@ describe("resolvePcountUploadAllowance — PS calendar", () => {
   });
 });
 
+describe("one approved count per account per branch per month", () => {
+  const roles = ["tl", "ps", "unlimited"] as const satisfies readonly PcountAllowanceRole[];
+
+  it("allows the first start", () => {
+    for (const role of roles) {
+      const allowance = resolvePcountUploadAllowance({
+        role,
+        manilaYear: 2026,
+        manilaMonth: 10,
+        manilaDay: 15,
+        approvedInMonth: 0,
+        tlFreeStartsInMonth: 0,
+      });
+      expect(allowance.canDirectUpload).toBe(true);
+      expect(allowance.mustRequest).toBe(false);
+    }
+  });
+
+  it("does not direct-upload a second start by the same account", () => {
+    for (const role of roles) {
+      const allowance = resolvePcountUploadAllowance({
+        role,
+        manilaYear: 2026,
+        manilaMonth: 10,
+        manilaDay: 15,
+        approvedInMonth: 1,
+        tlMonthlyFreeSlots: 2,
+      });
+      expect(allowance.canDirectUpload).toBe(false);
+      expect(allowance.mustRequest).toBe(true);
+      expect(allowance.message).toBe(PCOUNT_EXTRA_COUNT_MESSAGE);
+    }
+  });
+
+  it("does not let another account's approved count block this account", () => {
+    const allowance = resolvePcountUploadAllowance({
+      role: "tl",
+      manilaDay: 12,
+      approvedInMonth: 0,
+      tlFreeStartsInMonth: 0,
+    });
+    expect(allowance.canDirectUpload).toBe(true);
+    expect(allowance.mustRequest).toBe(false);
+  });
+
+  it("stops manage and unrestricted admins after one approved count", () => {
+    const first = resolvePcountUploadAllowance({
+      role: "unlimited",
+      manilaDay: 8,
+      approvedInMonth: 0,
+    });
+    expect(first.unlimited).toBe(true);
+    expect(first.canDirectUpload).toBe(true);
+
+    const second = resolvePcountUploadAllowance({
+      role: "unlimited",
+      manilaDay: 8,
+      approvedInMonth: 1,
+    });
+    expect(second.unlimited).toBe(false);
+    expect(second.canDirectUpload).toBe(false);
+    expect(second.mustRequest).toBe(true);
+    expect(second.message).toBe(PCOUNT_EXTRA_COUNT_MESSAGE);
+  });
+
+  it("keeps a Product Specialist closed day closed before the monthly cap", () => {
+    const closed = resolvePcountUploadAllowance({
+      role: "ps",
+      manilaYear: 2026,
+      manilaMonth: 10,
+      manilaDay: 10,
+      approvedInMonth: 1,
+    });
+    expect(closed.canDirectUpload).toBe(false);
+    expect(closed.message).toBe(PS_PCOUNT_UPLOAD_CLOSED_MESSAGE);
+  });
+});
+
 describe("resolvePcountUploadAllowance — unlimited / none", () => {
-  it("keeps unlimited always on the direct path", () => {
+  it("keeps the first manage or admin count on the direct path", () => {
     const allowance = resolvePcountUploadAllowance({
       role: "unlimited",
       manilaDay: 1,
+      approvedInMonth: 0,
     });
     expect(allowance.unlimited).toBe(true);
     expect(allowance.canDirectUpload).toBe(true);

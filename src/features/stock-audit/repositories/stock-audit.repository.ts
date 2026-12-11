@@ -223,13 +223,19 @@ export const stockAuditRepository = {
     });
   },
 
-  clearLineCounted(lineId: string) {
+  /**
+   * Reopen a line for counting. A supplied P-Count status is stored.
+   * countedStatusCode is never cleared here.
+   */
+  clearLineCounted(lineId: string, countedStatusCode?: string) {
+    const statusCode = countedStatusCode?.trim();
     return prisma.stockCountLine.update({
       where: { id: lineId },
       data: {
         status: "pending",
         countedAt: null,
         countedById: null,
+        ...(statusCode ? { countedStatusCode: statusCode } : {}),
       },
     });
   },

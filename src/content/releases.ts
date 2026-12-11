@@ -68,6 +68,62 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.112.0",
+    date: "2026-12-11",
+    releasedAt: "2026-12-11T13:00:00+08:00",
+    title: "Extra monthly counts and variance",
+    highlights: [],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Each person’s first count at a branch this month starts immediately. Another count by that person at the same branch waits until Accounting approves the extra monthly count.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The variance file shows the system status and the counted status separately, leaves out units that matched, and uses short remarks: missing, surplus, or status mismatch. A rejected line is marked REJECT.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Recounting a missing serial asks for the counted status, so the P-Count column records it.",
+      },
+    ],
+  },
+  {
+    version: "0.111.1",
+    date: "2026-12-11",
+    releasedAt: "2026-12-11T12:00:00+08:00",
+    title: "Clearer stock count statuses",
+    highlights: [],
+    changes: [
+      {
+        type: "improvement",
+        description:
+          "Stock count statuses are easier to read, with a color for each stage.",
+      },
+      {
+        type: "improvement",
+        description: "Starting a count from the stock count list opens Monthly SIR.",
+      },
+    ],
+  },
+  {
+    version: "0.111.0",
+    date: "2026-12-11",
+    releasedAt: "2026-12-11T11:45:00+08:00",
+    title: "P-Count finishes in branch stock",
+    highlights: [],
+    changes: [
+      {
+        type: "fix",
+        description:
+          "Posting a P-Count corrects branch stock and finishes. It does not send anything to SAP. Monthly SIR no longer has a Pending SAP stage.",
+      },
+    ],
+  },
+  {
     version: "0.110.0",
     date: "2026-12-11",
     releasedAt: "2026-12-11T10:00:00+08:00",

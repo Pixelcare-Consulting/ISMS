@@ -8,12 +8,23 @@ import {
   STOCK_VARIANCE_STATUS_LABELS,
   VARIANCE_TYPES,
 } from "@/features/stock-audit/constants/stock-count-workflow";
+import {
+  recountRequiresCountedStatus,
+  type RecountInventoryStatus,
+} from "@/features/stock-audit/lib/recount-status";
 import type { StockCountSessionDetailDto } from "@/features/stock-audit/services/stock-count-session-detail";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/utils/cn";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   DataTable,
   useClientTableSort,
@@ -32,36 +43,63 @@ interface PcountVarianceReportProps {
   sessionStatus: StockCountSessionDetailDto["status"];
   pending: boolean;
   canRecount: boolean;
+  inventoryStatuses: RecountInventoryStatus[];
   onInvestigate: (varianceId: string, notes: string) => void;
   onReject: (varianceId: string, notes: string | undefined) => void;
-  onRecount: (lineId: string) => void;
+  onRecount: (lineId: string, countedStatusCode?: string) => void;
 }
 
 function VarianceNotesField({
   varianceId,
-  lineId,
+  line,
+  varianceType,
   status,
   savedNotes,
   pending,
   recountAllowed,
   canRecount,
+  inventoryStatuses,
   onInvestigate,
   onReject,
   onRecount,
 }: {
   varianceId: string;
-  lineId: string | null;
+  line: VarianceRow["line"];
+  varianceType: string;
   status: VarianceRow["status"];
   savedNotes: string | null;
   pending: boolean;
   recountAllowed: boolean;
   canRecount: boolean;
+  inventoryStatuses: RecountInventoryStatus[];
   onInvestigate: (varianceId: string, notes: string) => void;
   onReject: (varianceId: string, notes: string | undefined) => void;
-  onRecount: (lineId: string) => void;
+  onRecount: (lineId: string, countedStatusCode?: string) => void;
 }) {
   const [notes, setNotes] = useState("");
+  const [statusPromptOpen, setStatusPromptOpen] = useState(false);
+  const [countedStatusCode, setCountedStatusCode] = useState("");
   const canAct = status === "open" || status === "investigating";
+  const lineId = line?.id ?? null;
+  const requiresStatus = line
+    ? recountRequiresCountedStatus({
+        expectedInCount: line.expectedInCount,
+        status: line.status,
+        countedStatusCode: line.countedStatusCode,
+        varianceType,
+      })
+    : false;
+  const chosenStatus = countedStatusCode.trim();
+
+  function submitRecount() {
+    if (!lineId) return;
+    if (requiresStatus && !statusPromptOpen) {
+      setStatusPromptOpen(true);
+      return;
+    }
+    if (requiresStatus && !chosenStatus) return;
+    onRecount(lineId, requiresStatus ? chosenStatus : undefined);
+  }
 
   return (
     <div className="flex flex-col gap-2">
@@ -90,14 +128,40 @@ function VarianceNotesField({
             Reject
           </Button>
           {lineId && recountAllowed && canRecount ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={pending}
-              onClick={() => onRecount(lineId)}
-            >
-              Recount
-            </Button>
+            <>
+              {requiresStatus && statusPromptOpen ? (
+                <Select
+                  value={chosenStatus || undefined}
+                  onValueChange={setCountedStatusCode}
+                >
+                  <SelectTrigger
+                    size="sm"
+                    aria-label="P-Count status"
+                    aria-required={true}
+                    className="w-full min-w-36"
+                  >
+                    <SelectValue placeholder="P-Count status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {inventoryStatuses.map((inventoryStatus) => (
+                      <SelectItem key={inventoryStatus.code} value={inventoryStatus.code}>
+                        {inventoryStatus.code === inventoryStatus.name
+                          ? inventoryStatus.code
+                          : `${inventoryStatus.code} — ${inventoryStatus.name}`}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : null}
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={pending || (requiresStatus && statusPromptOpen && !chosenStatus)}
+                onClick={submitRecount}
+              >
+                Recount
+              </Button>
+            </>
           ) : null}
         </>
       ) : null}
@@ -146,7 +210,6 @@ function varianceStatusClass(status: StockVarianceStatus, sapDocRef: string | nu
     case "rejected":
       return "border-rose-200 bg-rose-50 text-rose-800";
     case "sap_handoff":
-      return "border-violet-200 bg-violet-50 text-violet-800";
     case "closed":
       return sapDocRef?.trim()
         ? "border-emerald-200 bg-emerald-50 text-emerald-800"
@@ -158,16 +221,9 @@ function varianceStatusClass(status: StockVarianceStatus, sapDocRef: string | nu
   }
 }
 
-function sapReference(
-  variance: VarianceRow,
-  sessionStatus: StockCountSessionDetailDto["status"],
-): string {
-  const documentNo = variance.sapDocRef?.trim();
-  if (documentNo) return documentNo;
-  if (variance.status === "sap_handoff" || sessionStatus === "adjustment_requested") {
-    return "Pending SAP";
-  }
-  return "—";
+function varianceStatusLabel(status: StockVarianceStatus): string {
+  if (status === "sap_handoff") return "Closed";
+  return STOCK_VARIANCE_STATUS_LABELS[status];
 }
 
 export function PcountVarianceReport({
@@ -175,6 +231,7 @@ export function PcountVarianceReport({
   sessionStatus,
   pending,
   canRecount,
+  inventoryStatuses,
   onInvestigate,
   onReject,
   onRecount,
@@ -188,7 +245,6 @@ export function PcountVarianceReport({
     serial: (variance) => variance.line?.serialNumber.serialNo ?? null,
     type: (variance) => variance.varianceType,
     status: (variance) => variance.status,
-    sapRef: (variance) => variance.sapDocRef,
   });
 
   const columns = useMemo(() => {
@@ -241,18 +297,8 @@ export function PcountVarianceReport({
               varianceStatusClass(row.original.status, row.original.sapDocRef),
             )}
           >
-            {STOCK_VARIANCE_STATUS_LABELS[row.original.status]}
+            {varianceStatusLabel(row.original.status)}
           </Badge>
-        ),
-      }),
-      varianceColumn.display({
-        id: "sapRef",
-        header: "SAP reference",
-        enableSorting: true,
-        cell: ({ row }) => (
-          <span className="font-mono text-xs">
-            {sapReference(row.original, sessionStatus)}
-          </span>
         ),
       }),
       varianceColumn.display({
@@ -265,12 +311,14 @@ export function PcountVarianceReport({
             <VarianceNotesField
               key={variance.id}
               varianceId={variance.id}
-              lineId={variance.line?.id ?? null}
+              line={variance.line}
+              varianceType={variance.varianceType}
               status={variance.status}
               savedNotes={variance.investigationNotes}
               pending={pending}
               recountAllowed={recountAllowed}
               canRecount={canRecount}
+              inventoryStatuses={inventoryStatuses}
               onInvestigate={onInvestigate}
               onReject={onReject}
               onRecount={onRecount}
@@ -285,10 +333,10 @@ export function PcountVarianceReport({
     onInvestigate,
     onRecount,
     canRecount,
+    inventoryStatuses,
     onReject,
     pending,
     recountAllowed,
-    sessionStatus,
   ]);
 
   return (
@@ -296,8 +344,7 @@ export function PcountVarianceReport({
       <CardHeader>
         <CardTitle>Variance report</CardTitle>
         <CardDescription>
-          Investigate or reject differences, then post differences to correct local stock and
-          send an inventory posting to SAP when connected.
+          Investigate or reject differences, then post differences to correct local stock.
         </CardDescription>
       </CardHeader>
       <CardContent>

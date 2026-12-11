@@ -14,6 +14,7 @@ jest.mock("@/features/audit/services/audit.service", () => ({
 jest.mock("@/features/monthly-sir/repositories/monthly-sir.repository", () => ({
   monthlySirRepository: {
     findById: jest.fn(),
+    countApprovedByRequester: jest.fn(),
     claimForReview: jest.fn(),
     finishApproval: jest.fn(),
     finishRejection: jest.fn(),
@@ -46,8 +47,11 @@ describe("monthlySirService.review approve → session link", () => {
     (monthlySirRepository.findById as jest.Mock).mockResolvedValue({
       id: "req-1",
       branchId: "branch-1",
+      requestedById: "requester-1",
+      createdAt: new Date("2026-12-11T02:00:00.000Z"),
       status: "pending",
     });
+    (monthlySirRepository.countApprovedByRequester as jest.Mock).mockResolvedValue(0);
     (monthlySirRepository.claimForReview as jest.Mock).mockResolvedValue({
       count: 1,
     });
@@ -100,6 +104,40 @@ describe("monthlySirService.review approve → session link", () => {
       expect.objectContaining({ stockCountSessionId: "sess-1" }),
     );
     expect(approved.stockCountSessionId).toBe("sess-1");
+  });
+
+  it("rejects a later count unless Approve extra monthly count is granted", async () => {
+    (monthlySirRepository.countApprovedByRequester as jest.Mock).mockResolvedValue(1);
+
+    await expect(
+      monthlySirService.review({
+        tenantId: "tenant-1",
+        userId: "user-1",
+        requestId: "req-1",
+        decision: "approve",
+        unrestricted: true,
+        permissions: ["inventory.manage", "inventory.monthly_sir.approve"],
+      }),
+    ).rejects.toThrow(/Approve extra monthly count/);
+
+    expect(monthlySirRepository.claimForReview).not.toHaveBeenCalled();
+    expect(stockAuditService.createSession).not.toHaveBeenCalled();
+  });
+
+  it("approves a later count when Approve extra monthly count is granted", async () => {
+    (monthlySirRepository.countApprovedByRequester as jest.Mock).mockResolvedValue(1);
+
+    await monthlySirService.review({
+      tenantId: "tenant-1",
+      userId: "user-1",
+      requestId: "req-1",
+      decision: "approve",
+      unrestricted: true,
+      permissions: ["inventory.monthly_sir.approve_extra"],
+    });
+
+    expect(stockAuditService.createSession).toHaveBeenCalled();
+    expect(monthlySirRepository.finishApproval).toHaveBeenCalled();
   });
 
   it("releases the review claim when session create fails", async () => {

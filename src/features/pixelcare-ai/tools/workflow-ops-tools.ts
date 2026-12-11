@@ -617,7 +617,7 @@ export function buildWorkflowOpsTools(
             "Branches — SAP Code and Branch Name via Sync from SAP (no Add branch in ISMS).",
             "Inventory / serials (STK) — warehouse and branch stock when Service Layer is connected.",
             "Orders and logistics handoff — documents may sync or queue when connected; failures need admin review.",
-            "P-Count Post differences — Inventory Posting to SAP when connected; otherwise queued honestly.",
+            "P-Count Post differences corrects branch stock and does not send anything to SAP.",
           ],
           limitation:
             "Never invents IDoc/API mappings, schedules, or credentials. Does not connect, disconnect, or process the SAP queue.",

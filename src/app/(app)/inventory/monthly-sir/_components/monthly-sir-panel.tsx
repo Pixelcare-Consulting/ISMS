@@ -55,7 +55,10 @@ import {
   type MonthlySirStageFilter,
   type MonthlySirSummary,
 } from "@/features/monthly-sir/lib/monthly-sir-workflow";
-import type { PcountUploadAllowance } from "@/features/monthly-sir/lib/pcount-upload-allowance";
+import {
+  PCOUNT_EXTRA_COUNT_MESSAGE,
+  type PcountUploadAllowance,
+} from "@/features/monthly-sir/lib/pcount-upload-allowance";
 
 import { MonthlySirDetailsSheet } from "./monthly-sir-details-sheet";
 import { MonthlySirHeader } from "./monthly-sir-header";
@@ -574,13 +577,15 @@ export function MonthlySirPanel({
               {canDirectUpload ? "Upload P-COUNT" : "Request Monthly SIR"}
             </DialogTitle>
             <DialogDescription>
-              {allowanceForBranch?.role === "ps"
-                ? canDirectUpload
-                  ? "Start a P-COUNT for this branch. Upload is open today."
-                  : "Submit a request for approval. The file can only be uploaded on an open day."
-                : canDirectUpload
-                  ? "Start a free P-COUNT for this branch. Starting uses one free slot right away."
-                  : "Submit a branch P-COUNT request for inventory approval."}
+              {allowanceForBranch?.message === PCOUNT_EXTRA_COUNT_MESSAGE
+                ? allowanceForBranch.message
+                : allowanceForBranch?.role === "ps"
+                  ? canDirectUpload
+                    ? "Start a P-COUNT for this branch. Upload is open today."
+                    : "Submit a request for approval. The file can only be uploaded on an open day."
+                  : canDirectUpload
+                    ? "Start a free P-COUNT for this branch. Starting uses one free slot right away."
+                    : "Submit a branch P-COUNT request for inventory approval."}
             </DialogDescription>
           </DialogHeader>
           <SearchableSelect
@@ -603,7 +608,9 @@ export function MonthlySirPanel({
                 <p className="text-sm font-medium text-foreground">
                   {allowanceForBranch.canDirectUpload
                     ? "Upload open today"
-                    : "Upload closed today"}
+                    : allowanceForBranch.message === PCOUNT_EXTRA_COUNT_MESSAGE
+                      ? "Waiting for Accounting"
+                      : "Upload closed today"}
                 </p>
               ) : (
                 <p className="text-sm font-medium text-foreground">

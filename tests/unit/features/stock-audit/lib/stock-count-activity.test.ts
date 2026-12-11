@@ -61,6 +61,9 @@ describe("buildStockCountActivity", () => {
             investigatedBy: null,
             line: {
               id: "line-1",
+              status: "variance",
+              expectedInCount: true,
+              countedStatusCode: null,
               serialNumber: { serialNo: "SN-1" },
               model: { skuCode: "SKU", name: "TV" },
             },
@@ -135,9 +138,12 @@ describe("buildStockCountActivity", () => {
     const posted = events.filter((event) => event.kind === "adjustment_posted");
     expect(posted.map((event) => event.message)).toEqual([
       "Adjustment posted",
-      "Adjustment posted. Pending SAP",
+      "Adjustment posted. Closed",
       "Adjustment posted. SAP document 4900123",
     ]);
+    expect(posted.every((event) => !/pending sap/i.test(event.message))).toBe(
+      true,
+    );
     expect(posted.every((event) => !/confirmed/i.test(event.message))).toBe(
       true,
     );

@@ -92,6 +92,7 @@ const noButtons: MonthlySirCapabilities = {
   canOpenPcount: false,
   canRecount: false,
   canApprove: false,
+  canApproveExtra: false,
 };
 
 const branch = { id: "branch-1", name: "Main", sapCode: "M1" };

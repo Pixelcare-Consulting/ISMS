@@ -16,7 +16,6 @@ export const MONTHLY_SIR_STAGE_FILTERS = [
   "in_progress",
   "approved",
   "uploaded",
-  "pending_sap",
   "completed",
   "disapproved",
 ] as const;
@@ -28,7 +27,6 @@ export const MONTHLY_SIR_WORKFLOW_STAGES = [
   "for_approval",
   "approved",
   "uploaded",
-  "pending_sap",
   "completed",
   "disapproved",
 ] as const;
@@ -39,7 +37,6 @@ export const MONTHLY_SIR_WORKFLOW_STAGE_LABELS: Record<MonthlySirWorkflowStage, 
   for_approval: "For approval",
   approved: "Approved",
   uploaded: "Uploaded",
-  pending_sap: "Pending SAP",
   completed: "Completed",
   disapproved: "Disapproved",
 };
@@ -50,7 +47,6 @@ export const MONTHLY_SIR_STAGE_FILTER_LABELS: Record<MonthlySirStageFilter, stri
   in_progress: "In progress",
   approved: "Approved",
   uploaded: "Uploaded",
-  pending_sap: "Pending SAP",
   completed: "Completed",
   disapproved: "Disapproved",
 };
@@ -131,7 +127,7 @@ export interface MonthlySirWorkflowInput {
 }
 
 /**
- * Display stage. Request status wins, then a closed or pending-SAP session,
+ * Display stage. Request status wins, then a closed or locally posted session,
  * then an upload timestamp, then approved.
  */
 export function monthlySirWorkflowStage(
@@ -150,23 +146,29 @@ export function monthlySirWorkflowStage(
     }
   }
 
-  if (input.sessionStatus === "closed") return "completed";
-  if (input.sessionStatus === "adjustment_requested") return "pending_sap";
+  if (sessionPostedLocally(input.sessionStatus)) return "completed";
   if (input.uploadedAt) return "uploaded";
   return "approved";
 }
 
-function sessionStillOnOpenStage(sessionStatus: StockCountSessionStatus | null): boolean {
-  if (sessionStatus == null) return true;
+/** Local stock is already corrected for these session statuses. */
+function sessionPostedLocally(sessionStatus: StockCountSessionStatus | null): boolean {
   return (
-    sessionStatus !== "closed" && sessionStatus !== "adjustment_requested"
+    sessionStatus != null &&
+    (MONTHLY_SIR_OPEN_STAGE_EXCLUDED_SESSION_STATUSES as readonly StockCountSessionStatus[]).includes(
+      sessionStatus,
+    )
   );
+}
+
+function sessionStillOnOpenStage(sessionStatus: StockCountSessionStatus | null): boolean {
+  return !sessionPostedLocally(sessionStatus);
 }
 
 /**
  * Same predicates as the list WHERE clause, so a chip does not drop rows
  * after pagination.
- * A closed session matches Completed even when the request was disapproved.
+ * A closed or locally posted session matches Completed even when the request was disapproved.
  */
 export function monthlySirMatchesStage(
   input: MonthlySirWorkflowInput,
@@ -180,9 +182,7 @@ export function monthlySirMatchesStage(
     case "disapproved":
       return input.status === "rejected";
     case "completed":
-      return input.sessionStatus === "closed";
-    case "pending_sap":
-      return input.sessionStatus === "adjustment_requested";
+      return sessionPostedLocally(input.sessionStatus);
     case "in_progress":
       return (
         input.status === "approved" &&
@@ -289,14 +289,12 @@ export interface MonthlySirSummary {
   total: number;
   forApproval: number;
   inProgress: number;
-  pendingSap: number;
 }
 
 export const EMPTY_MONTHLY_SIR_SUMMARY: MonthlySirSummary = {
   total: 0,
   forApproval: 0,
   inProgress: 0,
-  pendingSap: 0,
 };
 
 export const MONTHLY_SIR_NEXT_STEP_KINDS = [
@@ -305,7 +303,6 @@ export const MONTHLY_SIR_NEXT_STEP_KINDS = [
   "scan_serials",
   "open_session",
   "generate_variance",
-  "wait_for_sap",
   "none",
 ] as const;
 
@@ -344,8 +341,6 @@ export function monthlySirNextStep(
       return input.capabilities.canApprove
         ? { kind: "approve", message: "Review this request" }
         : { kind: "none", message: "Waiting for approval" };
-    case "pending_sap":
-      return { kind: "wait_for_sap", message: "Waiting for SAP" };
     case "completed":
       return input.capabilities.canGenerateVariance
         ? { kind: "generate_variance", message: "Generate the variance workbook" }

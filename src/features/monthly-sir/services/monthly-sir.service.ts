@@ -3,6 +3,7 @@ import type { MonthlySirRequestStatus } from "@prisma/client";
 import { aorService } from "@/features/aors/services/aor.service";
 import { auditService } from "@/features/audit/services/audit.service";
 import { DIRECT_UPLOAD_REVIEW_REMARKS } from "@/features/monthly-sir/constants/monthly-sir";
+import { MONTHLY_SIR_APPROVE_EXTRA_SLUG } from "@/features/monthly-sir/constants/monthly-sir-permissions";
 import {
   isPcountUploadStatus,
   normalizePcountUploadStatus,
@@ -22,12 +23,10 @@ import {
   type MonthlySirWorkflowStage,
 } from "@/features/monthly-sir/lib/monthly-sir-workflow";
 import {
-  assertPcountAllowanceRole,
   assertPsPcountUploadAllowed,
   pcountMonthWindows,
   resolvePcountAllowanceRole,
   resolvePcountUploadAllowance,
-  type PcountAllowanceRole,
   type PcountUploadAllowance,
 } from "@/features/monthly-sir/lib/pcount-upload-allowance";
 import {
@@ -63,55 +62,48 @@ async function assertBranchAccess(
   }
 }
 
-async function loadFreeSlotCountsForAllowance(input: {
+const EXTRA_COUNT_APPROVAL_REQUIRED =
+  "Another count this month waits for Accounting. Approve extra monthly count is required.";
+
+/**
+ * Approved rows for this account at this branch in the Manila month.
+ * Managers do not set `usesFreeSlot`, so the slot is status approved.
+ */
+async function loadApprovedCountForAllowance(input: {
   tenantId: string;
   userId: string;
   branchId: string;
-  role: PcountAllowanceRole;
   at?: Date;
 }) {
   const windows = pcountMonthWindows(input.at);
-  const role = assertPcountAllowanceRole(input.role);
+  const approvedInMonth = await monthlySirRepository.countApprovedByRequester(
+    input.tenantId,
+    {
+      requestedById: input.userId,
+      branchId: input.branchId,
+      createdAtFrom: windows.monthStart,
+      createdAtToExclusive: windows.monthEndExclusive,
+    },
+  );
+  return { windows, approvedInMonth };
+}
 
-  switch (role) {
-    case "unlimited":
-    case "none":
-      return {
-        windows,
-        tlFreeStartsInMonth: 0,
-        psFreeStartsH1: 0,
-        psFreeStartsH2: 0,
-      };
-    case "tl": {
-      const tlFreeStartsInMonth =
-        await monthlySirRepository.countFreeSlotStartsByRequester(
-          input.tenantId,
-          {
-            requestedById: input.userId,
-            branchId: input.branchId,
-            createdAtFrom: windows.monthStart,
-            createdAtToExclusive: windows.monthEndExclusive,
-          },
-        );
-      return {
-        windows,
-        tlFreeStartsInMonth,
-        psFreeStartsH1: 0,
-        psFreeStartsH2: 0,
-      };
-    }
-    case "ps":
-      return {
-        windows,
-        tlFreeStartsInMonth: 0,
-        psFreeStartsH1: 0,
-        psFreeStartsH2: 0,
-      };
-    default: {
-      const _exhaustive: never = role;
-      return _exhaustive;
-    }
-  }
+async function assertExtraCountMayBeApproved(input: {
+  tenantId: string;
+  branchId: string;
+  requestedById: string;
+  createdAt: Date;
+  permissions: readonly string[] | undefined;
+}) {
+  const { approvedInMonth } = await loadApprovedCountForAllowance({
+    tenantId: input.tenantId,
+    userId: input.requestedById,
+    branchId: input.branchId,
+    at: input.createdAt,
+  });
+  if (approvedInMonth < 1) return;
+  if (input.permissions?.includes(MONTHLY_SIR_APPROVE_EXTRA_SLUG)) return;
+  throw new Error(EXTRA_COUNT_APPROVAL_REQUIRED);
 }
 
 function assertCallerMayUploadPcount(input: {
@@ -334,11 +326,10 @@ export const monthlySirService = {
       unrestricted: input.unrestricted,
     });
     const [counts, policy] = await Promise.all([
-      loadFreeSlotCountsForAllowance({
+      loadApprovedCountForAllowance({
         tenantId: input.tenantId,
         userId: input.userId,
         branchId: input.branchId,
-        role,
         at: input.at,
       }),
       monthlySirPolicyService.getPolicy(input.tenantId),
@@ -348,7 +339,8 @@ export const monthlySirService = {
       manilaYear: counts.windows.year,
       manilaMonth: counts.windows.month,
       manilaDay: counts.windows.day,
-      tlFreeStartsInMonth: counts.tlFreeStartsInMonth,
+      tlFreeStartsInMonth: counts.approvedInMonth,
+      approvedInMonth: counts.approvedInMonth,
       tlMonthlyFreeSlots: policy.tlMonthlyFreeSlots,
     });
   },
@@ -404,9 +396,9 @@ export const monthlySirService = {
   },
 
   /**
-   * Direct path while TL/PS free slots remain (or unlimited manage roles):
-   * creates an already-approved request and linked in-progress count session.
-   * TL/PS free Starts set `usesFreeSlot` immediately (slot consumed on Start).
+   * Direct path for this account's first approved count at the branch this
+   * Manila month: already approved, with a linked in-progress count session.
+   * A later start is not direct. TL/PS free starts still set `usesFreeSlot`.
    */
   async startDirectUpload(input: {
     tenantId: string;
@@ -482,6 +474,7 @@ export const monthlySirService = {
     decision: "approve" | "reject";
     remarks?: string;
     unrestricted: boolean;
+    permissions?: readonly string[];
   }) {
     const request = await monthlySirRepository.findById(
       input.tenantId,
@@ -494,6 +487,16 @@ export const monthlySirService = {
       request.branchId,
       input.unrestricted,
     );
+
+    if (input.decision === "approve") {
+      await assertExtraCountMayBeApproved({
+        tenantId: input.tenantId,
+        branchId: request.branchId,
+        requestedById: request.requestedById,
+        createdAt: request.createdAt,
+        permissions: input.permissions,
+      });
+    }
 
     const targetStatus = (input.decision === "approve"
       ? "approved"

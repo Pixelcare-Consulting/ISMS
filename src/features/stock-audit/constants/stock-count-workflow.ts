@@ -14,7 +14,7 @@ export const STOCK_COUNT_SESSION_LABELS: Record<StockCountSessionStatus, string>
   variances_under_investigation: "Under investigation",
   pending_adjustment: "Ready to post",
   posting: "Posting",
-  adjustment_requested: "Posted — pending SAP",
+  adjustment_requested: "Posted",
   closed: "Closed",
 };
 
@@ -23,7 +23,7 @@ export const STOCK_VARIANCE_STATUS_LABELS: Record<StockVarianceStatus, string> =
   investigating: "Investigating",
   approved_adjustment: "Approved for posting",
   rejected: "Rejected",
-  sap_handoff: "Pending live SAP",
+  sap_handoff: "Closed",
   closed: "Closed",
 };
 

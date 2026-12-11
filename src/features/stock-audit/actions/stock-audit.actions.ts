@@ -206,7 +206,11 @@ export async function scanStockCountSerialAction(input: unknown) {
   }
 }
 
-export async function recountStockCountLineAction(sessionId: string, lineId: string) {
+export async function recountStockCountLineAction(
+  sessionId: string,
+  lineId: string,
+  countedStatusCode?: string,
+) {
   const { error, session } = await requireStockCountManage();
   if (error || !session) return { error: error ?? STOCK_COUNT_PERMISSION_MESSAGE };
   if (!hasPermission(session.user.permissions, MONTHLY_SIR_RECOUNT_SLUG)) {
@@ -221,6 +225,7 @@ export async function recountStockCountLineAction(sessionId: string, lineId: str
       session.user.id,
       sessionId,
       lineId,
+      countedStatusCode,
     );
     revalidateStockCountPaths(sessionId);
     return { success: true as const };

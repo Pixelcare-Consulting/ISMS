@@ -44,7 +44,7 @@ export function PcountDashboardKpisStrip({
     },
     {
       key: "pending-sap",
-      label: "Posted · pending SAP",
+      label: "Posted",
       value: kpis.pendingSap,
       tone: kpis.pendingSap > 0 ? "info" : "neutral",
     },

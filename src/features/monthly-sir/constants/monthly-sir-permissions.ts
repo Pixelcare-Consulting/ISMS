@@ -13,6 +13,12 @@ export const MONTHLY_SIR_OPEN_PCOUNT_SLUG = "inventory.monthly_sir.open_pcount";
 export const MONTHLY_SIR_RECOUNT_SLUG = "inventory.monthly_sir.recount";
 /** Approve or reject a request that is waiting on For approval. */
 export const MONTHLY_SIR_APPROVE_SLUG = "inventory.monthly_sir.approve";
+/**
+ * Accounting permission for a later count. The Approve checkbox and
+ * inventory.manage do not approve a second count in the same month.
+ */
+export const MONTHLY_SIR_APPROVE_EXTRA_SLUG =
+  "inventory.monthly_sir.approve_extra";
 
 /** Branch inventory Manage. Approve is granted only together with Monthly SIR View. */
 export const INVENTORY_MANAGE_SLUG = "inventory.manage";
@@ -35,6 +41,10 @@ export const MONTHLY_SIR_PERMISSION_CATALOG = [
     name: "Recount a variance line on an open P-Count",
   },
   { slug: MONTHLY_SIR_APPROVE_SLUG, name: "Approve Monthly SIR" },
+  {
+    slug: MONTHLY_SIR_APPROVE_EXTRA_SLUG,
+    name: "Approve extra monthly count",
+  },
 ] as const;
 
 /**
@@ -57,6 +67,7 @@ export const MONTHLY_SIR_ACTION_CAPABILITIES = {
   canOpenPcount: MONTHLY_SIR_OPEN_PCOUNT_SLUG,
   canRecount: MONTHLY_SIR_RECOUNT_SLUG,
   canApprove: MONTHLY_SIR_APPROVE_SLUG,
+  canApproveExtra: MONTHLY_SIR_APPROVE_EXTRA_SLUG,
 } as const;
 
 export type MonthlySirCapabilities = {
@@ -67,6 +78,7 @@ export type MonthlySirCapabilities = {
   canOpenPcount: boolean;
   canRecount: boolean;
   canApprove: boolean;
+  canApproveExtra: boolean;
 };
 
 function hasSlug(permissions: string[] | undefined, slug: string): boolean {
@@ -85,5 +97,9 @@ export function resolveMonthlySirCapabilities(
     canOpenPcount: hasSlug(permissions, MONTHLY_SIR_ACTION_CAPABILITIES.canOpenPcount),
     canRecount: hasSlug(permissions, MONTHLY_SIR_ACTION_CAPABILITIES.canRecount),
     canApprove: hasSlug(permissions, MONTHLY_SIR_ACTION_CAPABILITIES.canApprove),
+    canApproveExtra: hasSlug(
+      permissions,
+      MONTHLY_SIR_ACTION_CAPABILITIES.canApproveExtra,
+    ),
   };
 }

@@ -130,6 +130,47 @@ function comparisonRemark(input: {
   return "";
 }
 
+/** Clean file-and-branch agreement, including status-specific "IN FILE AND IN {code}". */
+function isMatchedVarianceLabel(remark: string): boolean {
+  if (remark === MONTHLY_SIR_VARIANCE_LABELS.matched) return true;
+  return /^IN FILE AND IN [A-Z0-9_]+$/.test(remark);
+}
+
+/**
+ * Short variance type for REMARKS. The long comparison phrase stays in IS VARIANCE.
+ */
+function shortVarianceRemark(input: {
+  remark: string;
+  varianceType?: string | null;
+  atBranch: boolean;
+  liveStatus: string;
+  fileStatus: string;
+}): string {
+  if (input.varianceType === "missing") return "missing";
+  if (input.varianceType === "surplus") return "surplus";
+  if (input.varianceType === "status_mismatch") return "status mismatch";
+  if (isMatchedVarianceLabel(input.remark) || input.varianceType === "matched") return "";
+  if (
+    input.remark === MONTHLY_SIR_VARIANCE_LABELS.missing ||
+    / NOT IN FILE$/.test(input.remark)
+  ) {
+    return "missing";
+  }
+  if (input.remark.startsWith("IN FILE NOT IN ")) {
+    const fileFromRemark = input.remark.slice("IN FILE NOT IN ".length);
+    const live = input.liveStatus.trim().toUpperCase();
+    const file = (input.fileStatus || fileFromRemark).trim().toUpperCase();
+    if (input.atBranch && live && file && live !== file) return "status mismatch";
+    return "surplus";
+  }
+  return "";
+}
+
+/** Recorded rejection only. A blank cell is left for Accounting. */
+function varianceAction(status: string | null | undefined): string {
+  return status === "rejected" ? "REJECT" : "";
+}
+
 function formatDate(value: Date | null | undefined): string {
   return value ? value.toISOString().slice(0, 10) : "";
 }
@@ -661,7 +702,7 @@ export async function buildMonthlySirVarianceWorkbook(input: {
               statusCode: { select: { code: true } },
             },
           },
-          variance: { select: { varianceType: true, investigationNotes: true } },
+          variance: { select: { varianceType: true, status: true } },
         },
       },
       variances: {
@@ -718,10 +759,12 @@ export async function buildMonthlySirVarianceWorkbook(input: {
     "SERIAL",
     "MODEL",
     "AGING",
-    "STATUS",
+    "SYSTEM STATUS",
+    "PCOUNT STATUS",
     "IS VARIANCE",
     "DR UPLOAD DATE",
     "REMARKS",
+    "ACTION",
   ]);
   sheet.getRow(5).font = { bold: true };
   const seen = new Set<string>();
@@ -729,23 +772,28 @@ export async function buildMonthlySirVarianceWorkbook(input: {
     serialNo: string;
     skuCode: string;
     aging: number | "";
-    liveStatus: string;
-    remark: string;
+    systemStatus: string;
+    pcountStatus: string;
+    isVariance: string;
     drDate: string;
-    notes: string;
+    remarks: string;
+    action: string;
   }) => {
     const key = row.serialNo.trim().toUpperCase();
     if (!key || seen.has(key)) return;
     seen.add(key);
+    if (isMatchedVarianceLabel(row.isVariance)) return;
     sheet.addRow([
       session.branch.name,
       row.serialNo,
       row.skuCode,
       row.aging,
-      row.liveStatus,
-      row.remark,
+      row.systemStatus,
+      row.pcountStatus,
+      row.isVariance,
       row.drDate,
-      row.notes,
+      row.remarks,
+      row.action,
     ]);
   };
 
@@ -757,7 +805,7 @@ export async function buildMonthlySirVarianceWorkbook(input: {
       notes?: string | null;
       countedStatusCode?: string | null;
       varianceType?: string | null;
-      investigationNotes?: string | null;
+      varianceStatus?: string | null;
       skuCode: string;
       createdAt?: Date | null;
       branchInventory?: CountLineSnapshot["branchInventory"] & { createdAt?: Date | null };
@@ -770,7 +818,7 @@ export async function buildMonthlySirVarianceWorkbook(input: {
       notes: line.notes,
       countedStatusCode: line.countedStatusCode,
       varianceType: line.variance?.varianceType ?? null,
-      investigationNotes: line.variance?.investigationNotes ?? null,
+      varianceStatus: line.variance?.status ?? null,
       skuCode: modelCode(line.model),
       createdAt: line.branchInventory?.createdAt ?? null,
       branchInventory: line.branchInventory ?? undefined,
@@ -786,7 +834,7 @@ export async function buildMonthlySirVarianceWorkbook(input: {
       notes: variance.line.notes,
       countedStatusCode: variance.line.countedStatusCode,
       varianceType: variance.varianceType,
-      investigationNotes: variance.investigationNotes,
+      varianceStatus: variance.status,
       skuCode: modelCode(variance.line.model),
       createdAt: variance.line.branchInventory?.createdAt ?? null,
       branchInventory: variance.line.branchInventory ?? undefined,
@@ -837,10 +885,18 @@ export async function buildMonthlySirVarianceWorkbook(input: {
       serialNo,
       skuCode: line?.skuCode ?? "",
       aging,
-      liveStatus,
-      remark,
+      systemStatus: liveStatus,
+      pcountStatus: fileStatus,
+      isVariance: remark,
       drDate: formatDate(anchor),
-      notes: line?.investigationNotes?.trim() || remark,
+      remarks: shortVarianceRemark({
+        remark,
+        varianceType: line?.varianceType,
+        atBranch,
+        liveStatus,
+        fileStatus,
+      }),
+      action: varianceAction(line?.varianceStatus),
     });
   };
 
@@ -853,7 +909,7 @@ export async function buildMonthlySirVarianceWorkbook(input: {
         notes: null,
         countedStatusCode: null,
         varianceType: null,
-        investigationNotes: null,
+        varianceStatus: null,
         skuCode: modelCode(unit.serialNumber.model),
         createdAt: unit.createdAt,
         branchInventory: unit,
@@ -888,14 +944,22 @@ export async function buildMonthlySirVarianceWorkbook(input: {
       serialNo,
       skuCode: "",
       aging: "",
-      liveStatus: "",
-      remark,
+      systemStatus: "",
+      pcountStatus: fileStatus,
+      isVariance: remark,
       drDate: "",
-      notes: variance.investigationNotes?.trim() || remark,
+      remarks: shortVarianceRemark({
+        remark,
+        varianceType: variance.varianceType,
+        atBranch: false,
+        liveStatus: "",
+        fileStatus,
+      }),
+      action: varianceAction(variance.status),
     });
   }
   sheet.views = [{ state: "frozen", ySplit: 5 }];
-  [20, 22, 25, 10, 10, 24, 18, 40].forEach((width, index) => {
+  [20, 22, 25, 10, 16, 16, 24, 18, 18, 12].forEach((width, index) => {
     sheet.getColumn(index + 1).width = width;
   });
   const buffer = await workbook.xlsx.writeBuffer();

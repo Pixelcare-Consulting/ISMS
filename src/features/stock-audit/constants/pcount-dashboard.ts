@@ -21,7 +21,7 @@ export type PcountPostingLabel =
   | "Under investigation"
   | "Ready to post"
   | "Posting…"
-  | "Posted · pending SAP"
+  | "Posted"
   | "Posted / N/A";
 
 export interface PcountDualStatus {
@@ -114,7 +114,7 @@ export function resolvePcountDualStatus(
     case "adjustment_requested":
       return {
         counting: "Counted",
-        posting: "Posted · pending SAP",
+        posting: "Posted",
         isDone: true,
         isPostable: false,
         isPendingSap: true,

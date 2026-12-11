@@ -141,6 +141,7 @@ describe("pull-outs permission module", () => {
       "inventory.monthly_sir.open_pcount",
       "inventory.monthly_sir.recount",
       "inventory.monthly_sir.approve",
+      "inventory.monthly_sir.approve_extra",
       "inventory.monthly_sir.upload_scheduled",
       "inventory.monthly_sir.upload_slots",
     ]);

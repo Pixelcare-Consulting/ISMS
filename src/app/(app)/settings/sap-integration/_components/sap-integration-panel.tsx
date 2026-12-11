@@ -64,7 +64,7 @@ interface SapIntegrationPanelProps {
 }
 
 const EMPTY_QUEUE =
-  "Nothing here yet. An approved order, return, transfer, or stock count shows up when ISMS sends it to SAP.";
+  "Nothing here yet. An approved order, return, or transfer shows up when ISMS sends it to SAP.";
 const EMPTY_GROUP = "Nothing in this group.";
 const EMPTY_SEARCH = "No documents match your search.";
 const SEND_HELP =

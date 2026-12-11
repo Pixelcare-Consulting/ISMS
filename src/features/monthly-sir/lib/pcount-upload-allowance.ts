@@ -56,6 +56,12 @@ export interface ResolvePcountUploadAllowanceInput {
   tlMonthlyFreeSlots?: number;
   /** Unused for the PS calendar gate. Kept so older callers still type-check. */
   psMonthlyFreeSlots?: number;
+  /**
+   * This account's approved Monthly SIR requests at this branch whose
+   * `createdAt` is in the Manila month. Pending and rejected do not count.
+   * Another account's approvals are not included.
+   */
+  approvedInMonth?: number;
 }
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -116,6 +122,33 @@ function sanitizeSlotBudget(value: number | undefined, fallback: number): number
   return Math.max(0, Math.floor(value));
 }
 
+function approvedCount(value: number | undefined): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return 0;
+  return Math.max(0, Math.floor(value));
+}
+
+/** This account already has an approved count at the branch in the Manila month. */
+export function hasUsedMonthlyApprovedCount(approvedInMonth: number | undefined): boolean {
+  return approvedCount(approvedInMonth) >= 1;
+}
+
+export const PCOUNT_EXTRA_COUNT_MESSAGE =
+  "This account already started a count at this branch this month. Another count waits for Accounting.";
+
+function extraCountAllowance(role: PcountAllowanceRole): PcountUploadAllowance {
+  return {
+    role,
+    unlimited: false,
+    canDirectUpload: false,
+    mustRequest: true,
+    slotsRemainingToday: 0,
+    slotsRemainingMonth: 0,
+    slotsTotalMonth: role === "tl" || role === "unlimited" ? 1 : null,
+    activeHalf: null,
+    message: PCOUNT_EXTRA_COUNT_MESSAGE,
+  };
+}
+
 /** Resolve Manila month bounds. Half-month instants are unused by the PS calendar gate. */
 export function pcountMonthWindows(at: Date = new Date()): PcountMonthWindows {
   const { year, month, day, start, endExclusive } = manilaMonthWindow(at);
@@ -145,8 +178,10 @@ export const PCOUNT_UPLOAD_SLOTS = "inventory.monthly_sir.upload_slots";
 
 /**
  * Map session permissions to a P-Count upload budget. `inventory.manage` (and unrestricted
- * admins) upload without a budget. Scheduled days win over free slots when both are held.
- * The budget kinds keep their old names (`ps` / `tl`); no role name decides them.
+ * admins) still resolve as `unlimited`, but one approved count per account per branch per
+ * Manila month removes that bypass in `resolvePcountUploadAllowance`. Scheduled days win
+ * over free slots when both are held. The budget kinds keep their old names (`ps` / `tl`);
+ * no role name decides them.
  */
 export function resolvePcountAllowanceRole(
   permissions: readonly string[] | undefined,
@@ -190,17 +225,24 @@ function noneAllowance(): PcountUploadAllowance {
 
 /**
  * Pure allowance math for TL / PS Manila calendars.
- * Slot consumption is counted from free/direct Starts only (callers pass counts).
+ * One approved count per account per branch per Manila month starts immediately.
+ * A later count by that account waits for Accounting.
  */
 export function resolvePcountUploadAllowance(
   input: ResolvePcountUploadAllowanceInput,
 ): PcountUploadAllowance {
   const { role, manilaDay } = input;
+  const usedMonthlyCount = hasUsedMonthlyApprovedCount(input.approvedInMonth);
 
-  if (role === "unlimited") return unlimitedAllowance();
-  if (role === "none") return noneAllowance();
+  if (role === "unlimited") {
+    return usedMonthlyCount ? extraCountAllowance(role) : unlimitedAllowance();
+  }
+  if (role === "none") {
+    return usedMonthlyCount ? extraCountAllowance(role) : noneAllowance();
+  }
 
   if (role === "tl") {
+    if (usedMonthlyCount) return extraCountAllowance(role);
     const budget = sanitizeSlotBudget(
       input.tlMonthlyFreeSlots,
       DEFAULT_TL_MONTHLY_FREE_SLOTS,
@@ -249,6 +291,8 @@ export function resolvePcountUploadAllowance(
       message: PS_PCOUNT_UPLOAD_CLOSED_MESSAGE,
     };
   }
+
+  if (usedMonthlyCount) return extraCountAllowance(role);
 
   return {
     role: "ps",

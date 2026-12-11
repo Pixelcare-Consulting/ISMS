@@ -447,12 +447,14 @@ describe("P-Count filled sheet and variance workbook", () => {
       variances: [
         {
           varianceType: "surplus",
+          status: "rejected",
           description: "Unexpected serial found during physical count (GHOST-2)",
           investigationNotes: null,
           line: null,
         },
         {
           varianceType: "missing",
+          status: "open",
           description: "Expected unit not scanned during physical count",
           investigationNotes: null,
           line: {
@@ -478,16 +480,36 @@ describe("P-Count filled sheet and variance workbook", () => {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
     const sheet = workbook.worksheets[0]!;
+    const headers = [
+      "BRANCH",
+      "SERIAL",
+      "MODEL",
+      "AGING",
+      "SYSTEM STATUS",
+      "PCOUNT STATUS",
+      "IS VARIANCE",
+      "DR UPLOAD DATE",
+      "REMARKS",
+      "ACTION",
+    ];
+    headers.forEach((label, index) => {
+      expect(cellText(sheet, 5, index + 1)).toBe(label);
+    });
 
     expect(cellText(sheet, 6, 2)).toBe("GHOST-2");
     expect(cellText(sheet, 6, 3)).toBe("");
     expect(cellText(sheet, 6, 5)).toBe("");
-    expect(cellText(sheet, 6, 6)).toBe("IN FILE NOT IN STK");
-    expect(cellText(sheet, 6, 8)).toBe("IN FILE NOT IN STK");
+    expect(cellText(sheet, 6, 6)).toBe("");
+    expect(cellText(sheet, 6, 7)).toBe("IN FILE NOT IN STK");
+    expect(cellText(sheet, 6, 9)).toBe("surplus");
+    expect(cellText(sheet, 6, 10)).toBe("REJECT");
     expect(cellText(sheet, 7, 2)).toBe("SN-MISSING");
     expect(cellText(sheet, 7, 3)).toBe("W");
     expect(cellText(sheet, 7, 5)).toBe("STK");
-    expect(cellText(sheet, 7, 6)).toBe("STK NOT IN FILE");
+    expect(cellText(sheet, 7, 6)).toBe("");
+    expect(cellText(sheet, 7, 7)).toBe("STK NOT IN FILE");
+    expect(cellText(sheet, 7, 9)).toBe("missing");
+    expect(cellText(sheet, 7, 10)).toBe("");
   });
 
   it("lists every unit at the branch plus the file, with the model code and live status", async () => {
@@ -510,10 +532,25 @@ describe("P-Count filled sheet and variance workbook", () => {
             statusCode: { code: "SLD" },
           },
         },
+        {
+          expectedInCount: true,
+          status: "variance",
+          notes: "IN FILE NOT IN DU",
+          countedStatusCode: "DU",
+          variance: { varianceType: "status_mismatch", status: "investigating" },
+          serialNumber: { serialNo: "SN-DU" },
+          model: { skuCode: "SKU-DU" },
+          branchInventory: {
+            branchId: "branch-1",
+            createdAt: new Date("2026-02-01T00:00:00.000Z"),
+            statusCode: { code: "STK" },
+          },
+        },
       ],
       variances: [
         {
           varianceType: "surplus",
+          status: "open",
           description: "Unexpected serial found during physical count (GHOST-3) P-COUNT: DU",
           investigationNotes: null,
           line: null,
@@ -549,31 +586,49 @@ describe("P-Count filled sheet and variance workbook", () => {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
     const sheet = workbook.worksheets[0]!;
+    expect(cellText(sheet, 5, 5)).toBe("SYSTEM STATUS");
+    expect(cellText(sheet, 5, 6)).toBe("PCOUNT STATUS");
+    expect(cellText(sheet, 5, 9)).toBe("REMARKS");
+    expect(cellText(sheet, 5, 10)).toBe("ACTION");
     const rows = [6, 7, 8].map((row) => ({
       serial: cellText(sheet, row, 2),
       model: cellText(sheet, row, 3),
-      status: cellText(sheet, row, 5),
-      remark: cellText(sheet, row, 6),
+      systemStatus: cellText(sheet, row, 5),
+      pcountStatus: cellText(sheet, row, 6),
+      isVariance: cellText(sheet, row, 7),
+      remarks: cellText(sheet, row, 9),
+      action: cellText(sheet, row, 10),
     }));
     expect(rows).toEqual([
       {
         serial: "SN-PULLED",
         model: "SKU-PO",
-        status: "PO",
-        remark: "PO NOT IN FILE",
+        systemStatus: "PO",
+        pcountStatus: "",
+        isVariance: "PO NOT IN FILE",
+        remarks: "missing",
+        action: "",
       },
       {
-        serial: "SN-SOLD",
-        model: "SKU-SLD",
-        status: "SLD",
-        remark: "IN FILE AND IN SLD",
+        serial: "SN-DU",
+        model: "SKU-DU",
+        systemStatus: "STK",
+        pcountStatus: "DU",
+        isVariance: "IN FILE NOT IN DU",
+        remarks: "status mismatch",
+        action: "",
       },
       {
         serial: "GHOST-3",
         model: "",
-        status: "",
-        remark: "IN FILE NOT IN DU",
+        systemStatus: "",
+        pcountStatus: "DU",
+        isVariance: "IN FILE NOT IN DU",
+        remarks: "surplus",
+        action: "",
       },
     ]);
+    expect(rows.map((row) => row.serial)).not.toContain("SN-SOLD");
+    expect(cellText(sheet, 9, 2)).toBe("");
   });
 });

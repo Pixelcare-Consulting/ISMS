@@ -9,7 +9,6 @@ import {
 } from "@/features/inventory/services/serial-placement";
 import { aorService } from "@/features/aors/services/aor.service";
 import { reasonStatusRepository } from "@/features/reason-status/repositories/reason-status.repository";
-import { sapService } from "@/features/sap/services/sap.service";
 import { stockAuditRepository } from "@/features/stock-audit/repositories/stock-audit.repository";
 import type {
   StockCountListSort,
@@ -20,6 +19,7 @@ import {
   STOCK_COUNT_SESSION_LABELS,
   VARIANCE_TYPES,
 } from "@/features/stock-audit/constants/stock-count-workflow";
+import { recountRequiresCountedStatus } from "@/features/stock-audit/lib/recount-status";
 import {
   shouldRefreshExpectedLines,
   toStockCountSessionDetailDto,
@@ -51,6 +51,50 @@ const REVIEW_STATUSES: StockCountSessionStatus[] = [
   "variances_under_investigation",
   "pending_adjustment",
 ];
+
+async function findInventorySystemCode(tenantId: string, raw: string) {
+  const trimmed = raw.trim();
+  const exact = await reasonStatusRepository.findCodeId(
+    tenantId,
+    "inventory_system",
+    trimmed,
+  );
+  if (exact) return exact;
+  const upper = trimmed.toUpperCase();
+  if (upper === trimmed) return null;
+  return reasonStatusRepository.findCodeId(tenantId, "inventory_system", upper);
+}
+
+/** Known P-Count code for a missing expected line. Undefined when a status is not required. */
+async function countedStatusForRecount(
+  tenantId: string,
+  line: {
+    expectedInCount: boolean;
+    status: string;
+    countedStatusCode: string | null;
+    variance: { varianceType: string } | null;
+  },
+  countedStatusCode: string | null | undefined,
+): Promise<string | undefined> {
+  const required = recountRequiresCountedStatus({
+    expectedInCount: line.expectedInCount,
+    status: line.status,
+    countedStatusCode: line.countedStatusCode,
+    varianceType: line.variance?.varianceType ?? null,
+  });
+  if (!required) return undefined;
+
+  const raw = countedStatusCode?.trim() ?? "";
+  if (!raw) {
+    throw new Error("Choose an inventory status before recounting this missing serial.");
+  }
+
+  const known = await findInventorySystemCode(tenantId, raw);
+  if (!known) {
+    throw new Error("That inventory status is not recognized.");
+  }
+  return known.code;
+}
 
 export const stockAuditService = {
   async listForUser(
@@ -394,7 +438,13 @@ export const stockAuditService = {
   },
 
   /** Clear Counted flag and reopen for recount (before posting). */
-  async recountLine(tenantId: string, userId: string, sessionId: string, lineId: string) {
+  async recountLine(
+    tenantId: string,
+    userId: string,
+    sessionId: string,
+    lineId: string,
+    countedStatusCode?: string | null,
+  ) {
     const session = await stockAuditRepository.findSessionById(tenantId, sessionId);
     if (!session) throw new Error("Count session not found");
 
@@ -409,15 +459,21 @@ export const stockAuditService = {
     const line = await stockAuditRepository.findLine(sessionId, lineId);
     if (!line) throw new Error("Count line not found");
 
+    if (
+      line.variance &&
+      !["open", "investigating", "rejected"].includes(line.variance.status)
+    ) {
+      throw new Error("Posted or SAP-handed variances cannot be recounted here");
+    }
+
+    const statusToStore = await countedStatusForRecount(tenantId, line, countedStatusCode);
+
     if (line.variance) {
-      if (!["open", "investigating", "rejected"].includes(line.variance.status)) {
-        throw new Error("Posted or SAP-handed variances cannot be recounted here");
-      }
       await stockAuditRepository.deleteVariance(tenantId, line.variance.id);
     }
 
     if (line.expectedInCount) {
-      await stockAuditRepository.clearLineCounted(lineId);
+      await stockAuditRepository.clearLineCounted(lineId, statusToStore);
     } else {
       // Unexpected surplus line — remove from session so it can be re-scanned
       await prisma.stockCountLine.delete({ where: { id: lineId } });
@@ -554,8 +610,8 @@ export const stockAuditService = {
   },
 
   /**
-   * Session-level Post differences (B1 Inventory Posting):
-   * apply local STK corrections, then emit SL InventoryPostings or an honest pending queue.
+   * Session-level Post differences:
+   * apply local STK corrections and close the posted variances.
    */
   async postDifferences(tenantId: string, userId: string, sessionId: string) {
     const session = await stockAuditRepository.findSessionById(tenantId, sessionId);
@@ -655,58 +711,20 @@ export const stockAuditService = {
       }
     });
 
-    const postingLines = variances.map((v) => ({
-      varianceId: v.id,
-      varianceType: v.varianceType,
-      serialNo: v.line?.serialNumber.serialNo ?? "",
-      itemCode: v.line?.model.skuCode ?? "",
-      serialNumberId: v.line?.serialNumberId ?? "",
-      countedQuantity: v.varianceType === VARIANCE_TYPES.surplus ? 1 : 0,
-      inWarehouseQuantity: v.varianceType === VARIANCE_TYPES.missing ? 1 : 0,
-    }));
-
-    const result = await sapService.emitInventoryPosting(tenantId, {
-      sessionId,
-      sessionNo: session.sessionNo,
-      branchId: session.branchId,
-      warehouseCode: session.branch.sapCode,
-      lines: postingLines,
-    });
-
     const varianceIds = variances.map((v) => v.id);
-
-    if (result.mode === "posted" && result.sapDocRef) {
-      await prisma.stockVariance.updateMany({
-        where: { id: { in: varianceIds }, tenantId },
-        data: {
-          status: "closed",
-          sapDocRef: result.sapDocRef,
-          adjustmentRequestedAt: new Date(),
-          adjustmentRequestedById: userId,
-        },
-      });
-      await stockAuditRepository.updateSessionStatus(
-        tenantId,
-        sessionId,
-        "counting_complete",
-      );
-    } else {
-      // Honest pending — local stock corrected; SAP doc not fabricated
-      await prisma.stockVariance.updateMany({
-        where: { id: { in: varianceIds }, tenantId },
-        data: {
-          status: "sap_handoff",
-          sapDocRef: null,
-          adjustmentRequestedAt: new Date(),
-          adjustmentRequestedById: userId,
-        },
-      });
-      await stockAuditRepository.updateSessionStatus(
-        tenantId,
-        sessionId,
-        "adjustment_requested",
-      );
-    }
+    await prisma.stockVariance.updateMany({
+      where: { id: { in: varianceIds }, tenantId },
+      data: {
+        status: "closed",
+        adjustmentRequestedAt: new Date(),
+        adjustmentRequestedById: userId,
+      },
+    });
+    await stockAuditRepository.updateSessionStatus(
+      tenantId,
+      sessionId,
+      "counting_complete",
+    );
 
     await auditService.log({
       tenantId,
@@ -717,17 +735,14 @@ export const stockAuditService = {
       metadata: {
         sessionNo: session.sessionNo,
         postedCount: variances.length,
-        sapMode: result.mode,
-        sapDocRef: result.sapDocRef,
-        sapJobId: result.jobId,
       },
     });
 
     return {
       postedCount: variances.length,
-      sapMode: result.mode,
-      sapDocRef: result.sapDocRef,
-      message: result.message,
+      sapMode: "none" as const,
+      sapDocRef: null as string | null,
+      message: "Differences posted",
     };
   },
 
@@ -743,7 +758,7 @@ export const stockAuditService = {
     );
     if (openVariances.length > 0) {
       throw new Error(
-        "All variances must be closed or rejected before closing (pending SAP handoffs must finish first)",
+        "All variances must be closed or rejected before closing the session",
       );
     }
 

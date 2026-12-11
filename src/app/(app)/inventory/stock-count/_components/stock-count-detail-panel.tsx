@@ -24,6 +24,7 @@ import {
   POSTABLE_VARIANCE_STATUSES,
   STOCK_COUNT_FREEZE_SESSION_STATUSES,
 } from "@/features/stock-audit/constants/stock-count-workflow";
+import type { RecountInventoryStatus } from "@/features/stock-audit/lib/recount-status";
 import { buildStockCountActivity } from "@/features/stock-audit/lib/stock-count-activity";
 import type { StockCountSessionDetailDto } from "@/features/stock-audit/services/stock-count-session-detail";
 import type { MonthlySirCapabilities } from "@/features/monthly-sir/constants/monthly-sir-permissions";
@@ -53,12 +54,14 @@ interface StockCountDetailPanelProps {
   session: StockCountSessionDetailDto;
   capabilities: MonthlySirCapabilities;
   canViewReports: boolean;
+  inventoryStatuses: RecountInventoryStatus[];
 }
 
 export function StockCountDetailPanel({
   session,
   capabilities,
   canViewReports,
+  inventoryStatuses,
 }: StockCountDetailPanelProps) {
   const router = useRouter();
   const setHeaderAside = useInventoryHeaderAsideSetter();
@@ -173,7 +176,7 @@ export function StockCountDetailPanel({
         return {
           title: "Post these differences?",
           description:
-            "Local stock is corrected and an inventory posting is sent to SAP when connected.",
+            "Differences are posted to correct local stock.",
         };
       case "close":
         return {
@@ -298,6 +301,7 @@ export function StockCountDetailPanel({
         sessionStatus={session.status}
         pending={pending}
         canRecount={capabilities.canRecount}
+        inventoryStatuses={inventoryStatuses}
         onInvestigate={(varianceId, notes) =>
           runAction(
             () => investigateStockVarianceAction(varianceId, { notes }),
@@ -310,9 +314,9 @@ export function StockCountDetailPanel({
             "Variance rejected",
           )
         }
-        onRecount={(lineId) =>
+        onRecount={(lineId, countedStatusCode) =>
           runAction(
-            () => recountStockCountLineAction(session.id, lineId),
+            () => recountStockCountLineAction(session.id, lineId, countedStatusCode),
             "Line opened for recount",
           )
         }

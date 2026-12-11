@@ -2,6 +2,8 @@ import { appModules } from "@/config/app-modules";
 import { groupPermissionsByModule } from "@/features/roles/lib/group-permissions-by-module";
 import {
   INVENTORY_MANAGE_SLUG,
+  MONTHLY_SIR_APPROVE_EXTRA_SLUG,
+  MONTHLY_SIR_APPROVE_SLUG,
   MONTHLY_SIR_PERMISSION_CATALOG,
   MONTHLY_SIR_RECOUNT_SLUG,
   MONTHLY_SIR_UPLOAD_SLUG,
@@ -25,6 +27,7 @@ describe("Monthly SIR permission card", () => {
       "Open P-Count",
       "Recount",
       "Approve",
+      "Approve extra monthly count",
     ]);
     expect(
       matchesTableSearch("PCount", [monthlySir?.name, monthlySir?.description]),
@@ -52,6 +55,7 @@ describe("Monthly SIR permission card", () => {
       "Open P-Count",
       "Recount",
       "Approve",
+      "Approve extra monthly count",
     ]);
   });
 
@@ -61,6 +65,26 @@ describe("Monthly SIR permission card", () => {
     expect(
       resolveMonthlySirCapabilities([MONTHLY_SIR_VIEW_SLUG, MONTHLY_SIR_UPLOAD_SLUG]).canUpload,
     ).toBe(true);
+  });
+
+  it("requires Approve extra monthly count and does not treat Approve or Manage inventory as that permission", () => {
+    expect(MONTHLY_SIR_PERMISSION_CATALOG).toContainEqual({
+      slug: MONTHLY_SIR_APPROVE_EXTRA_SLUG,
+      name: "Approve extra monthly count",
+    });
+    expect(
+      resolveMonthlySirCapabilities([MONTHLY_SIR_APPROVE_SLUG]).canApproveExtra,
+    ).toBe(false);
+    expect(resolveMonthlySirCapabilities([INVENTORY_MANAGE_SLUG]).canApproveExtra).toBe(
+      false,
+    );
+    expect(resolveMonthlySirCapabilities([MONTHLY_SIR_APPROVE_SLUG]).canApprove).toBe(true);
+    expect(
+      resolveMonthlySirCapabilities([MONTHLY_SIR_APPROVE_EXTRA_SLUG]).canApproveExtra,
+    ).toBe(true);
+    expect(
+      resolveMonthlySirCapabilities([MONTHLY_SIR_APPROVE_EXTRA_SLUG]).canApprove,
+    ).toBe(false);
   });
 
   it("requires the recount checkbox and does not treat View or inventory manage as recount", () => {

@@ -122,6 +122,7 @@ export function monthlySirSessionStatus(
 export function monthlySirSessionStatusLabel(status: string | null | undefined): string | null {
   const known = monthlySirSessionStatus(status);
   if (!known) return null;
+  if (known === "adjustment_requested") return "Posted";
   return STOCK_COUNT_SESSION_LABELS[known];
 }
 
@@ -142,8 +143,6 @@ export function monthlySirWorkflowBadgeClass(stage: MonthlySirWorkflowStage): st
       return "border-emerald-200 bg-emerald-50 text-emerald-800";
     case "uploaded":
       return "border-sky-200 bg-sky-50 text-sky-900";
-    case "pending_sap":
-      return "border-violet-200 bg-violet-50 text-violet-900";
     case "completed":
       return "border-emerald-300 bg-emerald-100 text-emerald-950";
     case "disapproved":
@@ -163,7 +162,10 @@ export function monthlySirRowNextStep(
     status: row.status,
     sessionStatus: monthlySirSessionStatus(row.stockCountSession?.status),
     uploadedAt: asMonthlySirDate(row.uploadedAt),
-    capabilities,
+    capabilities: {
+      ...capabilities,
+      canApprove: capabilities.canApprove || capabilities.canApproveExtra,
+    },
   });
 }
 
@@ -188,7 +190,9 @@ export function monthlySirFileActionState(
   const approved = row.status === "approved";
   const inProgress = row.stockCountSession?.status === "in_progress";
   return {
-    showReview: row.status === "pending" && capabilities.canApprove,
+    showReview:
+      row.status === "pending" &&
+      (capabilities.canApprove || capabilities.canApproveExtra),
     showDownload: approved && capabilities.canDownloadTemplate,
     showScan: approved && inProgress && capabilities.canScanSerials,
     showUpload: approved && inProgress && capabilities.canUpload,
@@ -208,8 +212,6 @@ export function monthlySirStageCount(
       return summary.forApproval;
     case "in_progress":
       return summary.inProgress;
-    case "pending_sap":
-      return summary.pendingSap;
     case "approved":
     case "uploaded":
     case "completed":

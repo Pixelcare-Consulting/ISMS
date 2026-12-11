@@ -6,16 +6,21 @@ import type { ReactNode } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { PcountUploadAllowance } from "@/features/monthly-sir/lib/pcount-upload-allowance";
+import {
+  PCOUNT_EXTRA_COUNT_MESSAGE,
+  type PcountUploadAllowance,
+} from "@/features/monthly-sir/lib/pcount-upload-allowance";
 
 import type { MonthlySirMonthOption } from "./monthly-sir-model";
 
 const SLOT_RULE =
-  "Team Leaders get one free P-COUNT upload per branch each month. Product Specialists can upload on the 14th, 15th, 16th, the last three days of the month, and the 1st of the next month. An approved request does not open a closed day.";
+  "Each account's first count at a branch this month starts immediately. Another count by that account at the same branch waits for Accounting. Product Specialists can upload on the 14th, 15th, 16th, the last three days of the month, and the 1st of the next month. An approved request does not open a closed day.";
 
 function allowanceBadgeLabel(allowance: PcountUploadAllowance): string {
   if (allowance.role === "ps") {
-    return allowance.canDirectUpload ? "Upload open today" : "Upload closed today";
+    if (allowance.canDirectUpload) return "Upload open today";
+    if (allowance.message === PCOUNT_EXTRA_COUNT_MESSAGE) return "Waiting for Accounting";
+    return "Upload closed today";
   }
   if ((allowance.slotsRemainingToday ?? 0) > 0) {
     return `${allowance.slotsRemainingToday} of ${allowance.slotsTotalMonth} free left`;

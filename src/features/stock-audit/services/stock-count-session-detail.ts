@@ -52,6 +52,9 @@ export type StockCountSessionDetailDto = {
     investigatedBy: StockCountActorDto | null;
     line: {
       id: string;
+      status: string;
+      expectedInCount: boolean;
+      countedStatusCode: string | null;
       serialNumber: { serialNo: string };
       model: { skuCode: string; name: string };
     } | null;
@@ -95,6 +98,9 @@ type SessionDetailSource = {
     investigatedBy: StockCountActorDto | null;
     line: {
       id: string;
+      status: string;
+      expectedInCount: boolean;
+      countedStatusCode: string | null;
       serialNumber: { serialNo: string };
       model: { skuCode: string; name: string };
     } | null;
@@ -177,6 +183,9 @@ export function toStockCountSessionDetailDto(
       line: variance.line
         ? {
             id: variance.line.id,
+            status: variance.line.status,
+            expectedInCount: variance.line.expectedInCount,
+            countedStatusCode: variance.line.countedStatusCode,
             serialNumber: {
               serialNo: variance.line.serialNumber.serialNo,
             },

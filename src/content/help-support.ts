@@ -373,7 +373,7 @@ export const HELP_WORKFLOW_GUIDES: HelpWorkflowGuide[] = [
     id: "stock-count",
     title: "P-Count (stock count) session",
     summary:
-      "Count like SAP B1 Inventory Counting, then post differences like Inventory Posting.",
+      "Count, review, post differences to correct branch stock, then close.",
     audience: "Branch · Inventory",
     href: "/inventory/stock-count",
     steps: [
@@ -388,7 +388,7 @@ export const HELP_WORKFLOW_GUIDES: HelpWorkflowGuide[] = [
       },
       {
         label:
-          "Post differences to correct local stock and send (or honestly queue) SAP Inventory Posting, then close the session.",
+          "Post differences to correct branch stock, then close the session.",
       },
     ],
     tips: [
@@ -496,7 +496,7 @@ export const HELP_FAQ_CATEGORIES: HelpFaqCategory[] = [
         id: "nav-2",
         question: "When should I use Stock units vs Warehouse stock vs Stock count?",
         answer:
-          "Stock units is branch shelf stock. Warehouse stock is serials still in warehouses. Stock count (P-Count) is for scheduled physical counts: scan serials, review differences, then Post differences to correct stock (and SAP when connected).",
+          "Stock units is branch shelf stock. Warehouse stock is serials still in warehouses. Stock count (P-Count) is for scheduled physical counts: count serials, review differences, post differences to correct branch stock, then close.",
       },
       {
         id: "nav-3",
@@ -592,7 +592,7 @@ export const HELP_FAQ_CATEGORIES: HelpFaqCategory[] = [
         id: "inventory-2",
         question: "What if counted quantity differs from system quantity?",
         answer:
-          "Open or investigate the variance, then use Post differences on the session. That corrects local stock and posts (or queues) an Inventory Posting to SAP when Service Layer is connected — it will not invent a fake SAP document.",
+          "Open or investigate the variance, then use Post differences on the session. That corrects branch stock and finishes the count.",
       },
       {
         id: "inventory-3",

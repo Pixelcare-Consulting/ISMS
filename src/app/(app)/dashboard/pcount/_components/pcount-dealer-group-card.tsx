@@ -62,7 +62,6 @@ function statusTone(counting: string, posting: string, index: number): string {
   }
   if (
     posting === "Ready to post" ||
-    posting === "Posted · pending SAP" ||
     posting === "Under investigation"
   ) {
     return "bg-amber-50 dark:bg-amber-950/50";
