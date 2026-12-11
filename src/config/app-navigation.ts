@@ -375,6 +375,7 @@ export const appNavigation: NavEntry[] = [
             label: "Defect approvals",
             icon: ClipboardList,
             permission: "inventory.defect.approve",
+            badge: "new",
           },
           {
             href: "/inventory/monthly-sir",
