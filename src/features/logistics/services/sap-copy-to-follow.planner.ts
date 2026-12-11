@@ -189,10 +189,13 @@ export function checkFollowedDocument(
 /**
  * Delivery status once a Copy To document lands on it. The first document dispatches
  * the delivery; a later one (partial copies) adds DIT units, so a fully accepted
- * delivery goes back to partly accepted. A rejected delivery is not reopened.
+ * delivery goes back to partly accepted. A rejected delivery is not reopened, except
+ * for an order split across several ITRs / SOs: rejecting everything on the first
+ * document must not lose the units still coming on the others.
  */
 export function deliveryStatusAfterFollow(
   current: string,
+  order: { splitOrder: boolean } = { splitOrder: false },
 ): "pending" | "partial" | null {
   switch (current) {
     case "approved":
@@ -201,6 +204,8 @@ export function deliveryStatusAfterFollow(
     case "partial":
     case "accepted":
       return "partial";
+    case "rejected":
+      return order.splitOrder ? "partial" : null;
     default:
       return null;
   }

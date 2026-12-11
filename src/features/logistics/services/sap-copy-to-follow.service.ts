@@ -20,7 +20,7 @@ import {
   type FollowedDocument,
   type SapFollowStatus,
 } from "@/features/logistics/services/sap-copy-to-follow.planner";
-import type { OrderSapDocType } from "@/features/orders/constants/order-sap-doc-type";
+import { orderSapDocEntries, type OrderSapDocType } from "@/features/orders/constants/order-sap-doc-type";
 import {
   findDeliveryNotesBySalesOrder,
   findSalesOrderStates,
@@ -173,7 +173,10 @@ async function readDocument(
 
 // ---- ISMS lookups ---------------------------------------------------------------------
 
-/** Open deliveries whose order number is among `refs` and whose ITR/SO SAP posted. */
+/**
+ * Open deliveries whose order number is among `refs` and whose ITR/SO SAP posted. Includes
+ * a delivery rejected on receipt (it has units), which a split order can still add to.
+ */
 async function openDeliveriesByOrderNumber(
   tenantId: string,
   refs: string[],
@@ -182,8 +185,11 @@ async function openDeliveriesByOrderNumber(
   const rows = await prisma.branchDelivery.findMany({
     where: {
       tenantId,
-      statusCode: { code: { in: OPEN_DELIVERY_CODES } },
       order: { orderNumber: { in: refs }, sapDocType: { not: null }, sapDocEntry: { not: null } },
+      OR: [
+        { statusCode: { code: { in: OPEN_DELIVERY_CODES } } },
+        { statusCode: { code: "rejected" }, lines: { some: {} }, order: { sapDocEntries: { isEmpty: false } } },
+      ],
     },
     select: {
       id: true,
@@ -327,6 +333,7 @@ async function applyDocument(
   doc: FollowedDocument,
   serialNos: string[],
   codes: InventoryCodes,
+  splitOrder: boolean,
 ): Promise<void> {
   await prisma.$transaction(async (tx) => {
     await lockDeliveryRow(tx, tenantId, deliveryId);
@@ -341,7 +348,7 @@ async function applyDocument(
       },
     });
     if (!delivery) throw new FollowError(SAP_FOLLOW_STATUS.FLAGGED, "Delivery not found");
-    const nextStatus = deliveryStatusAfterFollow(delivery.statusCode.code);
+    const nextStatus = deliveryStatusAfterFollow(delivery.statusCode.code, { splitOrder });
     if (!nextStatus) {
       throw new FollowError(
         SAP_FOLLOW_STATUS.FLAGGED,
@@ -514,7 +521,7 @@ async function followDocument(
     doc = await readDocument(creds, kind, docEntry);
     const check = checkFollowedDocument(doc, delivery);
     if (!check.ok) throw new FollowError(check.status, check.reason);
-    await applyDocument(tenantId, delivery.id, doc, check.serialNos, codes);
+    await applyDocument(tenantId, delivery.id, doc, check.serialNos, codes, orderSapDocEntries(delivery).length > 1);
     result.applied += 1;
   } catch (e) {
     const status = e instanceof FollowError ? e.status : SAP_FOLLOW_STATUS.FAILED;

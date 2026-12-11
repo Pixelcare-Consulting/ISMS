@@ -133,7 +133,7 @@ const detailSelect = {
   serviceCenterLocation: { select: { code: true, name: true } },
   heldSerialNumber: { select: { serialNo: true } },
   specialOrder: {
-    select: { id: true, orderNumber: true, status: true, sapDocNum: true, createdAt: true },
+    select: { id: true, orderNumber: true, status: true, sapDocNum: true, sapDocNums: true, createdAt: true },
   },
   saleDetail: {
     select: {

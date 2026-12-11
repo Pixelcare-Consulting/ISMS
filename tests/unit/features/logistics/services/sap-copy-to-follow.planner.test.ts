@@ -191,6 +191,10 @@ describe("deliveryStatusAfterFollow", () => {
   ])("%s becomes %s", (current, next) => {
     expect(deliveryStatusAfterFollow(current)).toBe(next);
   });
+
+  it("reopens a rejected delivery of a split order: its other documents are still coming", () => {
+    expect(deliveryStatusAfterFollow("rejected", { splitOrder: true })).toBe("partial");
+  });
 });
 
 describe("placementsToReplace", () => {

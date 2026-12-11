@@ -36,6 +36,7 @@ import {
   cancelSuccessMessage,
 } from "@/features/sales/services/return-cancel";
 import { hasPermission, requirePermission } from "@/lib/auth/permissions";
+import { orderSapDocNumberText } from "@/features/orders/constants/order-sap-doc-type";
 
 /**
  * Service center lane of a Service Return / Replacement (Process V-b). The CSR requests it
@@ -177,7 +178,7 @@ function toDetailDto(row: ScServiceReturnDetailRow, canCancelReturn: boolean) {
       ? {
           orderNumber: row.specialOrder.orderNumber,
           status: row.specialOrder.status,
-          sapDocNum: row.specialOrder.sapDocNum,
+          sapSoNum: orderSapDocNumberText(row.specialOrder),
         }
       : null,
     locations: row.sale.serviceCenter.locations.map((location) => ({

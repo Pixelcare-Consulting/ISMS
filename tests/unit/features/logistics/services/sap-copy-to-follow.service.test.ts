@@ -434,3 +434,40 @@ it("records the delivery's own ISMS-posted IT without moving stock or changing t
     expect.objectContaining({ create: expect.objectContaining({ status: "APPLIED", serialCount: 0 }) }),
   );
 });
+
+it("applies the next document of a split order after every unit of the first was rejected", async () => {
+  sapWith();
+  mockPrisma.branchDelivery.findMany.mockImplementation(
+    async ({ where }: { where: { order?: { orderNumber?: unknown } } }) =>
+      where.order?.orderNumber
+        ? [
+            {
+              id: "del1",
+              order: {
+                orderNumber: "ITR#2026-10-89938",
+                sapDocType: "ITR",
+                sapDocEntry: 368800,
+                sapDocEntries: [368800, 368865],
+              },
+            },
+          ]
+        : [],
+  );
+  mockTx.branchDelivery.findFirst.mockResolvedValue({
+    branchId: "b1",
+    deliveryNo: "DEL-1",
+    sapDocEntry: 491000,
+    statusCode: { code: "rejected" },
+    lines: [{ serialNumberId: "returned-1" }],
+  });
+
+  const result = await runSapCopyToFollow("t1");
+
+  expect(result).toMatchObject({ applied: 1, flagged: 0 });
+  const lookup = mockPrisma.branchDelivery.findMany.mock.calls.find(([arg]) => arg.where.order?.orderNumber)![0];
+  expect(lookup.where.OR).toContainEqual({
+    statusCode: { code: "rejected" },
+    lines: { some: {} },
+    order: { sapDocEntries: { isEmpty: false } },
+  });
+});
