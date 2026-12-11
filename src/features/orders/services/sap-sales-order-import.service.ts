@@ -89,6 +89,12 @@ async function listPage(
   });
 }
 
+interface CrossjoinPage {
+  value?: Record<string, Record<string, unknown>>[];
+  "odata.nextLink"?: string;
+  "@odata.nextLink"?: string;
+}
+
 /** SOs named in one `$filter`: more would make the request URL too long. */
 const SO_LOOKUP_BATCH = 20;
 
@@ -103,6 +109,7 @@ function inLookupBatches(entries: readonly number[]): number[][] {
 /**
  * DRs copied from these SOs, by SO DocEntry. One `$crossjoin` call per 20 SOs: FP 2405 rejects
  * `any()` on document lines, and the DR does not carry an ISMS reference to filter on.
+ * The result has one row per DR line, so it is read page by page to the end.
  */
 export async function findDeliveryNotesBySalesOrder(
   creds: SapServiceLayerCredentials,
@@ -113,18 +120,20 @@ export async function findDeliveryNotesBySalesOrder(
     const bases = batch.map((entry) => `DeliveryNotes/DocumentLines/BaseEntry eq ${entry}`).join(" or ");
     const filter = `DeliveryNotes/DocEntry eq DeliveryNotes/DocumentLines/DocEntry and DeliveryNotes/DocumentLines/BaseType eq 17 and (${bases})`;
     const expand = "DeliveryNotes($select=DocEntry),DeliveryNotes/DocumentLines($select=BaseEntry)";
-    const data = await sapGet<{ value?: Record<string, Record<string, unknown>>[] }>(
-      creds,
-      `/$crossjoin(DeliveryNotes,DeliveryNotes/DocumentLines)?$expand=${encodeURIComponent(expand)}&$filter=${encodeURIComponent(filter)}`,
-      "DeliveryNotes",
-    );
-    for (const row of data?.value ?? []) {
-      const drEntry = Number(row.DeliveryNotes?.DocEntry);
-      const soEntry = Number(row["DeliveryNotes/DocumentLines"]?.BaseEntry);
-      if (!Number.isInteger(drEntry) || !Number.isInteger(soEntry)) continue;
-      const list = byOrder.get(soEntry) ?? [];
-      if (!list.includes(drEntry)) list.push(drEntry);
-      byOrder.set(soEntry, list);
+    let path: string | null =
+      `/$crossjoin(DeliveryNotes,DeliveryNotes/DocumentLines)?$expand=${encodeURIComponent(expand)}&$filter=${encodeURIComponent(filter)}`;
+    while (path) {
+      const data: CrossjoinPage | null | undefined = await sapGet<CrossjoinPage>(creds, path, "DeliveryNotes");
+      for (const row of data?.value ?? []) {
+        const drEntry = Number(row.DeliveryNotes?.DocEntry);
+        const soEntry = Number(row["DeliveryNotes/DocumentLines"]?.BaseEntry);
+        if (!Number.isInteger(drEntry) || !Number.isInteger(soEntry)) continue;
+        const list = byOrder.get(soEntry) ?? [];
+        if (!list.includes(drEntry)) list.push(drEntry);
+        byOrder.set(soEntry, list);
+      }
+      const next: string | undefined = data?.["odata.nextLink"] ?? data?.["@odata.nextLink"];
+      path = next ? `/${next.replace(/^\/+/, "")}` : null;
     }
   }
   return byOrder;
