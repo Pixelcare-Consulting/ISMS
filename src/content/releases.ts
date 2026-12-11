@@ -68,6 +68,88 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.110.0",
+    date: "2026-12-11",
+    releasedAt: "2026-12-11T10:00:00+08:00",
+    title: "Status card filters and replacement dates",
+    highlights: [
+      "Click a status card to see only the matching records.",
+      "Replaced units on Sales show the date they were replaced.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Status cards filter the list on branch and service center inventory, Order History, service center orders, Monthly SIR, the P-Count dashboard and Competitors. Click the card again to show everything.",
+      },
+      {
+        type: "feature",
+        description:
+          "Branch and service center sales show when a unit was replaced, on the list and in the sale details.",
+      },
+      {
+        type: "improvement",
+        description: "Service center inventory can be filtered by DR date.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The peso amounts on the Sales cards are based on each model's price.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Error notifications, such as a failed SAP check, are shown in red with a warning icon.",
+      },
+      {
+        type: "improvement",
+        description:
+          "On Monthly SIR, the quick actions are now under the Upload P-COUNT button, so the request list has more room.",
+      },
+      {
+        type: "fix",
+        description: "Attachments show when you review an order for approval.",
+      },
+      {
+        type: "fix",
+        description:
+          "The Order Remarks column on the processed orders report includes the remarks on each item.",
+      },
+      {
+        type: "fix",
+        description:
+          "Inventory status cards no longer get squeezed when there is little room.",
+      },
+    ],
+  },
+  {
+    version: "0.109.0",
+    date: "2026-12-10",
+    releasedAt: "2026-12-10T15:55:00+08:00",
+    title: "Orders by delivery schedule",
+    highlights: [
+      "Generate Supply Planning and Auto replenish work for a single delivery schedule.",
+      "Team Leader names on the orders list follow the branches that already have orders.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Supply Planning and Auto replenish can generate work for one delivery schedule, such as F4–Monday. Branches keep that schedule from their delivery setup.",
+      },
+      {
+        type: "improvement",
+        description:
+          "After you choose a delivery schedule in Supply Planning, deliveries per month follow that schedule and cannot be typed over.",
+      },
+      {
+        type: "fix",
+        description:
+          "The Team Leader filter on the orders list shows Team Leader names for branches that have orders, including when the Team Leader is assigned by dealer.",
+      },
+    ],
+  },
+  {
     version: "0.108.0",
     date: "2026-12-10",
     releasedAt: "2026-12-10T13:50:00+08:00",

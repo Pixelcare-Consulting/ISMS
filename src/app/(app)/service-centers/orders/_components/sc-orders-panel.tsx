@@ -105,8 +105,11 @@ export function ScOrdersPanel({
   centers,
   canCreate,
   canApprove,
+  statusFilter,
 }: {
   items: OrderRow[];
+  /** Status card filter already applied to `items`. */
+  statusFilter?: string;
   centers: CenterOption[];
   canCreate: boolean;
   /** Supply Planning: the only approval step on SC orders. */
@@ -157,7 +160,7 @@ export function ScOrdersPanel({
     pageItems,
     indexOffset,
   } = useClientTablePagination(sort.sorted, {
-    resetKey: `${query}:${sort.sortKey}:${sort.sortDir}`,
+    resetKey: `${statusFilter ?? ""}:${query}:${sort.sortKey}:${sort.sortDir}`,
   });
 
   function confirmOrderDecision() {
@@ -352,7 +355,11 @@ export function ScOrdersPanel({
         }
         empty={pageItems.length === 0}
         emptyMessage={
-          items.length === 0 ? "No service center orders yet." : "No orders match your search."
+          items.length > 0
+            ? "No orders match your search."
+            : statusFilter
+              ? "No orders with this status."
+              : "No service center orders yet."
         }
         pageSize={{ value: pageSize, onChange: setPageSize }}
         pagination={{

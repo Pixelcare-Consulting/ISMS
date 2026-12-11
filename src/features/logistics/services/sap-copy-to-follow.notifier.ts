@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { LOGISTICS_DELIVERY_DISPATCH } from "@/features/logistics/constants/logistics-permissions";
+import { ERROR_NOTIFICATION_SUFFIX } from "@/features/notifications/lib/notification-severity";
 import {
   CLOSED_SALES_ORDER_KIND,
   SAP_FOLLOW_STATUS,
@@ -135,7 +136,7 @@ export async function notifyCopyToAttention(
     previousNotificationId: watch.notificationId,
     notification: {
       permissionKey: LOGISTICS_DELIVERY_DISPATCH,
-      type: `${SAP_CHANGE_NOTIFICATION_PREFIX}${COPY_TO_ATTENTION_KEY}`,
+      type: `${SAP_CHANGE_NOTIFICATION_PREFIX}${COPY_TO_ATTENTION_KEY}${ERROR_NOTIFICATION_SUFFIX}`,
       title,
       body,
       href,

@@ -7,13 +7,14 @@ import {
   canApproveScOrders,
   SC_ORDERS_CREATE,
 } from "@/features/service-center-ops/constants/sc-permissions";
-import { parseTablePageSize } from "@/components/data-table/table-page-size";
 import { ModuleGuide } from "@/components/module-guide";
 import { SC_OPS_MODULE_GUIDE } from "@/content/module-guides/service-center-ops";
 import { SC_ORDERS_PAGE_TUTORIAL } from "@/content/page-tutorials/service-center-ops";
 import { PageHeader } from "@/app/(app)/_components/page-header";
+import { ScOrderKpis } from "@/app/(app)/service-centers/orders/_components/sc-order-kpis";
 import { ScOrdersPanel } from "@/app/(app)/service-centers/orders/_components/sc-orders-panel";
 import { hasPermission, requireAuth } from "@/lib/auth/permissions";
+import { kpiFilterHref, parseKpiStatusParam } from "@/lib/kpi-cards";
 import { pageMetadata } from "@/lib/shared/seo";
 
 export const metadata = pageMetadata(
@@ -22,7 +23,7 @@ export const metadata = pageMetadata(
 );
 
 interface PageProps {
-  searchParams: Promise<{ page?: string; limit?: string }>;
+  searchParams: Promise<{ status?: string }>;
 }
 
 export default async function ScOrdersPage({ searchParams }: PageProps) {
@@ -32,11 +33,9 @@ export default async function ScOrdersPage({ searchParams }: PageProps) {
   }
 
   const params = await searchParams;
+  const status = parseKpiStatusParam(params.status);
   const [result, centers] = await Promise.all([
-    listScOrdersAction({
-      page: Number(params.page) || 1,
-      limit: parseTablePageSize(params.limit),
-    }),
+    listScOrdersAction({ status }),
     listScCentersForOpsAction(),
   ]);
 
@@ -49,7 +48,15 @@ export default async function ScOrdersPage({ searchParams }: PageProps) {
         description="Supply Planning approves each order, which posts the Sales Order to SAP. Once SAP copies it to a DR, Check SAP now on Deliveries brings the DR in."
       />
       <ModuleGuide {...SC_OPS_MODULE_GUIDE} />
+      <ScOrderKpis
+        statusCounts={result.statusCounts}
+        filter={{
+          selected: status,
+          hrefFor: (next) => kpiFilterHref("/service-centers/orders", params, next),
+        }}
+      />
       <ScOrdersPanel
+        statusFilter={status}
         items={result.items}
         centers={centers}
         canCreate={hasPermission(session.user.permissions, SC_ORDERS_CREATE)}

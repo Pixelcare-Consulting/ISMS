@@ -460,6 +460,12 @@ export function SaleDetailsDialog({
                     key={`${pair.originalSerialNo ?? "orig"}-${pair.newSerialNo ?? "new"}-${index}`}
                     className="grid gap-x-4 gap-y-2 rounded-md border bg-muted/30 px-3 py-2 text-sm sm:grid-cols-2"
                   >
+                    <div className="min-w-0 sm:col-span-2">
+                      <dt className="text-xs text-muted-foreground">Date replaced</dt>
+                      <dd className="tabular-nums">
+                        {formatOptionalDate(pair.replacedAt) ?? "—"}
+                      </dd>
+                    </div>
                     <div className="min-w-0">
                       <dt className="text-xs text-muted-foreground">Original model</dt>
                       <dd className="truncate" title={pair.originalModel ?? undefined}>

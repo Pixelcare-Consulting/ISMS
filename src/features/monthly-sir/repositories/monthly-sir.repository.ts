@@ -66,6 +66,7 @@ function sessionStillOnOpenStage(): Prisma.MonthlySirRequestWhereInput {
   };
 }
 
+/** One predicate per stage, shared by the list and the KPI counts so a card matches its rows. */
 function stageWhere(
   stage: MonthlySirStageFilter | undefined,
 ): Prisma.MonthlySirRequestWhereInput | null {
@@ -73,6 +74,15 @@ function stageWhere(
     case undefined:
     case "all":
       return null;
+    case "in_progress":
+      return {
+        status: "approved",
+        stockCountSession: {
+          is: { status: { in: [...MONTHLY_SIR_IN_PROGRESS_SESSION_STATUSES] } },
+        },
+      };
+    case "pending_sap":
+      return { stockCountSession: { is: { status: "adjustment_requested" } } };
     case "for_approval":
       return { status: "pending" };
     case "disapproved":
@@ -183,38 +193,17 @@ export const monthlySirRepository = {
   ): Promise<MonthlySirSummary> {
     const where = scopeWhere(tenantId, filters);
     if (!where) return EMPTY_MONTHLY_SIR_SUMMARY;
+    const countStage = (stage: MonthlySirStageFilter) => {
+      const predicate = stageWhere(stage);
+      return prisma.monthlySirRequest.count({
+        where: predicate ? { AND: [where, predicate] } : where,
+      });
+    };
     const [total, forApproval, inProgress, pendingSap] = await Promise.all([
-      prisma.monthlySirRequest.count({ where }),
-      prisma.monthlySirRequest.count({
-        where: { AND: [where, { status: "pending" }] },
-      }),
-      prisma.monthlySirRequest.count({
-        where: {
-          AND: [
-            where,
-            { status: "approved" },
-            {
-              stockCountSession: {
-                is: {
-                  status: { in: [...MONTHLY_SIR_IN_PROGRESS_SESSION_STATUSES] },
-                },
-              },
-            },
-          ],
-        },
-      }),
-      prisma.monthlySirRequest.count({
-        where: {
-          AND: [
-            where,
-            {
-              stockCountSession: {
-                is: { status: "adjustment_requested" },
-              },
-            },
-          ],
-        },
-      }),
+      countStage("all"),
+      countStage("for_approval"),
+      countStage("in_progress"),
+      countStage("pending_sap"),
     ]);
     return { total, forApproval, inProgress, pendingSap };
   },

@@ -2,11 +2,13 @@ import {
   getPcountDashboardOverviewAction,
   hasPcountDashboardBranchAccessAction,
 } from "@/features/stock-audit/actions/pcount-dashboard.actions";
+import { PCOUNT_CARD_FILTERS } from "@/features/stock-audit/lib/pcount-card-filter";
 import { resolvePcountPeriod } from "@/features/stock-audit/services/pcount-dashboard.service";
 import { requireTenantSetupAdminOrAnyPermission } from "@/lib/auth/permissions";
 import { PageHeader } from "@/app/(app)/_components/page-header";
 import { PcountDashboardPanel } from "@/app/(app)/dashboard/pcount/_components/pcount-dashboard-panel";
 import { PCOUNT_DASHBOARD_PAGE_TUTORIAL } from "@/content/page-tutorials/pcount-dashboard";
+import { parseKpiCardFilter } from "@/lib/kpi-cards";
 import { pageMetadata } from "@/lib/shared/seo";
 
 export const metadata = pageMetadata("P-Count Dashboard");
@@ -15,6 +17,8 @@ interface PcountDashboardPageProps {
   searchParams: Promise<{
     period?: string;
     dealerId?: string;
+    /** KPI card filter. */
+    status?: string;
   }>;
 }
 
@@ -45,6 +49,7 @@ export default async function PcountDashboardPage({
         overview={overview}
         currentPeriod={period}
         currentDealerId={params.dealerId}
+        cardFilter={parseKpiCardFilter(params.status, PCOUNT_CARD_FILTERS)}
         hasBranchAccess={hasBranchAccess}
       />
     </div>

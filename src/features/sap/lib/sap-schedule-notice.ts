@@ -10,6 +10,7 @@ import {
   summarizePulloutSapCheckAll,
   type PulloutSapCheckAllResult,
 } from "@/features/logistics/lib/pullout-sap-check-all";
+import { ERROR_NOTIFICATION_SUFFIX } from "@/features/notifications/lib/notification-severity";
 import { summarizeSapCheck, type SapCheckResult } from "@/features/logistics/lib/sap-check-summary";
 import { SC_LOGISTICS_MANAGE } from "@/features/service-center-ops/constants/sc-permissions";
 import {
@@ -182,10 +183,11 @@ export function planSapScheduleNotices(
     if (!outcome.found && !newProblems) continue;
 
     const channel = SAP_SCHEDULE_CHANNELS[outcome.channel];
+    const failed = outcome.warning && outcome.problems.length > 0;
     notices.push({
       channel: outcome.channel,
       permission: channel.permission,
-      type: `${SAP_SCHEDULE_NOTIFICATION_PREFIX}${outcome.channel}`,
+      type: `${SAP_SCHEDULE_NOTIFICATION_PREFIX}${outcome.channel}${failed ? ERROR_NOTIFICATION_SUFFIX : ""}`,
       title: `${channel.label}: ${outcome.title}`,
       body: [outcome.description, SCHEDULED_NOTE].filter(Boolean).join(" "),
       href: channel.href,

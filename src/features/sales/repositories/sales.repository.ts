@@ -160,6 +160,7 @@ const saleReplacementPairSelect = {
   replacementInvoiceNo: true,
   originalSerialNumber: { select: replacementSerialSelect },
   replacementSerialNumber: { select: replacementSerialSelect },
+  transactedAt: true,
 } as const;
 
 const salesDetailListInclude = {
@@ -236,6 +237,59 @@ const salesDetailStatusSourceSelect = {
   },
 } satisfies Prisma.BranchSalesTransactionDetailSelect;
 
+type IssuedSaleRef = { id: string; branchId: string; transactionNo: string };
+
+/**
+ * A New Invoice replacement is recorded on the original sale. This finds the records that
+ * issued the given units, so the new sale can show what it replaced and when.
+ */
+async function loadIssuingReplacements(
+  tenantId: string,
+  serialNumberIds: Array<string | null>,
+) {
+  const ids = serialNumberIds.filter((id): id is string => id !== null);
+  const rows = ids.length
+    ? await prisma.salesReplacement.findMany({
+        where: { tenantId, replacementSerialNumberId: { in: ids } },
+        orderBy: { createdAt: "asc" },
+        select: { ...saleReplacementPairSelect, saleId: true, replacementBranchId: true },
+      })
+    : [];
+
+  return (sale: IssuedSaleRef, saleSerialIds: Array<string | null>) =>
+    rows.filter(
+      (row) =>
+        row.saleId !== sale.id &&
+        row.replacementBranchId === sale.branchId &&
+        row.replacementInvoiceNo?.trim() === sale.transactionNo.trim() &&
+        saleSerialIds.includes(row.replacementSerialNumber?.id ?? null),
+    );
+}
+
+async function withIssuingReplacements<
+  T extends {
+    serialNumberId: string | null;
+    sale: IssuedSaleRef & {
+      replacements: Array<Prisma.SalesReplacementGetPayload<{ select: typeof saleReplacementPairSelect }>>;
+    };
+  },
+>(tenantId: string, lines: T[]): Promise<T[]> {
+  const issuedBy = await loadIssuingReplacements(
+    tenantId,
+    lines.map((line) => line.serialNumberId),
+  );
+  return lines.map((line) => ({
+    ...line,
+    sale: {
+      ...line.sale,
+      replacements: [
+        ...issuedBy(line.sale, [line.serialNumberId]),
+        ...line.sale.replacements,
+      ],
+    },
+  }));
+}
+
 export const salesRepository = {
   /**
    * One list row per transaction detail (serial line), newest transaction date first by default.
@@ -268,7 +322,12 @@ export const salesRepository = {
       prisma.branchSalesTransactionDetail.count({ where }),
     ]);
 
-    return toPaginatedResult(items, total, page, limit);
+    return toPaginatedResult(
+      await withIssuingReplacements(tenantId, items),
+      total,
+      page,
+      limit,
+    );
   },
 
   /**
@@ -299,8 +358,11 @@ export const salesRepository = {
       include: salesDetailListInclude,
     });
     const order = new Map(ids.map((id, index) => [id, index]));
-    return items.sort(
-      (left, right) => (order.get(left.id) ?? 0) - (order.get(right.id) ?? 0),
+    return withIssuingReplacements(
+      tenantId,
+      items.sort(
+        (left, right) => (order.get(left.id) ?? 0) - (order.get(right.id) ?? 0),
+      ),
     );
   },
 
@@ -403,7 +465,7 @@ export const salesRepository = {
    * Full sale header + all detail lines for the View details dialog.
    */
   async findSaleDetailsForTenant(tenantId: string, branchIds: string[] | null, saleId: string) {
-    return prisma.branchSalesTransaction.findFirst({
+    const sale = await prisma.branchSalesTransaction.findFirst({
       where: { id: saleId, tenantId, ...saleBranchScopeWhere(branchIds) },
       select: {
         id: true,
@@ -472,5 +534,10 @@ export const salesRepository = {
         },
       },
     });
+    if (!sale) return null;
+
+    const serialIds = sale.details.map((detail) => detail.serialNumberId);
+    const issuedBy = await loadIssuingReplacements(tenantId, serialIds);
+    return { ...sale, replacements: [...issuedBy(sale, serialIds), ...sale.replacements] };
   },
 };

@@ -213,12 +213,16 @@ export async function listOrderBrandOptionsAction(orderType?: BranchOrderType) {
   return brands.map((brand) => ({ id: brand.id, name: brand.name }));
 }
 
-/** Active Team Leaders for the Orders list filter. */
+/** Team Leaders of branches that have an order in this type's queue. */
 export async function listOrderTeamLeadersAction(orderType?: BranchOrderType) {
   const session = orderType
     ? await requireOrderTypePageAccess(orderType)
     : await requireAnyPermission(anyOrderTypePermissions("view"));
-  return orderService.listTeamLeaderOptions(session.user.tenantId);
+  const queueStatuses = resolveOrderQueueStatuses(orderType, session.user.permissions);
+  return orderService.listTeamLeaderOptions(session.user.tenantId, {
+    orderType,
+    statuses: queueStatuses,
+  });
 }
 
 export async function getOrdersKpisAction(
@@ -255,10 +259,17 @@ export async function getOrdersKpisAction(
   );
 }
 
-/** Active Team Leaders for the combined Manual and Special list. */
-export async function listManualSpecialTeamLeadersAction() {
+/** Team Leaders of branches that have an order on the combined Manual and Special list. */
+export async function listManualSpecialTeamLeadersAction(
+  listFilter: ManualSpecialTypeFilter = "all",
+) {
   const session = await requireManualSpecialListAccess();
-  return orderService.listTeamLeaderOptions(session.user.tenantId);
+  const typeScopes = manualSpecialQueueScopes(
+    session.user.permissions,
+    listFilter,
+    session.user.id,
+  );
+  return orderService.listTeamLeaderOptions(session.user.tenantId, { typeScopes });
 }
 
 export async function listActiveDealersForOrderAction(orderType?: BranchOrderType) {
@@ -331,15 +342,25 @@ export async function listBranchesForOrderAction(
   }
 
   const allowed = branchScope === null ? null : new Set(branchScope);
-  return branches
-    .filter((b) => (allowed ? allowed.has(b.id) : true))
-    .map((b) => ({
+  const visible = branches.filter((b) => (allowed ? allowed.has(b.id) : true));
+  const schedules = await branchRepository.listDeliverySchedulesForBranches(
+    session.user.tenantId,
+    visible.map((b) => b.id),
+  );
+  const scheduleByBranch = new Map(schedules.map((row) => [row.branchId, row]));
+
+  return visible.map((b) => {
+    const schedule = scheduleByBranch.get(b.id);
+    return {
       id: b.id,
       name: b.name,
       sapCode: b.sapCode,
       bpCode: b.bpCode,
       dealerId: b.dealerId,
-    }));
+      frequencyCode: schedule?.frequencyCode.code ?? null,
+      deliveryDays: schedule?.deliveryDays ?? [],
+    };
+  });
 }
 
 /**
@@ -781,14 +802,39 @@ function lastUpdatedByName(order: {
   return person.name?.trim() || person.email;
 }
 
+/** Cards on the Order History tab: same scope as the history list. */
+export async function getOrderHistoryKpisAction(
+  orderType?: BranchOrderType,
+  listFilter?: ManualSpecialTypeFilter,
+) {
+  const session = listFilter
+    ? await requireManualSpecialListAccess()
+    : orderType
+      ? await requireOrderTypePageAccess(orderType)
+      : await requireAnyPermission(anyOrderTypePermissions("view"));
+  const typeScopes = listFilter
+    ? manualSpecialHistoryScopes(session.user.permissions, listFilter, session.user.id)
+    : undefined;
+  return orderService.getKpis(
+    session.user.tenantId,
+    session.user.id,
+    hasFullOrderAccess(session.user.permissions),
+    typeScopes ? undefined : orderType,
+    undefined,
+    typeScopes,
+  );
+}
+
 export async function listOrderHistoryAction(input?: {
   page?: number;
   limit?: number;
   orderType?: BranchOrderType;
-  /** Manual and Special in one query. Ignores `orderType` when set. No new status filter. */
+  /** Manual and Special in one query. Ignores `orderType` when set. */
   listFilter?: ManualSpecialTypeFilter;
   sort?: string;
   sortDir?: string;
+  /** Status card filter. Unknown codes are ignored. */
+  status?: string;
 }) {
   const session = input?.listFilter
     ? await requireManualSpecialListAccess()
@@ -812,6 +858,7 @@ export async function listOrderHistoryAction(input?: {
       limit,
       orderType: typeScopes ? undefined : input?.orderType,
       typeScopes,
+      status: input?.status,
     },
     { field: parseOrderSort(input?.sort), dir: parseOrderSortDir(input?.sortDir) },
   );

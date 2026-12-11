@@ -2,7 +2,10 @@ import {
   parseSalesListStatusFilter,
   salesListStatusCodesMatch,
 } from "@/features/sales/constants/sales-list-status";
-import { wasLineForSameInvoiceReplacement } from "@/features/sales/utils/replacement-unit-label";
+import {
+  replacementForLine,
+  wasLineForReplacement,
+} from "@/features/sales/utils/replacement-unit-label";
 import {
   loadSalesAtrCodesByCode,
   resolveListedLineStatus,
@@ -68,7 +71,7 @@ export interface SalesListLine {
     } | null;
     /** Every request on a branch sale: each line shows its own. Service-center lines omit it. */
     returnRequests?: readonly ListedLineReturnRequest[];
-    /** Present on branch sales. Service-center lines omit it. */
+    /** Replacements on this sale, plus the one that issued it. Status sources omit it. */
     replacements?: Array<{
       originalInvoiceNo: string | null;
       replacementInvoiceNo: string | null;
@@ -81,6 +84,7 @@ export interface SalesListLine {
         } | null;
       } | null;
       replacementSerialNumber: { id: string; serialNo: string } | null;
+      transactedAt?: Date | null;
     }>;
   };
 }
@@ -111,6 +115,11 @@ type LineStatusContext = {
 export function mapSalesListItem(line: SalesListLine, context: LineStatusContext) {
   const sale = line.sale;
   const lineAmount = line.saleAmount ?? line.amount;
+  const replacement = replacementForLine({
+    lineSerialNumberId: line.serialNumberId,
+    transactionNo: sale.transactionNo,
+    replacements: sale.replacements,
+  });
   return {
     // Row identity is the detail line (one serial / TO-FOLLOW per row).
     id: line.id,
@@ -142,11 +151,8 @@ export function mapSalesListItem(line: SalesListLine, context: LineStatusContext
     returnRequest: sale.returnRequest
       ? { id: sale.returnRequest.id, status: sale.returnRequest.status }
       : null,
-    wasReplacedLine: wasLineForSameInvoiceReplacement({
-      lineSerialNumberId: line.serialNumberId,
-      transactionNo: sale.transactionNo,
-      replacements: sale.replacements,
-    }),
+    wasReplacedLine: wasLineForReplacement(replacement),
+    replacedAt: replacement?.transactedAt?.toISOString() ?? null,
   };
 }
 

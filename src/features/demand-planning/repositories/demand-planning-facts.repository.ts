@@ -16,6 +16,8 @@ export type WizardScopeBranch = {
   dealerId: string | null;
   dealerName: string | null;
   frequency: string | null;
+  frequencyCode: string | null;
+  deliveryDays: number[];
   dropsPerMonth: number;
 };
 
@@ -78,14 +80,18 @@ export const demandPlanningFactsRepository = {
         dealerId: true,
         dealer: { select: { name: true } },
         deliveryScheduleConfig: {
-          select: { frequencyCode: { select: { frequency: true } } },
+          select: {
+            deliveryDays: true,
+            frequencyCode: { select: { frequency: true, code: true } },
+          },
         },
       },
       orderBy: { sapCode: "asc" },
     });
 
     return rows.map((row) => {
-      const frequency = row.deliveryScheduleConfig?.frequencyCode.frequency ?? null;
+      const schedule = row.deliveryScheduleConfig;
+      const frequency = schedule?.frequencyCode.frequency ?? null;
       return {
         id: row.id,
         name: row.name,
@@ -93,6 +99,8 @@ export const demandPlanningFactsRepository = {
         dealerId: row.dealerId,
         dealerName: row.dealer?.name ?? null,
         frequency,
+        frequencyCode: schedule?.frequencyCode.code ?? null,
+        deliveryDays: schedule?.deliveryDays ?? [],
         dropsPerMonth: dropsPerMonthForFrequency(frequency ?? "monthly"),
       };
     });

@@ -15,38 +15,33 @@ describe("sales card pesos for the Manila month", () => {
       [
         {
           status: sold,
-          saleAmount: 100,
-          amount: 1,
+          modelPrice: 100,
           transactionDate: new Date("2026-12-02T00:00:00.000Z"),
           recordedAt: new Date("2026-01-01T00:00:00.000Z"),
         },
         {
           status: sold,
-          saleAmount: null,
-          amount: { toString: () => "40" },
+          modelPrice: { toString: () => "40" },
           transactionDate: new Date("2026-12-20T00:00:00.000Z"),
           recordedAt: new Date("2026-01-01T00:00:00.000Z"),
         },
         {
           status: sold,
-          saleAmount: 999,
-          amount: 1,
+          modelPrice: 999,
           // 30 Nov in Manila. The December recorded date must not replace it.
           transactionDate: new Date("2026-11-30T00:00:00.000Z"),
           recordedAt: new Date("2026-12-10T00:00:00.000Z"),
         },
         {
           status: toFollow,
-          saleAmount: 15,
-          amount: null,
+          modelPrice: 15,
           transactionDate: null,
           // 1 Dec 00:00 Manila.
           recordedAt: new Date("2026-11-30T16:00:00.000Z"),
         },
         {
           status: toFollow,
-          saleAmount: 70,
-          amount: null,
+          modelPrice: 70,
           transactionDate: null,
           // 30 Nov 23:59 Manila.
           recordedAt: new Date("2026-11-30T15:59:59.000Z"),
@@ -77,15 +72,13 @@ describe("sales card pesos for the Manila month", () => {
       [
         {
           status: sold,
-          saleAmount: 100,
-          amount: null,
+          modelPrice: 100,
           transactionDate: new Date("2026-11-02T00:00:00.000Z"),
           recordedAt: null,
         },
         {
           status: toFollow,
-          saleAmount: 25,
-          amount: null,
+          modelPrice: 25,
           transactionDate: null,
           recordedAt: new Date("2026-11-20T00:00:00.000Z"),
         },

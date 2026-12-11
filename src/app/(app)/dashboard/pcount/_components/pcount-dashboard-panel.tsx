@@ -9,6 +9,10 @@ import {
   exportPcountDashboardExcelAction,
   getPcountBranchDetailAction,
 } from "@/features/stock-audit/actions/pcount-dashboard.actions";
+import {
+  filterPcountGroups,
+  type PcountCardFilter,
+} from "@/features/stock-audit/lib/pcount-card-filter";
 import type {
   PcountBranchDetail,
   PcountDashboardOverview,
@@ -24,11 +28,13 @@ import {
   Card,
   CardContent,
 } from "@/components/ui/card";
+import { KPI_STATUS_PARAM } from "@/lib/kpi-cards";
 
 interface PcountDashboardPanelProps {
   overview: PcountDashboardOverview;
   currentPeriod: string;
   currentDealerId?: string;
+  cardFilter?: PcountCardFilter;
   hasBranchAccess: boolean;
 }
 
@@ -49,10 +55,11 @@ function downloadWorkbook(base64: string, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-function buildHref(period: string, dealerId?: string): string {
+function buildHref(period: string, dealerId?: string, cardFilter?: string): string {
   const params = new URLSearchParams();
   if (period) params.set("period", period);
   if (dealerId) params.set("dealerId", dealerId);
+  if (cardFilter) params.set(KPI_STATUS_PARAM, cardFilter);
   const query = params.toString();
   return query ? `/dashboard/pcount?${query}` : "/dashboard/pcount";
 }
@@ -61,6 +68,7 @@ export function PcountDashboardPanel({
   overview,
   currentPeriod,
   currentDealerId,
+  cardFilter,
   hasBranchAccess,
 }: PcountDashboardPanelProps) {
   const router = useRouter();
@@ -83,9 +91,14 @@ export function PcountDashboardPanel({
     [overview.dealers],
   );
 
+  const groups = useMemo(
+    () => filterPcountGroups(overview.groups, cardFilter),
+    [overview.groups, cardFilter],
+  );
+
   const applyFilters = () => {
     startTransition(() => {
-      router.push(buildHref(period, dealerId || undefined));
+      router.push(buildHref(period, dealerId || undefined, cardFilter));
     });
   };
 
@@ -151,6 +164,8 @@ export function PcountDashboardPanel({
       <PcountDashboardKpisStrip
         kpis={overview.kpis}
         periodLabel={overview.period.label}
+        selected={cardFilter}
+        hrefFor={(next) => buildHref(currentPeriod, currentDealerId, next)}
       />
 
       <Card>
@@ -203,17 +218,19 @@ export function PcountDashboardPanel({
         </CardContent>
       </Card>
 
-      {overview.groups.length === 0 ? (
+      {groups.length === 0 ? (
         <Card>
           <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            {currentDealerId
-              ? "No dealers match this filter for the selected period."
-              : "No active branches to show for this period."}
+            {cardFilter && overview.groups.length > 0
+              ? "No branches match the selected card. Click it again to show all branches."
+              : currentDealerId
+                ? "No dealers match this filter for the selected period."
+                : "No active branches to show for this period."}
           </CardContent>
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          {overview.groups.map((group) => (
+          {groups.map((group) => (
             <PcountDealerGroupCard
               key={group.groupKey}
               group={group}

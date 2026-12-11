@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { SAP_CHECK_PERMISSIONS } from "@/features/logistics/constants/logistics-permissions";
 import { BRANCH_ORDER_TYPE_LABELS } from "@/features/orders/constants/order-status";
 import {
+  getOrderHistoryKpisAction,
   getOrdersKpisAction,
   listManualSpecialTeamLeadersAction,
   listOrderHistoryAction,
@@ -56,7 +57,7 @@ interface OrdersTypePageProps {
     brand?: string;
     /** all | manual | special. Default all. Combined list only. */
     type?: string;
-    /** Status KPI card filter on the Orders tab. */
+    /** Status KPI card filter on the Orders and Order History tabs. */
     status?: string;
   }>;
 }
@@ -141,10 +142,11 @@ function combinedListHref(
   return query ? `/orders/manual?${query}` : "/orders/manual";
 }
 
-/** Orders tab href for a status KPI card. Keeps every other list filter; resets to page 1. */
+/** Tab href for a status KPI card. Keeps every other list filter; resets to page 1. */
 function ordersStatusHref(
   basePath: string,
   current: {
+    tab?: "history";
     type?: string;
     limit?: string;
     sort?: string;
@@ -155,6 +157,7 @@ function ordersStatusHref(
   status: string | undefined,
 ): string {
   const params = new URLSearchParams();
+  if (current.tab) params.set("tab", current.tab);
   if (current.type === "manual" || current.type === "special") params.set("type", current.type);
   if (current.limit) params.set("limit", current.limit);
   if (current.sort) params.set("sort", current.sort);
@@ -264,10 +267,9 @@ export async function OrdersTypePage({
   const teamLeaderId = params.tl?.trim() || undefined;
   const brandId = params.brand?.trim() || undefined;
   const status = parseKpiStatusParam(params.status);
+  const getKpis = activeTab === "history" ? getOrderHistoryKpisAction : getOrdersKpisAction;
   const [kpis, ordersResult, historyResult, teamLeaders, brands] = await Promise.all([
-    combinedManualSpecial
-      ? getOrdersKpisAction(undefined, listFilter)
-      : getOrdersKpisAction(orderType),
+    combinedManualSpecial ? getKpis(undefined, listFilter) : getKpis(orderType),
     activeTab === "orders"
       ? listOrdersAction(
           combinedManualSpecial
@@ -302,6 +304,7 @@ export async function OrdersTypePage({
                 listFilter,
                 sort: params.sort,
                 sortDir: params.dir,
+                status,
               }
             : {
                 page,
@@ -309,18 +312,25 @@ export async function OrdersTypePage({
                 orderType,
                 sort: params.sort,
                 sortDir: params.dir,
+                status,
               },
         )
       : Promise.resolve(null),
     activeTab === "orders"
       ? combinedManualSpecial
-        ? listManualSpecialTeamLeadersAction()
+        ? listManualSpecialTeamLeadersAction(listFilter)
         : listOrderTeamLeadersAction(orderType)
       : Promise.resolve([]),
     activeTab === "orders"
       ? listOrderBrandOptionsAction(combinedManualSpecial ? undefined : orderType)
       : Promise.resolve([]),
   ]);
+
+  // History covers every status; only the ones with orders (or the selected one) get a card.
+  const historyKpis = {
+    ...kpis,
+    statuses: kpis.statuses.filter((row) => row.count > 0 || row.code === status),
+  };
 
   const typeOptions: { id: ManualSpecialTypeFilter; label: string }[] = combinedManualSpecial
     ? [
@@ -376,7 +386,7 @@ export async function OrdersTypePage({
                   filter={{
                     selected: status,
                     hrefFor: (next) =>
-                      ordersStatusHref(basePath, { ...preserved, type: params.type }, next),
+                      ordersStatusHref(basePath, { ...preserved, tab: undefined, type: params.type }, next),
                   }}
                 />
                 {typeOptions.length > 1 ? (
@@ -435,13 +445,33 @@ export async function OrdersTypePage({
           }
           historyContent={
             historyResult ? (
-              <OrderHistoryTable
-                result={historyResult}
-                canCheckSap={canCheckSap}
-                basePath={basePath}
-                initialSort={params.sort ?? "createdAt"}
-                initialSortDir={params.dir ?? "desc"}
-              />
+              <div className="space-y-4">
+                <OrderKpisSummary
+                  kpis={historyKpis}
+                  filter={{
+                    selected: status,
+                    hrefFor: (next) =>
+                      ordersStatusHref(
+                        basePath,
+                        {
+                          tab: "history",
+                          type: params.type,
+                          limit: params.limit,
+                          sort: params.sort,
+                          dir: params.dir,
+                        },
+                        next,
+                      ),
+                  }}
+                />
+                <OrderHistoryTable
+                  result={historyResult}
+                  canCheckSap={canCheckSap}
+                  basePath={basePath}
+                  initialSort={params.sort ?? "createdAt"}
+                  initialSortDir={params.dir ?? "desc"}
+                />
+              </div>
             ) : null
           }
         />

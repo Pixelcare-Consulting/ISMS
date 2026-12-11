@@ -56,7 +56,6 @@ import {
   type MonthlySirSummary,
 } from "@/features/monthly-sir/lib/monthly-sir-workflow";
 import type { PcountUploadAllowance } from "@/features/monthly-sir/lib/pcount-upload-allowance";
-import { cn } from "@/utils/cn";
 
 import { MonthlySirDetailsSheet } from "./monthly-sir-details-sheet";
 import { MonthlySirHeader } from "./monthly-sir-header";
@@ -67,10 +66,7 @@ import {
   type MonthlySirListPage,
   type MonthlySirRow,
 } from "./monthly-sir-model";
-import {
-  canShowMonthlySirQuickActions,
-  MonthlySirQuickActions,
-} from "./monthly-sir-quick-actions";
+import { MonthlySirQuickActions } from "./monthly-sir-quick-actions";
 import { MonthlySirRequestFilters } from "./monthly-sir-request-filters";
 import { MonthlySirRequestTable } from "./monthly-sir-request-table";
 
@@ -509,53 +505,51 @@ export function MonthlySirPanel({
         canDirectUpload={canDirectUpload}
         startDisabled={!selectedBranchId || allowanceLoading}
         onStart={() => setRequestOpen(true)}
+        quickActions={
+          <MonthlySirQuickActions
+            target={quickTarget}
+            capabilities={capabilities}
+            canViewReports={canViewReports}
+            psUploadClosed={psUploadClosed}
+            uploadClosedMessage={allowanceForBranch?.message ?? undefined}
+            downloadKind={downloadKind}
+            onDownloadTemplate={downloadTemplate}
+            onScan={openScan}
+            onUpload={setUploadRow}
+          />
+        }
       />
-      <MonthlySirKpiCards summary={summary} />
-      <div
-        className={cn(
-          "grid min-w-0 grid-cols-1 items-start gap-4",
-          canShowMonthlySirQuickActions(capabilities, canViewReports) &&
-            "xl:grid-cols-[minmax(0,1fr)_17rem]",
-        )}
-      >
-        <Card className="min-w-0 shadow-sm">
-          <CardHeader className="p-4 pb-3">
-            <CardTitle className="text-base">Requests</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4 p-4 pt-0">
-            <MonthlySirRequestFilters
-              q={q}
-              stage={stage}
-              summary={summary}
-              branches={branches}
-              branchId={branchId}
-              onSearch={(nextQ) => go({ q: nextQ, page: 1 })}
-              onStage={(nextStage) => go({ stage: nextStage, page: 1 })}
-              onBranch={(value) => {
-                if (value) setSelectedBranchId(value);
-                go({ branch: value, page: 1 });
-              }}
-            />
-            <MonthlySirRequestTable
-              requests={requests}
-              onView={setDetailRow}
-              onPageSizeChange={handlePageSizeChange}
-              buildPageHref={(page) => href({ page, limit: pageSize })}
-            />
-          </CardContent>
-        </Card>
-        <MonthlySirQuickActions
-          target={quickTarget}
-          capabilities={capabilities}
-          canViewReports={canViewReports}
-          psUploadClosed={psUploadClosed}
-          uploadClosedMessage={allowanceForBranch?.message ?? undefined}
-          downloadKind={downloadKind}
-          onDownloadTemplate={downloadTemplate}
-          onScan={openScan}
-          onUpload={setUploadRow}
-        />
-      </div>
+      <MonthlySirKpiCards
+        summary={summary}
+        stage={stage}
+        hrefFor={(nextStage) => href({ stage: nextStage, page: 1 })}
+      />
+      <Card className="min-w-0 shadow-sm">
+        <CardHeader className="p-4 pb-3">
+          <CardTitle className="text-base">Requests</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4 p-4 pt-0">
+          <MonthlySirRequestFilters
+            q={q}
+            stage={stage}
+            summary={summary}
+            branches={branches}
+            branchId={branchId}
+            onSearch={(nextQ) => go({ q: nextQ, page: 1 })}
+            onStage={(nextStage) => go({ stage: nextStage, page: 1 })}
+            onBranch={(value) => {
+              if (value) setSelectedBranchId(value);
+              go({ branch: value, page: 1 });
+            }}
+          />
+          <MonthlySirRequestTable
+            requests={requests}
+            onView={setDetailRow}
+            onPageSizeChange={handlePageSizeChange}
+            buildPageHref={(page) => href({ page, limit: pageSize })}
+          />
+        </CardContent>
+      </Card>
 
       <MonthlySirDetailsSheet
         row={openRow}

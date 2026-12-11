@@ -79,7 +79,7 @@ describe("notifyCopyToAttention", () => {
         syncKey: "copy-to-follow",
         notification: expect.objectContaining({
           permissionKey: "logistics.delivery.dispatch",
-          type: "sap.changes.copy-to-follow",
+          type: "sap.changes.copy-to-follow:error",
           href: "/logistics/deliveries/del1",
         }),
       }),

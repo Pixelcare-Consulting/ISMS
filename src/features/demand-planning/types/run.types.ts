@@ -128,6 +128,8 @@ export type DemandPlanningWizardBranch = {
   dealerId: string | null;
   dealerName: string | null;
   frequency: string | null;
+  frequencyCode: string | null;
+  deliveryDays: number[];
   dropsPerMonth: number;
 };
 

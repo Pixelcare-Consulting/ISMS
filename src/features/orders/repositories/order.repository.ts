@@ -104,6 +104,28 @@ export type OrderListSort =
   | "createdAt";
 export type OrderListSortDir = "asc" | "desc";
 
+/** Same queue slice `listOrdersAction` uses: one type, or Manual/Special scopes. */
+export type TeamLeaderQueueScope = {
+  orderType?: BranchOrderType;
+  statuses?: BranchOrderStatus[];
+  typeScopes?: OrderTypeScope[];
+};
+
+const TEAM_LEADER_ROLE_SLUG = "tl";
+
+function teamLeaderQueueOrderWhere(
+  tenantId: string,
+  scope: TeamLeaderQueueScope,
+): Prisma.BranchOrderWhereInput {
+  if (scope.typeScopes) {
+    return orderScopeWhere(tenantId, null, { typeScopes: scope.typeScopes });
+  }
+  return orderScopeWhere(tenantId, null, {
+    orderType: scope.orderType,
+    statuses: scope.statuses,
+  });
+}
+
 /** Shelf-plan flag for each line on this page. One lookup for the branches and models shown. */
 async function withOnPlanogramDetails<
   T extends { branchId: string; details: { modelId: string }[] },
@@ -148,21 +170,55 @@ function orderPrismaOrderBy(
 
 export const orderRepository = {
   /**
-   * Team Leaders for the Orders filter are identified by their active branch AOR assignments.
+   * Team Leaders for this Orders queue: role `tl`, still able to sign in, with an
+   * active branch AOR or dealer AOR covering a branch that has an order in the queue.
    */
-  listTeamLeaderOptions(tenantId: string) {
+  listTeamLeaderOptions(tenantId: string, scope: TeamLeaderQueueScope) {
+    const orderWhere = teamLeaderQueueOrderWhere(tenantId, scope);
+    const branchWithQueueOrder: Prisma.BranchWhereInput = {
+      tenantId,
+      branchOrders: { some: orderWhere },
+    };
+    const activeDealerBranchWithQueueOrder: Prisma.BranchWhereInput = {
+      ...branchWithQueueOrder,
+      deletedAt: null,
+      status: "active",
+    };
     return prisma.user.findMany({
       where: {
         tenantId,
         deletedAt: null,
         disabledAt: null,
-        aors: {
+        userRoles: {
           some: {
-            tenantId,
-            status: "active",
-            branchId: { not: null },
+            role: {
+              tenantId,
+              slug: TEAM_LEADER_ROLE_SLUG,
+              deletedAt: null,
+            },
           },
         },
+        OR: [
+          {
+            aors: {
+              some: {
+                tenantId,
+                status: "active",
+                branch: branchWithQueueOrder,
+              },
+            },
+          },
+          {
+            aors: {
+              some: {
+                tenantId,
+                status: "active",
+                dealerId: { not: null },
+                dealer: { branches: { some: activeDealerBranchWithQueueOrder } },
+              },
+            },
+          },
+        ],
       },
       select: { id: true, name: true, email: true },
       orderBy: [{ name: "asc" }, { email: "asc" }],

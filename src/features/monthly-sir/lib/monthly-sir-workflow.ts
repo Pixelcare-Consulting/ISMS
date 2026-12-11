@@ -7,14 +7,16 @@ import type {
 import { manilaMonthWindow } from "@/features/orders/utils/manila-calendar";
 
 /**
- * Table chips. Pending SAP is a KPI, not a chip.
- * `all` leaves the stage predicate out of the query.
+ * Table chips and KPI cards. `all` leaves the stage predicate out of the query.
+ * `in_progress` overlaps Approved and Uploaded: approved requests with an open count.
  */
 export const MONTHLY_SIR_STAGE_FILTERS = [
   "all",
   "for_approval",
+  "in_progress",
   "approved",
   "uploaded",
+  "pending_sap",
   "completed",
   "disapproved",
 ] as const;
@@ -45,8 +47,10 @@ export const MONTHLY_SIR_WORKFLOW_STAGE_LABELS: Record<MonthlySirWorkflowStage, 
 export const MONTHLY_SIR_STAGE_FILTER_LABELS: Record<MonthlySirStageFilter, string> = {
   all: "All",
   for_approval: "For approval",
+  in_progress: "In progress",
   approved: "Approved",
   uploaded: "Uploaded",
+  pending_sap: "Pending SAP",
   completed: "Completed",
   disapproved: "Disapproved",
 };
@@ -161,7 +165,7 @@ function sessionStillOnOpenStage(sessionStatus: StockCountSessionStatus | null):
 
 /**
  * Same predicates as the list WHERE clause, so a chip does not drop rows
- * after pagination. Pending SAP matches `all` only.
+ * after pagination.
  * A closed session matches Completed even when the request was disapproved.
  */
 export function monthlySirMatchesStage(
@@ -177,6 +181,16 @@ export function monthlySirMatchesStage(
       return input.status === "rejected";
     case "completed":
       return input.sessionStatus === "closed";
+    case "pending_sap":
+      return input.sessionStatus === "adjustment_requested";
+    case "in_progress":
+      return (
+        input.status === "approved" &&
+        input.sessionStatus != null &&
+        (MONTHLY_SIR_IN_PROGRESS_SESSION_STATUSES as readonly StockCountSessionStatus[]).includes(
+          input.sessionStatus,
+        )
+      );
     case "uploaded":
       return (
         input.status === "approved" &&

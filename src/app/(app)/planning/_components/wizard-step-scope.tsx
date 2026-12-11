@@ -1,13 +1,27 @@
 "use client";
 
+import { useEffect, useMemo } from "react";
+
 import { Input } from "@/components/ui/input";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { dropsPerMonthForFrequency } from "@/features/demand-planning/engine/demand-planning.constants";
 import { displayPeriodLabel } from "@/features/demand-planning/lib/planning-period-dates";
 import type {
   DemandPlanningWizardBranch,
   DemandPlanningWizardDealer,
   DemandPlanningWizardPeriod,
 } from "@/features/demand-planning/types/run.types";
+import {
+  FREQUENCY_LABELS,
+  type DeliveryFrequencyValue,
+} from "@/features/frequency-codes/constants";
+import {
+  dropsPerMonthForOrderingSchedule,
+  orderingScheduleCadenceOptions,
+  selectBranchesForOrderingSchedule,
+  type OrderingScheduleCadenceOption,
+} from "@/features/orders/utils/ordering-schedule";
+import { cn } from "@/utils/cn";
 
 import { WizardField, WizardFieldGrid } from "./demand-planning-wizard-field";
 import { WizardBranchPicker, WizardDealerPicker } from "./wizard-scope-pickers";
@@ -21,6 +35,7 @@ export function WizardStepScope({
   dealerIds,
   branchIds,
   frequencyOverride,
+  scheduleTag,
   historyFrom,
   historyTo,
   branchCaption,
@@ -29,6 +44,7 @@ export function WizardStepScope({
   onDealerIds,
   onBranchIds,
   onFrequencyOverride,
+  onScheduleTag,
   onHistoryFrom,
   onHistoryTo,
 }: {
@@ -40,6 +56,7 @@ export function WizardStepScope({
   dealerIds: string[];
   branchIds: string[];
   frequencyOverride: number | null;
+  scheduleTag: string;
   historyFrom: string;
   historyTo: string;
   branchCaption?: string;
@@ -48,25 +65,82 @@ export function WizardStepScope({
   onDealerIds: (value: string[]) => void;
   onBranchIds: (value: string[]) => void;
   onFrequencyOverride: (value: number | null) => void;
+  onScheduleTag: (value: string) => void;
   onHistoryFrom: (value: string) => void;
   onHistoryTo: (value: string) => void;
 }) {
-  const dealerFilter = new Set(dealerIds);
-  const scopedBranches =
-    dealerIds.length === 0
-      ? []
-      : branches.filter((branch) => branch.dealerId && dealerFilter.has(branch.dealerId));
+  const dealerBranches = useMemo(
+    () =>
+      selectBranchesForOrderingSchedule(branches, {
+        dealerIds,
+        scheduleTag: "",
+      }),
+    [branches, dealerIds],
+  );
+  const scheduleOptions = useMemo(
+    () => orderingScheduleCadenceOptions(dealerBranches),
+    [dealerBranches],
+  );
+  const selectedSchedule = scheduleTag
+    ? (scheduleOptions.find((option) => option.tag === scheduleTag) ?? null)
+    : null;
+  const lockedDrops = selectedSchedule?.frequency
+    ? dropsPerMonthForFrequency(selectedSchedule.frequency)
+    : null;
+  const scopedBranches = useMemo(
+    () =>
+      selectBranchesForOrderingSchedule(branches, {
+        dealerIds,
+        scheduleTag,
+      }),
+    [branches, dealerIds, scheduleTag],
+  );
+
+  function publishSchedule(
+    nextTag: string,
+    source: DemandPlanningWizardBranch[],
+  ) {
+    onScheduleTag(nextTag);
+    onFrequencyOverride(dropsPerMonthForOrderingSchedule(source, nextTag));
+  }
+
+  function commitScope(nextDealerIds: string[], tag: string) {
+    const nextDealerBranches = selectBranchesForOrderingSchedule(branches, {
+      dealerIds: nextDealerIds,
+      scheduleTag: "",
+    });
+    const nextTag = orderingScheduleCadenceOptions(nextDealerBranches).some(
+      (option) => option.tag === tag,
+    )
+      ? tag
+      : "";
+    if (nextTag !== scheduleTag) publishSchedule(nextTag, nextDealerBranches);
+    onBranchIds(
+      selectBranchesForOrderingSchedule(branches, {
+        dealerIds: nextDealerIds,
+        scheduleTag: nextTag,
+      }).map((branch) => branch.id),
+    );
+  }
 
   function filterBranchesToDealers(nextDealerIds: string[]) {
-    if (nextDealerIds.length === 0) {
-      onBranchIds([]);
-      return;
-    }
-    const nextBranches = branches.filter(
-      (branch) => branch.dealerId && nextDealerIds.includes(branch.dealerId),
-    );
-    onBranchIds(nextBranches.map((branch) => branch.id));
+    commitScope(nextDealerIds, scheduleTag);
   }
+
+  function handleScheduleTag(next: string) {
+    publishSchedule(next, dealerBranches);
+    onBranchIds(
+      selectBranchesForOrderingSchedule(branches, {
+        dealerIds,
+        scheduleTag: next,
+      }).map((branch) => branch.id),
+    );
+  }
+
+  useEffect(() => {
+    if (!scheduleTag) return;
+    onFrequencyOverride(dropsPerMonthForOrderingSchedule(dealerBranches, scheduleTag));
+  }, [scheduleTag, dealerBranches, onFrequencyOverride]);
 
   return (
     <WizardFieldGrid>
@@ -131,6 +205,23 @@ export function WizardStepScope({
       </WizardField>
 
       <WizardField
+        label="Ordering schedule"
+        hint="Blank includes every branch of the selected dealers."
+        className="sm:col-span-2 xl:col-span-3"
+      >
+        <SearchableSelect
+          options={scheduleOptions.map((option) => ({ id: option.tag, label: option.tag }))}
+          value={scheduleTag}
+          onChange={handleScheduleTag}
+          allowClear
+          placeholder="All schedules"
+          searchPlaceholder="Search schedules…"
+          emptyMessage="No schedules for the selected dealers."
+          ariaLabel="Ordering schedule"
+        />
+      </WizardField>
+
+      <WizardField
         label="Branches in scope"
         hint={branchCaption}
         className="sm:col-span-2 xl:col-span-3"
@@ -145,16 +236,24 @@ export function WizardStepScope({
       <WizardField
         label="Delivery frequency / month"
         htmlFor="frequency-override"
-        hint="Blank uses each branch schedule. Filled value overrides the run."
+        hint={
+          lockedDrops != null && selectedSchedule
+            ? scheduleFrequencyHint(selectedSchedule)
+            : "Blank uses each branch schedule. Filled value overrides the run."
+        }
       >
         <Input
           id="frequency-override"
           type="number"
           min={1}
           step={0.5}
+          readOnly={lockedDrops != null}
+          aria-readonly={lockedDrops != null}
           placeholder="Each branch schedule"
-          value={frequencyOverride ?? ""}
+          className={cn(lockedDrops != null && "bg-muted/40")}
+          value={lockedDrops ?? frequencyOverride ?? ""}
           onChange={(event) => {
+            if (lockedDrops != null) return;
             const raw = event.target.value;
             if (!raw) {
               onFrequencyOverride(null);
@@ -167,4 +266,13 @@ export function WizardStepScope({
       </WizardField>
     </WizardFieldGrid>
   );
+}
+
+function scheduleFrequencyHint(option: OrderingScheduleCadenceOption): string {
+  const frequency = option.frequency ?? "";
+  const cadence =
+    frequency in FREQUENCY_LABELS
+      ? FREQUENCY_LABELS[frequency as DeliveryFrequencyValue].toLowerCase()
+      : frequency.replaceAll("_", " ");
+  return `Taken from ${option.frequencyCode}, ${cadence}.`;
 }

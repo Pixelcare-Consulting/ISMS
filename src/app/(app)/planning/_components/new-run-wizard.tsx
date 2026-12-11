@@ -115,6 +115,7 @@ export function NewRunWizard({
     DEFAULT_DEMAND_PLAN_PARAMETERS.quotaMode,
   );
   const [frequencyOverride, setFrequencyOverride] = useState<number | null>(null);
+  const [scheduleTag, setScheduleTag] = useState("");
   const [monthBasisDays, setMonthBasisDays] = useState(
     DEFAULT_DEMAND_PLAN_PARAMETERS.monthBasisDays || MONTH_BASIS_DAYS,
   );
@@ -324,6 +325,7 @@ export function NewRunWizard({
           dealerIds={dealerIds}
           branchIds={branchIds}
           frequencyOverride={frequencyOverride}
+          scheduleTag={scheduleTag}
           historyFrom={historyFrom}
           historyTo={historyTo}
           branchCaption={historyCaption}
@@ -332,6 +334,7 @@ export function NewRunWizard({
           onDealerIds={setDealerIds}
           onBranchIds={setBranchIds}
           onFrequencyOverride={setFrequencyOverride}
+          onScheduleTag={setScheduleTag}
           onHistoryFrom={setHistoryFrom}
           onHistoryTo={setHistoryTo}
         />

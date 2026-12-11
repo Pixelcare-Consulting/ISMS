@@ -28,6 +28,7 @@ import {
 } from "@/lib/data-table";
 import { Button } from "@/components/ui/button";
 import { formatPeso } from "@/utils/format-currency";
+import { KPI_STATUS_PARAM } from "@/lib/kpi-cards";
 import { matchesTableSearch } from "@/utils/match-table-search";
 import type { BranchOrderStatus } from "@prisma/client";
 
@@ -58,9 +59,11 @@ function buildHistoryHref(
   sort?: string,
   sortDir?: string,
   typeFilter?: string | null,
+  status?: string | null,
 ): string {
   const params = new URLSearchParams();
   params.set("tab", "history");
+  if (status) params.set(KPI_STATUS_PARAM, status);
   if (typeFilter === "manual" || typeFilter === "special") params.set("type", typeFilter);
   if (page > 1) params.set("page", String(page));
   if (limit !== DEFAULT_TABLE_PAGE_SIZE) params.set("limit", String(limit));
@@ -96,14 +99,19 @@ export function OrderHistoryTable({
   ) as HistorySortDir;
   const urlType = searchParams.get("type");
   const preservedType = urlType === "manual" || urlType === "special" ? urlType : null;
+  const status = searchParams.get(KPI_STATUS_PARAM);
+
+  function historyHref(page: number, limit: number, nextSort?: string, nextDir?: string) {
+    return buildHistoryHref(basePath, page, limit, nextSort, nextDir, preservedType, status);
+  }
 
   function handlePageSizeChange(limit: TablePageSize) {
-    router.push(buildHistoryHref(basePath, 1, limit, sort, sort ? sortDir : undefined, preservedType));
+    router.push(historyHref(1, limit, sort, sort ? sortDir : undefined));
   }
 
   function toggleSort(field: HistorySortField) {
     const next = nextTableSort(field, sort, sortDir);
-    router.push(buildHistoryHref(basePath, 1, pageSize, next.sort, next.dir, preservedType));
+    router.push(historyHref(1, pageSize, next.sort, next.dir));
   }
 
   const filtered = useMemo(
@@ -268,11 +276,16 @@ export function OrderHistoryTable({
         page: result.page,
         totalPages: result.totalPages,
         itemLabel: "order",
-        buildHref: (page) =>
-          buildHistoryHref(basePath, page, pageSize, sort, sort ? sortDir : undefined, preservedType),
+        buildHref: (page) => historyHref(page, pageSize, sort, sort ? sortDir : undefined),
       }}
       empty={filtered.length === 0}
-      emptyMessage={query.trim() ? "No results match your search." : "No order history."}
+      emptyMessage={
+        query.trim()
+          ? "No results match your search."
+          : status
+            ? "No orders with this status."
+            : "No order history."
+      }
     />
   );
 }

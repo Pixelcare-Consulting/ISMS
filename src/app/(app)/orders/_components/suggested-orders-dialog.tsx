@@ -31,10 +31,20 @@ import {
   listOrderSuggestionsAction,
 } from "@/features/orders/actions/order.actions";
 import type { OrderSuggestionRow } from "@/features/orders/services/suggestion-apply.service";
+import {
+  orderingScheduleTagOptions,
+  selectBranchesForOrderingSchedule,
+} from "@/features/orders/utils/ordering-schedule";
 import type { BranchOrderType } from "@prisma/client";
 import { cn } from "@/utils/cn";
 
-type BranchOption = { id: string; name: string; dealerId: string | null };
+type BranchOption = {
+  id: string;
+  name: string;
+  dealerId: string | null;
+  frequencyCode: string | null;
+  deliveryDays: number[];
+};
 
 type RowState = {
   selected: boolean;
@@ -68,6 +78,7 @@ export function SuggestedOrdersDialog({
   const [branches, setBranches] = useState<BranchOption[]>([]);
   const [branchesLoaded, setBranchesLoaded] = useState(false);
   const [branchId, setBranchId] = useState("");
+  const [scheduleTag, setScheduleTag] = useState("");
   const [rows, setRows] = useState<OrderSuggestionRow[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [hasOpenDraft, setHasOpenDraft] = useState(false);
@@ -128,6 +139,26 @@ export function SuggestedOrdersDialog({
       cancelled = true;
     };
   }, [branchId, orderType, reloadKey]);
+
+  const scheduleOptions = useMemo(() => orderingScheduleTagOptions(branches), [branches]);
+  const visibleBranches = useMemo(
+    () =>
+      selectBranchesForOrderingSchedule(branches, {
+        dealerIds: null,
+        scheduleTag,
+      }),
+    [branches, scheduleTag],
+  );
+
+  function onScheduleTag(next: string) {
+    setScheduleTag(next);
+    if (!next.trim()) return;
+    const stillVisible = selectBranchesForOrderingSchedule(branches, {
+      dealerIds: null,
+      scheduleTag: next,
+    }).some((branch) => branch.id === branchId);
+    if (!stillVisible) setBranchId("");
+  }
 
   const selectableRows = rows.filter((row) => row.canSelect);
   const selectedRows = selectableRows.filter((row) => rowState[row.modelId]?.selected);
@@ -220,13 +251,26 @@ export function SuggestedOrdersDialog({
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
           <SearchableSelect
+            label="Ordering schedule"
+            options={scheduleOptions.map((tag) => ({ id: tag, label: tag }))}
+            value={scheduleTag}
+            onChange={onScheduleTag}
+            allowClear
+            placeholder="All schedules"
+            searchPlaceholder="Search schedules…"
+            emptyMessage="No delivery schedules on these branches."
+          />
+
+          <SearchableSelect
             label="Branch"
-            options={branches.map((branch) => ({ id: branch.id, label: branch.name }))}
+            options={visibleBranches.map((branch) => ({ id: branch.id, label: branch.name }))}
             value={branchId}
             onChange={setBranchId}
             placeholder={branchesLoaded ? "Choose a branch" : "Loading branches…"}
             searchPlaceholder="Search branches…"
-            emptyMessage="No branches in your area."
+            emptyMessage={
+              scheduleTag ? "No branches on this schedule." : "No branches in your area."
+            }
           />
 
           {!branchId ? (

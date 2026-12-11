@@ -1,5 +1,6 @@
 "use server";
 
+import { BranchOrderStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -28,7 +29,6 @@ import {
   assertScInScope,
   resolveScIdsForUser,
 } from "@/features/service-center-ops/services/sc-scope";
-import { parseTablePageSize } from "@/components/data-table/table-page-size";
 import { requireAnyPermission, requirePermission } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/database/client";
 
@@ -38,8 +38,8 @@ function revalidateScOrders() {
 }
 
 export async function listScOrdersAction(input?: {
-  page?: number;
-  limit?: number;
+  /** Status card filter. Unknown codes are ignored. */
+  status?: string;
 }) {
   const session = await requireAnyPermission([...SC_ORDERS_ACCESS]);
   const scopedIds = await resolveScIdsForUser(
@@ -47,14 +47,15 @@ export async function listScOrdersAction(input?: {
     session.user.id,
     session.user.permissions,
   );
-  const result = await scOpsRepository.listOrders(session.user.tenantId, scopedIds, {
-    page: input?.page,
-    limit: parseTablePageSize(input?.limit),
-  });
+  const status = Object.values(BranchOrderStatus).find((code) => code === input?.status);
+  const [orders, statusGroups] = await Promise.all([
+    scOpsRepository.listOrders(session.user.tenantId, scopedIds, status),
+    scOpsRepository.countOrdersByStatus(session.user.tenantId, scopedIds),
+  ]);
   return {
-    ...result,
+    statusCounts: statusGroups.map((group) => ({ status: group.status, count: group._count.id })),
     // The storage path stays on the server; the client gets the download route only.
-    items: result.items.map(({ scReturnRequest, ...order }) => ({
+    items: orders.map(({ scReturnRequest, ...order }) => ({
       ...order,
       atrOdrfUrl:
         scReturnRequest && isAtrOdrfDownloadable(scReturnRequest)

@@ -106,6 +106,7 @@ const locationSelect = { select: { id: true, name: true, code: true } } as const
 
 /** Serial with the model text the replacement pair shows. */
 const replacementSerialSelect = {
+  id: true,
   serialNo: true,
   model: { select: { skuCode: true, name: true, brand: { select: { name: true } } } },
 } as const;
@@ -136,6 +137,64 @@ const scSalesLineInclude = {
 type ScSalesLineRow = Prisma.ServiceCenterSalesTransactionDetailGetPayload<{
   include: typeof scSalesLineInclude;
 }>;
+
+type IssuedScSaleRef = { id: string; serviceCenterId: string; transactionNo: string };
+
+/**
+ * A replacement opens a new SC sale for the new unit, while the request stays on the finished
+ * one. This finds the requests that issued the given units, so the new sale can show what it
+ * replaced and when.
+ */
+async function loadIssuingReplacements(
+  tenantId: string,
+  serialNumberIds: Array<string | null>,
+) {
+  const ids = serialNumberIds.filter((id): id is string => id !== null);
+  const requests = ids.length
+    ? await prisma.serviceCenterReturnRequest.findMany({
+        where: { tenantId, status: "completed", replacementSerialNumberId: { in: ids } },
+        orderBy: { completedAt: "asc" },
+        select: {
+          saleId: true,
+          completedAt: true,
+          sale: { select: { serviceCenterId: true, transactionNo: true } },
+          saleDetail: { select: { serialNumber: { select: replacementSerialSelect } } },
+          replacementSerialNumber: { select: replacementSerialSelect },
+        },
+      })
+    : [];
+
+  return (sale: IssuedScSaleRef, saleSerialIds: Array<string | null>) =>
+    requests
+      .filter(
+        (request) =>
+          request.saleId !== sale.id &&
+          request.sale.serviceCenterId === sale.serviceCenterId &&
+          request.sale.transactionNo === sale.transactionNo &&
+          saleSerialIds.includes(request.replacementSerialNumber?.id ?? null),
+      )
+      .map((request) => ({
+        originalInvoiceNo: request.sale.transactionNo,
+        replacementInvoiceNo: request.sale.transactionNo,
+        originalSerialNumber: request.saleDetail?.serialNumber ?? null,
+        replacementSerialNumber: request.replacementSerialNumber,
+        transactedAt: request.completedAt,
+      }));
+}
+
+async function toListedLines(tenantId: string, rows: ScSalesLineRow[]): Promise<SalesListLine[]> {
+  const issuedBy = await loadIssuingReplacements(
+    tenantId,
+    rows.map((row) => row.serialNumberId),
+  );
+  return rows.map((row) => {
+    const line = toSalesListLine(row);
+    return {
+      ...line,
+      sale: { ...line.sale, replacements: issuedBy(row.sale, [row.serialNumberId]) },
+    };
+  });
+}
 
 function toSalesListLine(row: ScSalesLineRow): SalesListLine {
   const { sale } = row;
@@ -180,7 +239,7 @@ export const scSalesRepository = {
       }),
       prisma.serviceCenterSalesTransactionDetail.count({ where }),
     ]);
-    return toPaginatedResult(rows.map(toSalesListLine), total, page, limit);
+    return toPaginatedResult(await toListedLines(tenantId, rows), total, page, limit);
   },
 
   /** Every listed line, in list order. STATUS, search, and the KPI cards read these. */
@@ -218,9 +277,10 @@ export const scSalesRepository = {
       include: scSalesLineInclude,
     });
     const order = new Map(ids.map((id, index) => [id, index]));
-    return rows
-      .sort((left, right) => (order.get(left.id) ?? 0) - (order.get(right.id) ?? 0))
-      .map(toSalesListLine);
+    return toListedLines(
+      tenantId,
+      rows.sort((left, right) => (order.get(left.id) ?? 0) - (order.get(right.id) ?? 0)),
+    );
   },
 
   /** Full header + lines for View details, or null outside the user's service centers. */
@@ -261,6 +321,7 @@ export const scSalesRepository = {
         returnRequest: {
           select: {
             ...returnRefSelect.select,
+            completedAt: true,
             saleDetail: { select: { serialNumber: { select: replacementSerialSelect } } },
             replacementSerialNumber: { select: replacementSerialSelect },
           },
@@ -290,6 +351,8 @@ export const scSalesRepository = {
 
     const { serviceCenter, serviceCenterLocation, serviceCenterLocationId, ...rest } = sale;
     const request = sale.returnRequest;
+    const serialIds = sale.details.map((detail) => detail.serialNumberId);
+    const issuedBy = await loadIssuingReplacements(tenantId, serialIds);
     return {
       ...rest,
       branchId: sale.serviceCenterId,
@@ -298,14 +361,18 @@ export const scSalesRepository = {
       stockSourceBranch: toLocationRef(serviceCenterLocation),
       returnRequest: toReturnRef(request),
       // The line keeps the returned serial; the SC's replacement unit is on the request.
-      replacements: request?.replacementSerialNumber
-        ? [
-            {
-              originalSerialNumber: request.saleDetail?.serialNumber ?? null,
-              replacementSerialNumber: request.replacementSerialNumber,
-            },
-          ]
-        : [],
+      replacements: [
+        ...issuedBy(sale, serialIds),
+        ...(request?.replacementSerialNumber
+          ? [
+              {
+                originalSerialNumber: request.saleDetail?.serialNumber ?? null,
+                replacementSerialNumber: request.replacementSerialNumber,
+                transactedAt: request.completedAt,
+              },
+            ]
+          : []),
+      ],
     };
   },
 

@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { WeekdayPicker } from "@/components/ui/weekday-picker";
+import { orderingScheduleTags } from "@/features/orders/utils/ordering-schedule";
 import { formatWeekdayList, lockedOrderDays } from "@/features/orders/utils/order-window";
 import {
   FREQUENCY_LABELS,
@@ -95,6 +96,12 @@ export function BranchScheduleFields({
 
   const locked = value.orderDays.length > 0 ? lockedOrderDays(value.orderDays) : [];
   const selectedCode = frequencyCodes.find((c) => c.id === value.frequencyCodeId);
+  const scheduleTags = value.enabled
+    ? orderingScheduleTags({
+        frequencyCode: selectedCode?.code ?? null,
+        deliveryDays: value.deliveryDays,
+      })
+    : [];
   const companyLockedLabel = formatWeekdayList(globalLockedWeekdays);
   const orderingPolicyHint =
     canManageOrderingPolicy ? (
@@ -154,6 +161,11 @@ export function BranchScheduleFields({
                   {FREQUENCY_LABELS[selectedCode.frequency as DeliveryFrequencyValue] ??
                     selectedCode.frequency}{" "}
                   — {selectedCode.description}
+                </p>
+              ) : null}
+              {scheduleTags.length > 0 ? (
+                <p className="text-xs font-medium text-foreground">
+                  Ordering schedule: {scheduleTags.join(", ")}
                 </p>
               ) : null}
               {suggestionNote ? (

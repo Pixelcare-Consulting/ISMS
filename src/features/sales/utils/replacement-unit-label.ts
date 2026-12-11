@@ -73,30 +73,39 @@ export interface SameInvoiceReplacementRef {
     model: ReplacementSerialModel | null;
   } | null;
   replacementSerialNumber: { id: string } | null;
+  /** When the replacement was done. */
+  transactedAt?: Date | null;
 }
 
 /**
- * Was-line for the sale line that now holds the replacement serial.
- * Only a same-invoice replacement counts: its invoice number is the sale's.
+ * The replacement that put this line's unit on this sale (its invoice number is the sale's).
+ * The latest one wins when the same unit was issued more than once.
  */
-export function wasLineForSameInvoiceReplacement(input: {
+export function replacementForLine<T extends SameInvoiceReplacementRef>(input: {
   lineSerialNumberId: string | null;
   transactionNo: string;
-  replacements?: SameInvoiceReplacementRef[] | null;
-}): string | null {
+  replacements?: T[] | null;
+}): T | null {
   const lineSerialId = input.lineSerialNumberId;
   const transactionNo = input.transactionNo.trim();
   if (!lineSerialId || !transactionNo) return null;
 
-  const match = (input.replacements ?? []).find((row) => {
-    if (row.replacementSerialNumber?.id !== lineSerialId) return false;
-    return (row.replacementInvoiceNo?.trim() || null) === transactionNo;
-  });
-  if (!match) return null;
+  const matches = (input.replacements ?? []).filter(
+    (row) =>
+      row.replacementSerialNumber?.id === lineSerialId &&
+      row.replacementInvoiceNo?.trim() === transactionNo,
+  );
+  return matches.at(-1) ?? null;
+}
 
+/** Was-line for the sale line that now holds the replacement serial. */
+export function wasLineForReplacement(
+  replacement: SameInvoiceReplacementRef | null,
+): string | null {
+  if (!replacement) return null;
   return formatWasReplacedLine({
-    model: serialModelText(match.originalSerialNumber),
-    serial: match.originalSerialNumber?.serialNo,
+    model: serialModelText(replacement.originalSerialNumber),
+    serial: replacement.originalSerialNumber?.serialNo,
   });
 }
 
@@ -105,6 +114,8 @@ export interface ReplacementPairLabels {
   originalSerialNo: string | null;
   newModel: string | null;
   newSerialNo: string | null;
+  /** ISO datetime the replacement was done. */
+  replacedAt: string | null;
 }
 
 /** Original and new unit from the two serials stored on a replacement. */
@@ -117,11 +128,13 @@ export function replacementPairFromSerials(input: {
     serialNo: string;
     model: ReplacementSerialModel | null;
   } | null;
+  transactedAt?: Date | null;
 }): ReplacementPairLabels | null {
   const originalModel = serialModelText(input.originalSerialNumber);
   const originalSerialNo = input.originalSerialNumber?.serialNo?.trim() || null;
   const newModel = serialModelText(input.replacementSerialNumber);
   const newSerialNo = input.replacementSerialNumber?.serialNo?.trim() || null;
   if (!originalModel && !originalSerialNo && !newModel && !newSerialNo) return null;
-  return { originalModel, originalSerialNo, newModel, newSerialNo };
+  const replacedAt = input.transactedAt?.toISOString() ?? null;
+  return { originalModel, originalSerialNo, newModel, newSerialNo, replacedAt };
 }

@@ -54,8 +54,7 @@ type StoredMoney = { toString(): string } | number | null;
 /** A counted sale line, after search, with the amount and date the cards need. */
 export interface SalesKpiAmountLine {
   status: SaleStatusCodeRef | null;
-  saleAmount: StoredMoney;
-  amount: StoredMoney;
+  modelPrice: StoredMoney;
   transactionDate: Date | null;
   /** Date the sale was recorded. Used when the transaction date is blank. */
   recordedAt: Date | null;
@@ -69,12 +68,9 @@ function pesoFromStored(value: StoredMoney): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-/** Line peso already stored on the sale: sale amount, otherwise amount. */
-export function salesLineStoredPeso(line: {
-  saleAmount: StoredMoney;
-  amount: StoredMoney;
-}): number {
-  return pesoFromStored(line.saleAmount) ?? pesoFromStored(line.amount) ?? 0;
+/** Card peso is the line's model price, not the sale amount. No model price counts as 0. */
+export function salesLineModelPeso(line: { modelPrice: StoredMoney }): number {
+  return pesoFromStored(line.modelPrice) ?? 0;
 }
 
 /** Transaction date when it is set; otherwise the date the sale was recorded. */
@@ -104,7 +100,7 @@ export function buildSalesKpiSnapshot(
   let monthAmount = 0;
   for (const line of lines) {
     if (amountBasis === "CURRENT_MONTH" && !salesLineInManilaMonth(line, window)) continue;
-    const peso = salesLineStoredPeso(line);
+    const peso = salesLineModelPeso(line);
     monthAmount += peso;
     if (!line.status) continue;
     const code = canonicalSalesListStatusCode(line.status.code);
@@ -228,8 +224,7 @@ export async function computeSalesKpis(
     if (query && !matchesSalesListSearch(query, source, status)) continue;
     counted.push({
       status,
-      saleAmount: source.saleAmount,
-      amount: source.amount,
+      modelPrice: source.modelPrice,
       transactionDate: source.sale.transactionDate ?? null,
       recordedAt: source.sale.createdAt ?? null,
     });

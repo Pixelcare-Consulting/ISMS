@@ -72,6 +72,19 @@ export const branchRepository = {
     });
   },
 
+  /** Frequency code and delivery weekdays used to label an ordering schedule. */
+  listDeliverySchedulesForBranches(tenantId: string, branchIds: string[]) {
+    if (branchIds.length === 0) return Promise.resolve([]);
+    return prisma.branchDeliverySchedule.findMany({
+      where: { tenantId, branchId: { in: branchIds } },
+      select: {
+        branchId: true,
+        deliveryDays: true,
+        frequencyCode: { select: { code: true } },
+      },
+    });
+  },
+
   findById(tenantId: string, id: string) {
     return prisma.branch.findFirst({
       where: { id, tenantId, deletedAt: null },

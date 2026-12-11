@@ -96,6 +96,8 @@ interface SaleRow {
   returnRequest: { id: string; status: string } | null;
   /** Set when this line was replaced on the same invoice. */
   wasReplacedLine: string | null;
+  /** When the unit on this line was issued as a replacement. */
+  replacedAt: string | null;
 }
 
 type EditingLine = {
@@ -170,9 +172,23 @@ function TrnDetailCell({
         {primary}
       </div>
       <div className="text-xs tabular-nums text-muted-foreground md:hidden">
-        {formatSaleDate(row.transactionDate)}
+        <SaleDateText row={row} />
       </div>
     </div>
+  );
+}
+
+/** Transaction date, with the replacement date under it for a replacement unit. */
+function SaleDateText({ row }: { row: SaleRow }) {
+  return (
+    <>
+      <span className="block">{formatSaleDate(row.transactionDate)}</span>
+      {row.replacedAt ? (
+        <span className="block text-xs whitespace-nowrap text-muted-foreground">
+          Replaced {formatSaleDate(row.replacedAt)}
+        </span>
+      ) : null}
+    </>
   );
 }
 
@@ -399,7 +415,7 @@ export function SalesTable({
         id: "date",
         header: "DATE",
         enableSorting: true,
-        cell: ({ row }) => formatSaleDate(row.original.transactionDate),
+        cell: ({ row }) => <SaleDateText row={row.original} />,
         meta: { className: cn(desktopOnlyColumn, "tabular-nums") },
       }),
       saleColumn.accessor((row) => row.branch.name, {

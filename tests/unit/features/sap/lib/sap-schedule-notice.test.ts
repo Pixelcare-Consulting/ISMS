@@ -99,6 +99,11 @@ describe("planSapScheduleNotices", () => {
     expect(notices[0]!.body).toMatch(/scheduled SAP check/);
   });
 
+  it("marks a notice that reports a failure as an error", () => {
+    const { notices } = planSapScheduleNotices([errorOutcome("scDeliveries", new Error("down"))], {});
+    expect(notices[0]!.type).toBe("sap-schedule:scDeliveries:error");
+  });
+
   it("says nothing when nothing came in and there are no problems", () => {
     expect(planSapScheduleNotices([pulloutOutcome("scPullouts", pullouts)], {}).notices).toEqual([]);
   });

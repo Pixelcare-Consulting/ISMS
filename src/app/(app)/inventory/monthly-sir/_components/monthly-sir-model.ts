@@ -206,6 +206,10 @@ export function monthlySirStageCount(
       return summary.total;
     case "for_approval":
       return summary.forApproval;
+    case "in_progress":
+      return summary.inProgress;
+    case "pending_sap":
+      return summary.pendingSap;
     case "approved":
     case "uploaded":
     case "completed":

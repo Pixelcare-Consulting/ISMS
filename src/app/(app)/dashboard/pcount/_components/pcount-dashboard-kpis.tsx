@@ -1,15 +1,24 @@
 import type { PcountDashboardKpis } from "@/features/stock-audit/services/pcount-dashboard.service";
-import { GlobalKpiCards } from "@/lib/kpi-cards";
+import {
+  PCOUNT_CARD_FILTERS,
+  type PcountCardFilter,
+} from "@/features/stock-audit/lib/pcount-card-filter";
+import { GlobalKpiCards, applyKpiCardFilter } from "@/lib/kpi-cards";
 import type { KpiCardItem } from "@/lib/kpi-cards";
 
 interface PcountDashboardKpisStripProps {
   kpis: PcountDashboardKpis;
   periodLabel: string;
+  /** Card filter currently applied to the branch lists. */
+  selected?: PcountCardFilter;
+  hrefFor: (filter: string | undefined) => string;
 }
 
 export function PcountDashboardKpisStrip({
   kpis,
   periodLabel,
+  selected,
+  hrefFor,
 }: PcountDashboardKpisStripProps) {
   const items: KpiCardItem[] = [
     {
@@ -41,5 +50,9 @@ export function PcountDashboardKpisStrip({
     },
   ];
 
-  return <GlobalKpiCards items={items} />;
+  return (
+    <GlobalKpiCards
+      items={applyKpiCardFilter(items, { selected, filterKeys: PCOUNT_CARD_FILTERS, hrefFor })}
+    />
+  );
 }

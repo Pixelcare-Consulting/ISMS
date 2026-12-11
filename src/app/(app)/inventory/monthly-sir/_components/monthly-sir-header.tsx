@@ -1,6 +1,7 @@
 "use client";
 
 import { Info, TriangleAlert } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +32,8 @@ interface MonthlySirHeaderProps {
   canDirectUpload: boolean;
   startDisabled: boolean;
   onStart: () => void;
+  /** Buttons stacked under the start button. */
+  quickActions: ReactNode;
 }
 
 export function MonthlySirHeader({
@@ -42,6 +45,7 @@ export function MonthlySirHeader({
   canDirectUpload,
   startDisabled,
   onStart,
+  quickActions,
 }: MonthlySirHeaderProps) {
   const showAllowance =
     canUpload &&
@@ -83,12 +87,12 @@ export function MonthlySirHeader({
           </Alert>
         </div>
       </div>
-      <div className="flex w-full min-w-0 flex-col items-stretch gap-2 sm:w-auto sm:items-end">
-        <label className="flex w-full flex-col gap-1 text-xs font-medium text-muted-foreground sm:w-auto">
+      <div className="flex w-full min-w-0 flex-col gap-2 sm:w-56 sm:shrink-0">
+        <label className="flex w-full flex-col gap-1 text-xs font-medium text-muted-foreground">
           Month
           <select
             id="monthly-sir-month"
-            className="h-9 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-sm text-foreground shadow-sm sm:w-auto sm:min-w-40"
+            className="h-9 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-sm text-foreground shadow-sm"
             value={month}
             onChange={(event) => onMonthChange(event.target.value)}
           >
@@ -100,18 +104,17 @@ export function MonthlySirHeader({
             ))}
           </select>
         </label>
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
-          {showAllowance && allowance ? (
-            <Badge variant="outline" className="font-normal text-muted-foreground">
-              {allowanceBadgeLabel(allowance)}
-            </Badge>
-          ) : null}
-          {canUpload ? (
-            <Button type="button" className="w-full sm:w-auto" disabled={startDisabled} onClick={onStart}>
-              {canDirectUpload ? "Upload P-COUNT" : "New Request"}
-            </Button>
-          ) : null}
-        </div>
+        {showAllowance && allowance ? (
+          <Badge variant="outline" className="justify-center font-normal text-muted-foreground">
+            {allowanceBadgeLabel(allowance)}
+          </Badge>
+        ) : null}
+        {canUpload ? (
+          <Button type="button" className="w-full" disabled={startDisabled} onClick={onStart}>
+            {canDirectUpload ? "Upload P-COUNT" : "New Request"}
+          </Button>
+        ) : null}
+        {quickActions}
       </div>
     </div>
   );

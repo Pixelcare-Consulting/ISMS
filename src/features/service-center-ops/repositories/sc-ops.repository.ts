@@ -1,3 +1,5 @@
+import type { BranchOrderStatus } from "@prisma/client";
+
 import type { Prisma } from "@/lib/database/generated/prisma/client";
 import { prisma } from "@/lib/database/client";
 import { dateRangeBounds, type DateRangeFilter } from "@/utils/date-range-filter";
@@ -76,49 +78,49 @@ function scPulloutOrderBy(
 }
 
 export const scOpsRepository = {
-  async listOrders(
-    tenantId: string,
-    serviceCenterIds: string[] | null,
-    pagination: PaginationInput,
-  ) {
-    const { page, limit, skip, take } = resolvePagination(pagination);
-    const where = {
-      tenantId,
-      ...(serviceCenterIds ? { serviceCenterId: { in: serviceCenterIds } } : {}),
-    };
-
-    const [total, items] = await Promise.all([
-      prisma.serviceCenterOrder.count({ where }),
-      prisma.serviceCenterOrder.findMany({
-        where,
-        include: {
-          serviceCenter: {
-            select: { id: true, name: true, sapCode: true },
-          },
-          serviceCenterLocation: {
-            select: { id: true, name: true, code: true },
-          },
-          details: {
-            include: {
-              model: { select: { id: true, skuCode: true, name: true } },
-            },
-          },
-          deliveries: {
-            where: { sapDocEntry: { not: null } },
-            select: { id: true, sapDocNo: true },
-            orderBy: { sapDocEntry: "asc" },
-          },
-          _count: { select: { deliveries: true } },
-          // A special order carries its Service Replacement's ATR/ODRF.
-          scReturnRequest: { select: { id: true, status: true, atrOdrfPdfPath: true } },
+  /** Every order in scope: the table searches and pages them in the browser. */
+  listOrders(tenantId: string, serviceCenterIds: string[] | null, status?: BranchOrderStatus) {
+    return prisma.serviceCenterOrder.findMany({
+      where: {
+        tenantId,
+        ...(serviceCenterIds ? { serviceCenterId: { in: serviceCenterIds } } : {}),
+        ...(status ? { status } : {}),
+      },
+      include: {
+        serviceCenter: {
+          select: { id: true, name: true, sapCode: true },
         },
-        orderBy: { createdAt: "desc" },
-        skip,
-        take,
-      }),
-    ]);
+        serviceCenterLocation: {
+          select: { id: true, name: true, code: true },
+        },
+        details: {
+          include: {
+            model: { select: { id: true, skuCode: true, name: true } },
+          },
+        },
+        deliveries: {
+          where: { sapDocEntry: { not: null } },
+          select: { id: true, sapDocNo: true },
+          orderBy: { sapDocEntry: "asc" },
+        },
+        _count: { select: { deliveries: true } },
+        // A special order carries its Service Replacement's ATR/ODRF.
+        scReturnRequest: { select: { id: true, status: true, atrOdrfPdfPath: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+  },
 
-    return toPaginatedResult(items, total, page, limit);
+  /** SC orders in scope per status, for the KPI strip. */
+  countOrdersByStatus(tenantId: string, serviceCenterIds: string[] | null) {
+    return prisma.serviceCenterOrder.groupBy({
+      by: ["status"],
+      where: {
+        tenantId,
+        ...(serviceCenterIds ? { serviceCenterId: { in: serviceCenterIds } } : {}),
+      },
+      _count: { id: true },
+    });
   },
 
   async listDeliveries(

@@ -43,6 +43,7 @@ import { validateOrderLines } from "@/features/orders/services/order-line-valida
 import type {
   OrderListSort,
   OrderListSortDir,
+  TeamLeaderQueueScope,
 } from "@/features/orders/repositories/order.repository";
 import { manualSpecialQueueStatusKeys } from "@/features/orders/lib/manual-special-order-scope";
 import {
@@ -191,18 +192,19 @@ function indexApprovalLines(
 }
 
 /**
- * A Team Leader's AOR branches, narrowed to the viewer's scope (null = unrestricted).
- * Unlike `getUserBranchIds`, a TL with no AOR yields no branches, never "all".
+ * A Team Leader's branch and dealer-AOR branches, narrowed to the viewer's scope
+ * (null = unrestricted). Unlike `getUserBranchIds`, a TL with no coverage yields
+ * no branches, never "all".
  */
 async function teamLeaderBranchScope(
   tenantId: string,
   teamLeaderId: string,
   viewerBranchIds: string[] | null,
 ): Promise<string[]> {
-  const tlBranchIds = await aorRepository.listExistingBranchIds(tenantId, teamLeaderId);
-  if (viewerBranchIds === null) return [...new Set(tlBranchIds)];
+  const tlBranchIds = await aorRepository.listOrderCoverageBranchIds(tenantId, teamLeaderId);
+  if (viewerBranchIds === null) return tlBranchIds;
   const inScope = new Set(viewerBranchIds);
-  return [...new Set(tlBranchIds.filter((id) => inScope.has(id)))];
+  return tlBranchIds.filter((id) => inScope.has(id));
 }
 
 const ORDER_STATUS_ORDER = Object.keys(
@@ -473,9 +475,9 @@ export const orderService = {
     return orderRepository.listForTenant(tenantId, branchIds, { ...pagination, status }, sort);
   },
 
-  /** Every active Team Leader. Choosing one still limits orders to that person's branches. */
-  async listTeamLeaderOptions(tenantId: string) {
-    const users = await orderRepository.listTeamLeaderOptions(tenantId);
+  /** Team Leaders who cover a branch with an order in this queue. */
+  async listTeamLeaderOptions(tenantId: string, scope: TeamLeaderQueueScope) {
+    const users = await orderRepository.listTeamLeaderOptions(tenantId, scope);
     return users.map((user) => ({ id: user.id, name: user.name.trim() || user.email }));
   },
 
@@ -487,7 +489,8 @@ export const orderService = {
     statuses?: BranchOrderStatus[],
     typeScopes?: OrderTypeScope[],
   ): Promise<OrderKpis> {
-    const statusKeys = typeScopes
+    // History scopes carry no status list, so their cards cover every status.
+    const statusKeys = typeScopes?.every((scope) => scope.statuses)
       ? manualSpecialQueueStatusKeys(typeScopes, ORDER_STATUS_ORDER)
       : (statuses ?? ORDER_STATUS_ORDER);
     const emptyStatuses = statusKeys.map((status) => ({

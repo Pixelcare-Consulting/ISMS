@@ -288,6 +288,30 @@ export const aorRepository = {
       .filter((id): id is string => id !== null);
   },
 
+  /**
+   * Branches a user covers for order filtering: direct branch AORs, plus active
+   * branches of dealer AORs. Inactive assignments are left out.
+   */
+  async listOrderCoverageBranchIds(tenantId: string, userId: string): Promise<string[]> {
+    const rows = await prisma.aor.findMany({
+      where: {
+        tenantId,
+        userId,
+        status: "active",
+        OR: [{ branchId: { not: null } }, { dealerId: { not: null } }],
+      },
+      select: { branchId: true, dealerId: true },
+    });
+    const directBranchIds = rows
+      .map((row) => row.branchId)
+      .filter((id): id is string => id !== null);
+    const dealerIds = [
+      ...new Set(rows.map((row) => row.dealerId).filter((id): id is string => id !== null)),
+    ];
+    const dealerBranches = await this.listBranchIdsByDealerIds(tenantId, dealerIds);
+    return [...new Set([...directBranchIds, ...dealerBranches.map((branch) => branch.id)])];
+  },
+
   async listExistingWarehouseIds(tenantId: string, userId: string) {
     const rows = await this.listWarehouseIdsForUser(tenantId, userId);
     return rows

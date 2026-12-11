@@ -32,7 +32,8 @@ interface V2StatStripProps {
   };
 }
 
-const CARD_CLASS = "rounded-xl border border-border/80 bg-card px-3 py-3 shadow-sm";
+const CARD_CLASS = "min-w-0 rounded-xl border border-border/80 bg-card p-3 shadow-sm sm:p-4";
+const VALUE_CLASS = "mt-2 text-2xl font-semibold tabular-nums";
 
 function StatCard({
   href,
@@ -63,7 +64,7 @@ function StatCard({
 function StatAmount({ amount, className }: { amount: number; className?: string }) {
   const value = Number.isFinite(amount) ? amount : 0;
   return (
-    <p className={cn("mt-1 text-sm font-medium tabular-nums", className)}>{formatPeso(value)}</p>
+    <p className={cn("mt-1 break-words text-sm font-medium tabular-nums", className)}>{formatPeso(value)}</p>
   );
 }
 
@@ -86,16 +87,12 @@ export function V2StatStrip({
   if (!showTotal && visible.length === 0 && offPlanogramCount === 0) return null;
 
   return (
-    <div
-      className={cn(
-        "grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8",
-        className,
-      )}
-    >
+    // Columns follow the available width, so a card never gets narrower than its content.
+    <div className={cn("responsive-card-grid", className)}>
       {showTotal ? (
         <StatCard href={filter?.hrefFor(null)} active={!filter?.selectedCode}>
           <p className="text-xs font-medium text-muted-foreground">Total units</p>
-          <p className="mt-2 text-xl font-semibold tabular-nums">{totalUnits.toLocaleString()}</p>
+          <p className={VALUE_CLASS}>{totalUnits.toLocaleString()}</p>
           <StatAmount amount={statusAmounts.total} />
         </StatCard>
       ) : null}
@@ -113,8 +110,9 @@ export function V2StatStrip({
               code={status.code}
               name={status.name}
               color={status.color ?? undefined}
+              className="max-w-full whitespace-normal text-left"
             />
-            <p className="relative mt-2 w-fit text-xl font-semibold tabular-nums">
+            <p className={cn(VALUE_CLASS, "relative w-fit")}>
               {status.count.toLocaleString()}
               <SidebarNavCountBadge
                 count={unread}
@@ -128,12 +126,12 @@ export function V2StatStrip({
       {showOffPlanogram && (offPlanogramCount > 0 || showTotal) ? (
         <div
           className={cn(
-            "rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-3 shadow-sm",
+            "min-w-0 rounded-xl border border-amber-200 bg-amber-50/90 p-3 shadow-sm sm:p-4",
             "dark:border-amber-900/60 dark:bg-amber-950/35",
           )}
         >
           <p className="text-xs font-medium text-amber-900 dark:text-amber-100">Off planogram</p>
-          <p className="mt-2 text-xl font-semibold tabular-nums text-amber-950 dark:text-amber-50">
+          <p className={cn(VALUE_CLASS, "text-amber-950 dark:text-amber-50")}>
             {offPlanogramCount.toLocaleString()}
           </p>
           <StatAmount

@@ -91,6 +91,7 @@ export interface SaleDetailsSource {
       serialNo: string;
       model: ReplacementSerialModel | null;
     } | null;
+    transactedAt?: Date | null;
   }>;
   createdBy: { name: string | null; email: string } | null;
   details: Array<{

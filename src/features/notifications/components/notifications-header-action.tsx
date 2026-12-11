@@ -9,6 +9,7 @@ import {
   Megaphone,
   RefreshCw,
   Shield,
+  TriangleAlert,
   User,
 } from "lucide-react";
 import Link from "next/link";
@@ -28,6 +29,7 @@ import {
   markAllNotificationsReadAction,
   markNotificationReadAction,
 } from "@/features/notifications/actions/notification.actions";
+import { isErrorNotification } from "@/features/notifications/lib/notification-severity";
 import type { NotificationInboxItem } from "@/features/notifications/repositories/notification.repository";
 import { cn } from "@/utils/cn";
 
@@ -54,10 +56,14 @@ function NotificationTypeIcon({
   item,
   className,
 }: {
-  item: Pick<NotificationInboxItem, "type" | "audience">;
+  item: Pick<NotificationInboxItem, "type" | "audience" | "title">;
   className?: string;
 }) {
   const type = item.type.toLowerCase();
+
+  if (isErrorNotification(item)) {
+    return <TriangleAlert className={className} />;
+  }
 
   if (type === "announcement" || type.startsWith("announcement.")) {
     return <Megaphone className={className} />;
@@ -84,15 +90,18 @@ function NotificationTypeIcon({
 
 function NotificationRowContent({ item }: { item: NotificationInboxItem }) {
   const unread = !item.readAt;
+  const isError = isErrorNotification(item);
 
   return (
     <div className="flex items-start gap-3">
       <span
         className={cn(
           "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md",
-          unread
-            ? "bg-primary/15 text-primary"
-            : "bg-muted text-muted-foreground",
+          isError
+            ? "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300"
+            : unread
+              ? "bg-primary/15 text-primary"
+              : "bg-muted text-muted-foreground",
         )}
         aria-hidden
       >
@@ -103,17 +112,26 @@ function NotificationRowContent({ item }: { item: NotificationInboxItem }) {
         <div className="flex items-start justify-between gap-2">
           <p
             className={cn(
-              "truncate text-sm leading-snug",
-              unread
-                ? "font-semibold text-foreground"
-                : "font-medium text-foreground/80",
+              "text-sm leading-snug",
+              // An error title says what failed at its end, so let it wrap.
+              isError ? "line-clamp-2" : "truncate",
+              unread ? "font-semibold" : "font-medium",
+              isError
+                ? "text-red-700 dark:text-red-400"
+                : unread
+                  ? "text-foreground"
+                  : "text-foreground/80",
             )}
           >
+            {isError ? <span className="sr-only">Error: </span> : null}
             {item.title}
           </p>
           {unread ? (
             <span
-              className="mt-1.5 size-2 shrink-0 rounded-full bg-primary"
+              className={cn(
+                "mt-1.5 size-2 shrink-0 rounded-full",
+                isError ? "bg-red-600" : "bg-primary",
+              )}
               aria-hidden
             />
           ) : null}
@@ -277,9 +295,11 @@ export function NotificationsHeaderAction({
                 const unread = !item.readAt;
                 const rowClass = cn(
                   "block w-full px-3 py-3 text-left transition-colors",
-                  unread
-                    ? "bg-primary/[0.04] hover:bg-primary/[0.08]"
-                    : "hover:bg-muted/60",
+                  isErrorNotification(item)
+                    ? "bg-red-50 hover:bg-red-100 dark:bg-red-950/40 dark:hover:bg-red-950/70"
+                    : unread
+                      ? "bg-primary/[0.04] hover:bg-primary/[0.08]"
+                      : "hover:bg-muted/60",
                 );
 
                 return (

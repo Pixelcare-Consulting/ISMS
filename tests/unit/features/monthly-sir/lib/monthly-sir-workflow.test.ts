@@ -140,6 +140,8 @@ describe("monthlySirMatchesStage", () => {
       uploadedAt,
     };
     expect(monthlySirMatchesStage(pendingSap, "all")).toBe(true);
+    expect(monthlySirMatchesStage(pendingSap, "pending_sap")).toBe(true);
+    expect(monthlySirMatchesStage(pendingSap, "in_progress")).toBe(false);
     expect(monthlySirMatchesStage(pendingSap, "uploaded")).toBe(false);
     expect(monthlySirMatchesStage(pendingSap, "approved")).toBe(false);
     expect(monthlySirMatchesStage(pendingSap, "completed")).toBe(false);
@@ -165,7 +167,9 @@ describe("monthlySirMatchesStage", () => {
       ),
     ).toBe(true);
     expect(parseMonthlySirStage("uploaded")).toBe("uploaded");
-    expect(parseMonthlySirStage("pending_sap")).toBe("all");
+    expect(parseMonthlySirStage("pending_sap")).toBe("pending_sap");
+    expect(parseMonthlySirStage("in_progress")).toBe("in_progress");
+    expect(parseMonthlySirStage("unknown")).toBe("all");
     expect(parseMonthlySirStage(null)).toBe("all");
   });
 });

@@ -1,8 +1,9 @@
 import {
   formatSaleLineHint,
   formatWasReplacedLine,
+  replacementForLine,
   replacementModelText,
-  wasLineForSameInvoiceReplacement,
+  wasLineForReplacement,
 } from "@/features/sales/utils/replacement-unit-label";
 
 const originalSerial = {
@@ -48,7 +49,7 @@ describe("replacement unit labels", () => {
     expect(formatWasReplacedLine({ model: null, serial: "  " })).toBeNull();
   });
 
-  it("prints the Was line only for the same-invoice line that now holds the new serial", () => {
+  it("prints the Was line only for the line that holds the new serial on that invoice", () => {
     const replacements = [
       {
         replacementInvoiceNo: "TRN-1",
@@ -63,27 +64,51 @@ describe("replacement unit labels", () => {
     ];
 
     expect(
-      wasLineForSameInvoiceReplacement({
+      wasLineForReplacement(
+        replacementForLine({
         lineSerialNumberId: "serial-new",
         transactionNo: "TRN-1",
         replacements,
       }),
+      ),
     ).toBe("Was Samsung QA55 · SN OLD-100");
 
     expect(
-      wasLineForSameInvoiceReplacement({
+      wasLineForReplacement(
+        replacementForLine({
         lineSerialNumberId: "serial-other-sale",
         transactionNo: "TRN-1",
         replacements,
       }),
+      ),
     ).toBeNull();
 
     expect(
-      wasLineForSameInvoiceReplacement({
+      wasLineForReplacement(
+        replacementForLine({
         lineSerialNumberId: "serial-sibling",
         transactionNo: "TRN-1",
         replacements,
       }),
+      ),
     ).toBeNull();
+  });
+
+  it("takes the latest replacement when a unit was issued twice on one invoice", () => {
+    const issued = (transactedAt: Date) => ({
+      replacementInvoiceNo: "TRN-1",
+      originalSerialNumber: originalSerial,
+      replacementSerialNumber: { id: "serial-new" },
+      transactedAt,
+    });
+    const latest = issued(new Date("2026-12-10T00:00:00Z"));
+
+    expect(
+      replacementForLine({
+        lineSerialNumberId: "serial-new",
+        transactionNo: "TRN-1",
+        replacements: [issued(new Date("2026-12-01T00:00:00Z")), latest],
+      }),
+    ).toBe(latest);
   });
 });
