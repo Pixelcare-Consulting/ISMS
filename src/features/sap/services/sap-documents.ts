@@ -19,7 +19,7 @@ export const SAP_DOC_ENTITY: Record<SapDocKind, string> = {
 };
 
 /** ITR and IT are both StockTransfer documents; the rest are generic Documents. */
-const LINES_FIELD: Record<SapDocKind, "StockTransferLines" | "DocumentLines"> = {
+export const LINES_FIELD: Record<SapDocKind, "StockTransferLines" | "DocumentLines"> = {
   ITR: "StockTransferLines",
   IT: "StockTransferLines",
   SO: "DocumentLines",
@@ -332,7 +332,8 @@ export function buildReturnBody(i: {
 export function deliveryReturnRemarks(i: {
   requestNo: string;
   orderDocType: "ITR" | "SO";
-  orderDocNum: number | null;
+  /** One number, or "101, 102" for an order split across several documents. */
+  orderDocNum: number | string | null;
   reason: string;
 }): string {
   const original = i.orderDocNum != null ? `${i.orderDocType} ${i.orderDocNum}` : `${i.orderDocType} (no number)`;
@@ -343,7 +344,8 @@ export function deliveryReturnRemarks(i: {
 export function deliveryReturnJournalMemo(i: {
   requestNo: string;
   orderDocType: "ITR" | "SO";
-  orderDocNum: number | null;
+  /** One number, or "101, 102" for an order split across several documents. */
+  orderDocNum: number | string | null;
 }): string {
   const original = i.orderDocNum != null ? `${i.orderDocType} ${i.orderDocNum}` : i.orderDocType;
   return `ISMS ${i.requestNo} · Reject of ${original}`;
@@ -358,47 +360,40 @@ interface SapDocumentResponse {
   DocumentLines?: { LineNum: number }[];
 }
 
-/**
- * Post a document at most once per ISMS reference. A retried job (after a timeout or a
- * crash between SAP's commit and our write) finds the earlier document by
- * `U_ISMS_PO_No` and reads it back instead of creating a duplicate.
- */
-export async function postSapDocument(
+/** `$filter` for documents carrying this ISMS reference, already URL-encoded. */
+export function ismsRefFilter(ismsRef: string): string {
+  return `$filter=U_ISMS_PO_No eq '${encodeURIComponent(ismsRef.replace(/'/g, "''"))}'`;
+}
+
+/** Creates one document and returns its DocEntry. */
+export async function createSapDocument(
   creds: SapServiceLayerCredentials,
   kind: SapDocKind,
-  ismsRef: string,
   body: Record<string, unknown>,
+): Promise<number> {
+  const entity = SAP_DOC_ENTITY[kind];
+  const created = await sapServiceLayerClient.request<{ DocEntry?: number }>({
+    creds,
+    method: "POST",
+    path: `/${entity}`,
+    body,
+  });
+  if (created.statusCode >= 400) {
+    throw new Error(sapErrorMessage(created.statusCode, created.rawBody, entity));
+  }
+  const docEntry = created.data?.DocEntry;
+  if (docEntry == null) throw new Error(`SAP ${entity} succeeded but returned no document reference`);
+  return docEntry;
+}
+
+/** Reads back a document's number, date and line numbers. */
+export async function readSapDocRef(
+  creds: SapServiceLayerCredentials,
+  kind: SapDocKind,
+  docEntry: number,
 ): Promise<SapDocRef> {
   const entity = SAP_DOC_ENTITY[kind];
   const linesField = LINES_FIELD[kind];
-
-  const escaped = encodeURIComponent(ismsRef.replace(/'/g, "''"));
-  const lookup = await sapServiceLayerClient.request<{ value?: { DocEntry?: number }[] }>({
-    creds,
-    method: "GET",
-    path: `/${entity}?$filter=U_ISMS_PO_No eq '${escaped}'&$select=DocEntry`,
-  });
-  if (lookup.statusCode >= 400) {
-    throw new Error(sapErrorMessage(lookup.statusCode, lookup.rawBody, entity));
-  }
-
-  let docEntry = lookup.data?.value?.[0]?.DocEntry;
-  if (docEntry == null) {
-    const created = await sapServiceLayerClient.request<{ DocEntry?: number }>({
-      creds,
-      method: "POST",
-      path: `/${entity}`,
-      body,
-    });
-    if (created.statusCode >= 400) {
-      throw new Error(sapErrorMessage(created.statusCode, created.rawBody, entity));
-    }
-    docEntry = created.data?.DocEntry;
-    if (docEntry == null) {
-      throw new Error(`SAP ${entity} succeeded but returned no document reference`);
-    }
-  }
-
   const read = await sapServiceLayerClient.request<SapDocumentResponse>({
     creds,
     method: "GET",
@@ -417,4 +412,30 @@ export async function postSapDocument(
     displayNo: sapText(doc.U_DR_NUMBER) || String(docNum),
     lineNums: (doc[linesField] ?? []).map((l) => l.LineNum),
   };
+}
+
+/**
+ * Post a document at most once per ISMS reference. A retried job (after a timeout or a
+ * crash between SAP's commit and our write) finds the earlier document by
+ * `U_ISMS_PO_No` and reads it back instead of creating a duplicate. Approved orders go
+ * through `postSapOrderDocuments`, which can create several documents per reference.
+ */
+export async function postSapDocument(
+  creds: SapServiceLayerCredentials,
+  kind: SapDocKind,
+  ismsRef: string,
+  body: Record<string, unknown>,
+): Promise<SapDocRef> {
+  const entity = SAP_DOC_ENTITY[kind];
+  const lookup = await sapServiceLayerClient.request<{ value?: { DocEntry?: number }[] }>({
+    creds,
+    method: "GET",
+    path: `/${entity}?${ismsRefFilter(ismsRef)}&$select=DocEntry`,
+  });
+  if (lookup.statusCode >= 400) {
+    throw new Error(sapErrorMessage(lookup.statusCode, lookup.rawBody, entity));
+  }
+
+  const docEntry = lookup.data?.value?.[0]?.DocEntry ?? (await createSapDocument(creds, kind, body));
+  return readSapDocRef(creds, kind, docEntry);
 }

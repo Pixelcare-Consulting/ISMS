@@ -88,6 +88,7 @@ interface OrderRow {
   reviewSnapshotAt?: string | Date | null;
   sapDocType?: OrderSapDocType | null;
   sapDocNum?: number | null;
+  sapDocNums?: number[];
   deliveryDueDate?: string | Date | null;
   modeOfPayment?: ModeOfPaymentRow | null;
   branch: {
@@ -546,7 +547,7 @@ export function OrdersTable({
       }
       const sapDocument = "sapDocument" in result ? result.sapDocument : null;
       if (sapDocument) {
-        toast.success(`Approved. ${sapDocument.type} ${sapDocument.docNum} created in SAP`);
+        toast.success(`Approved. ${sapDocument.type} ${sapDocument.docNums.join(", ")} created in SAP`);
       } else {
         toast.success("Approval recorded");
       }
@@ -883,6 +884,7 @@ export function OrdersTable({
           reviewSnapshotAt={detailsOrder.reviewSnapshotAt}
           sapDocType={detailsOrder.sapDocType}
           sapDocNum={detailsOrder.sapDocNum}
+          sapDocNums={detailsOrder.sapDocNums}
           modeOfPaymentLabel={formatOrderModeOfPayment({
             orderModeOfPayment: detailsOrder.modeOfPayment?.name ?? null,
             dealerModeOfPayment: detailsOrder.branch.dealer?.modeOfPayment?.name ?? null,

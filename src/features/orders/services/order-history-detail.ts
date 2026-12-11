@@ -202,6 +202,7 @@ export async function getOrderHistoryDetail(
     reviewSnapshotAt: order.reviewSnapshotAt?.toISOString() ?? null,
     sapDocType: order.sapDocType,
     sapDocNum: order.sapDocNum,
+    sapDocNums: order.sapDocNums,
     orderQty,
     totalAmt,
     appQty,
@@ -258,6 +259,7 @@ export interface SubmittedOrderSummary {
   attachments: string[];
   sapDocType: OrderSapDocType | null;
   sapDocNum: number | null;
+  sapDocNums: number[];
   reviewSnapshot: unknown;
   createdAt: string;
   processedAt: string | null;
@@ -330,6 +332,7 @@ export async function getSubmittedOrderSummary(
     attachments,
     sapDocType: order.sapDocType,
     sapDocNum: order.sapDocNum,
+    sapDocNums: order.sapDocNums,
     reviewSnapshot: order.reviewSnapshot,
     createdAt: order.createdAt.toISOString(),
     processedAt: order.processedAt?.toISOString() ?? null,

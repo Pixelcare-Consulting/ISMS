@@ -42,6 +42,21 @@ jest.mock("@/features/logistics/services/delivery-return-completion", () => ({
 jest.mock("@/features/sap/services/sap-service-layer-client", () => ({
   sapServiceLayerClient: { request: jest.fn() },
 }));
+// The splitting is real; each document is "created" through the mocked postSapDocument.
+jest.mock("@/features/sap/services/sap-order-documents", () => {
+  const actual = jest.requireActual("@/features/sap/services/sap-order-documents");
+  const documents = jest.requireMock("@/features/sap/services/sap-documents");
+  return {
+    ...actual,
+    postSapOrderDocuments: jest.fn(async ({ creds, kind, ismsRef, lines, buildBody }) => {
+      const posted = [];
+      for (const part of actual.splitOrderLines(lines)) {
+        posted.push({ ref: await documents.postSapDocument(creds, kind, ismsRef, buildBody(part)), lines: part });
+      }
+      return posted;
+    }),
+  };
+});
 jest.mock("@/features/sap/services/sap-documents", () => ({
   ...jest.requireActual("@/features/sap/services/sap-documents"),
   postSapDocument: jest.fn(),
@@ -236,14 +251,42 @@ describe("serviceLayerSapOutbound.createApprovedOrderDocument", () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it("fails when SAP returns a different number of lines than were sent", async () => {
-    mockPrisma.branchOrder.findFirst.mockResolvedValue(order());
+  it("saves every document of an order over 30 units, and each line's first SAP line number", async () => {
+    mockPrisma.branchOrder.findFirst.mockResolvedValue(
+      order({
+        details: [
+          { id: "d1", quantity: 40, approvedQty: 40, model: { skuCode: "SKU-A" } },
+          { id: "d3", quantity: 5, approvedQty: 5, model: { skuCode: "SKU-C" } },
+        ],
+      }),
+    );
     routingCtx.mockResolvedValue(ctx("CONSIGNMENT"));
-    post.mockResolvedValue({ docEntry: 1, docNum: 2, docDate: "d", displayNo: "2", lineNums: [0] });
+    post
+      .mockResolvedValueOnce({ docEntry: 11, docNum: 501, docDate: "d", displayNo: "501", lineNums: [0] })
+      .mockResolvedValueOnce({ docEntry: 12, docNum: 502, docDate: "d", displayNo: "502", lineNums: [0, 1] });
+
     await expect(
-      serviceLayerSapOutbound.createApprovedOrderDocument({ tenantId: "t1", job }),
-    ).rejects.toThrow("SAP returned 1 lines for 2 order lines");
-    expect(mockTx.branchOrder.update).not.toHaveBeenCalled();
+      serviceLayerSapOutbound.createApprovedOrderDocument({ tenantId: "t1", userId: "u1", job }),
+    ).resolves.toBe("ITR-501, 502");
+
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(mockTx.branchOrder.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          sapDocType: "ITR",
+          sapDocEntry: 11,
+          sapDocNum: 501,
+          sapDocEntries: [11, 12],
+          sapDocNums: [501, 502],
+          sapDocRef: "ITR-501, 502",
+        },
+      }),
+    );
+    expect(mockTx.branchOrderDetail.update.mock.calls.map(([args]) => [args.where.id, args.data.sapLineNum])).toEqual([
+      ["d1", 0],
+      ["d3", 1],
+    ]);
+    expect(createDelivery).toHaveBeenCalledTimes(1);
   });
 
   it("fails when Service Layer is not configured", async () => {

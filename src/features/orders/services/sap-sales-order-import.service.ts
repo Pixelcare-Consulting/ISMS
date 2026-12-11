@@ -89,8 +89,19 @@ async function listPage(
   });
 }
 
+/** SOs named in one `$filter`: more would make the request URL too long. */
+const SO_LOOKUP_BATCH = 20;
+
+function inLookupBatches(entries: readonly number[]): number[][] {
+  const batches: number[][] = [];
+  for (let start = 0; start < entries.length; start += SO_LOOKUP_BATCH) {
+    batches.push(entries.slice(start, start + SO_LOOKUP_BATCH));
+  }
+  return batches;
+}
+
 /**
- * DRs copied from these SOs, by SO DocEntry. One `$crossjoin` call: FP 2405 rejects
+ * DRs copied from these SOs, by SO DocEntry. One `$crossjoin` call per 20 SOs: FP 2405 rejects
  * `any()` on document lines, and the DR does not carry an ISMS reference to filter on.
  */
 export async function findDeliveryNotesBySalesOrder(
@@ -98,22 +109,23 @@ export async function findDeliveryNotesBySalesOrder(
   soDocEntries: readonly number[],
 ): Promise<Map<number, number[]>> {
   const byOrder = new Map<number, number[]>();
-  if (soDocEntries.length === 0) return byOrder;
-  const bases = soDocEntries.map((entry) => `DeliveryNotes/DocumentLines/BaseEntry eq ${entry}`).join(" or ");
-  const filter = `DeliveryNotes/DocEntry eq DeliveryNotes/DocumentLines/DocEntry and DeliveryNotes/DocumentLines/BaseType eq 17 and (${bases})`;
-  const expand = "DeliveryNotes($select=DocEntry),DeliveryNotes/DocumentLines($select=BaseEntry)";
-  const data = await sapGet<{ value?: Record<string, Record<string, unknown>>[] }>(
-    creds,
-    `/$crossjoin(DeliveryNotes,DeliveryNotes/DocumentLines)?$expand=${encodeURIComponent(expand)}&$filter=${encodeURIComponent(filter)}`,
-    "DeliveryNotes",
-  );
-  for (const row of data?.value ?? []) {
-    const drEntry = Number(row.DeliveryNotes?.DocEntry);
-    const soEntry = Number(row["DeliveryNotes/DocumentLines"]?.BaseEntry);
-    if (!Number.isInteger(drEntry) || !Number.isInteger(soEntry)) continue;
-    const list = byOrder.get(soEntry) ?? [];
-    if (!list.includes(drEntry)) list.push(drEntry);
-    byOrder.set(soEntry, list);
+  for (const batch of inLookupBatches(soDocEntries)) {
+    const bases = batch.map((entry) => `DeliveryNotes/DocumentLines/BaseEntry eq ${entry}`).join(" or ");
+    const filter = `DeliveryNotes/DocEntry eq DeliveryNotes/DocumentLines/DocEntry and DeliveryNotes/DocumentLines/BaseType eq 17 and (${bases})`;
+    const expand = "DeliveryNotes($select=DocEntry),DeliveryNotes/DocumentLines($select=BaseEntry)";
+    const data = await sapGet<{ value?: Record<string, Record<string, unknown>>[] }>(
+      creds,
+      `/$crossjoin(DeliveryNotes,DeliveryNotes/DocumentLines)?$expand=${encodeURIComponent(expand)}&$filter=${encodeURIComponent(filter)}`,
+      "DeliveryNotes",
+    );
+    for (const row of data?.value ?? []) {
+      const drEntry = Number(row.DeliveryNotes?.DocEntry);
+      const soEntry = Number(row["DeliveryNotes/DocumentLines"]?.BaseEntry);
+      if (!Number.isInteger(drEntry) || !Number.isInteger(soEntry)) continue;
+      const list = byOrder.get(soEntry) ?? [];
+      if (!list.includes(drEntry)) list.push(drEntry);
+      byOrder.set(soEntry, list);
+    }
   }
   return byOrder;
 }
@@ -125,25 +137,26 @@ export interface SalesOrderState {
   cancelled: boolean;
 }
 
-/** Status of these SOs in SAP, by DocEntry. One `$select` call. */
+/** Status of these SOs in SAP, by DocEntry. One `$select` call per 20 SOs. */
 export async function findSalesOrderStates(
   creds: SapServiceLayerCredentials,
   soDocEntries: readonly number[],
 ): Promise<Map<number, SalesOrderState>> {
   const states = new Map<number, SalesOrderState>();
-  if (soDocEntries.length === 0) return states;
-  const filter = soDocEntries.map((entry) => `DocEntry eq ${entry}`).join(" or ");
-  const data = await sapGet<{ value?: Record<string, unknown>[] }>(
-    creds,
-    `/Orders?$filter=${encodeURIComponent(filter)}&$select=DocEntry,DocNum,DocumentStatus,Cancelled`,
-    "Orders",
-  );
-  for (const row of data?.value ?? []) {
-    const docEntry = Number(row.DocEntry);
-    const docNum = Number(row.DocNum);
-    if (!Number.isInteger(docEntry) || !Number.isInteger(docNum)) continue;
-    const cancelled = row.Cancelled === "tYES";
-    states.set(docEntry, { docNum, cancelled, closed: cancelled || row.DocumentStatus === "bost_Close" });
+  for (const batch of inLookupBatches(soDocEntries)) {
+    const filter = batch.map((entry) => `DocEntry eq ${entry}`).join(" or ");
+    const data = await sapGet<{ value?: Record<string, unknown>[] }>(
+      creds,
+      `/Orders?$filter=${encodeURIComponent(filter)}&$select=DocEntry,DocNum,DocumentStatus,Cancelled`,
+      "Orders",
+    );
+    for (const row of data?.value ?? []) {
+      const docEntry = Number(row.DocEntry);
+      const docNum = Number(row.DocNum);
+      if (!Number.isInteger(docEntry) || !Number.isInteger(docNum)) continue;
+      const cancelled = row.Cancelled === "tYES";
+      states.set(docEntry, { docNum, cancelled, closed: cancelled || row.DocumentStatus === "bost_Close" });
+    }
   }
   return states;
 }

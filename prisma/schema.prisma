@@ -2399,6 +2399,10 @@ model BranchOrder {
   sapDocType      SapOrderDocType?  @map("sap_doc_type")
   sapDocEntry     Int?              @map("sap_doc_entry")
   sapDocNum       Int?              @map("sap_doc_num")
+  /// Every ITR / SO of an order split at 30 units; `sapDocEntry` / `sapDocNum` repeat the
+  /// first. Empty on orders posted before the split.
+  sapDocEntries   Int[]             @default([]) @map("sap_doc_entries")
+  sapDocNums      Int[]             @default([]) @map("sap_doc_nums")
   /// Per-order override of the dealer's mode of payment. Null follows the dealer.
   modeOfPaymentId String?           @map("mode_of_payment_id")
   /// SAP CardCode of an SO, stored at final approval with `sapDocType` so a later BP Code
@@ -3896,6 +3900,10 @@ model ServiceCenterOrder {
   sapDocRef               String?           @map("sap_doc_ref")
   sapDocEntry             Int?              @map("sap_doc_entry")
   sapDocNum               Int?              @map("sap_doc_num")
+  /// Every ITR / SO of an order split at 30 units; `sapDocEntry` / `sapDocNum` repeat the
+  /// first. Empty on orders posted before the split.
+  sapDocEntries           Int[]             @default([]) @map("sap_doc_entries")
+  sapDocNums              Int[]             @default([]) @map("sap_doc_nums")
   /// Set by Check SAP once SAP closes the SO and every DR copied from it is in ISMS;
   /// Check SAP stops looking at the order from then on.
   sapClosedAt             DateTime?         @map("sap_closed_at")

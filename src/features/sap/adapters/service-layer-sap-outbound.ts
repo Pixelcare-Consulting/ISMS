@@ -6,7 +6,7 @@ import {
   resolveStoredOrderSapPlaces,
   type OrderSapPlaces,
 } from "@/features/orders/services/order-sap-routing";
-import type { OrderSapDocType } from "@/features/orders/constants/order-sap-doc-type";
+import { orderSapDocNumberText, type OrderSapDocType } from "@/features/orders/constants/order-sap-doc-type";
 import { logisticsService } from "@/features/logistics/services/logistics.service";
 import type { SapOutboundPort } from "@/features/sap/ports/sap-outbound.port";
 import { SAP_REFERENCE_TYPES } from "@/features/sap/constants/sap-job-types";
@@ -24,6 +24,10 @@ import {
   type SapSerialLine,
 } from "@/features/sap/services/sap-documents";
 import {
+  postSapOrderDocuments,
+  type PostedSapOrderDocument,
+} from "@/features/sap/services/sap-order-documents";
+import {
   completeDeliveryReturn,
   type DeliveryReturnSapKind,
 } from "@/features/logistics/services/delivery-return-completion";
@@ -37,6 +41,18 @@ import type { SapIntegrationJob } from "@prisma/client";
 /** YYYY-MM-DD, as SAP expects for DocDueDate. */
 function isoDate(d: Date) {
   return d.toISOString().slice(0, 10);
+}
+
+/** The order columns that record the SAP documents posted for it. */
+function orderSapColumns(docType: OrderSapDocType, posted: PostedSapOrderDocument<{ itemCode: string; quantity: number }>[]) {
+  const sapDocNums = posted.map((doc) => doc.ref.docNum);
+  return {
+    sapDocEntry: posted[0].ref.docEntry,
+    sapDocNum: sapDocNums[0],
+    sapDocEntries: posted.map((doc) => doc.ref.docEntry),
+    sapDocNums,
+    sapDocRef: `${docType}-${sapDocNums.join(", ")}`,
+  };
 }
 
 /** Serials grouped by item, sorted, without a base document. */
@@ -103,6 +119,7 @@ async function postScDeliveryReturn(
           order: {
             select: {
               sapDocNum: true,
+              sapDocNums: true,
               sapCardCode: true,
               sapWarehouseCode: true,
               sapBranchCode: true,
@@ -131,7 +148,7 @@ async function postScDeliveryReturn(
   if (!order.sapCardCode || !order.sapWarehouseCode) {
     throw new Error("The SC order has no SAP customer or warehouse stored");
   }
-  const docText = { requestNo: request.requestNo, orderDocType: "SO" as const, orderDocNum: order.sapDocNum };
+  const docText = { requestNo: request.requestNo, orderDocType: "SO" as const, orderDocNum: orderSapDocNumberText(order) };
   const body = buildReturnBody({
     ismsRef: request.requestNo,
     remarks: deliveryReturnRemarks({ ...docText, reason: request.reason }),
@@ -217,7 +234,7 @@ async function postDeliveryReturn(
           drNo: true,
           sourceWarehouse: { select: { code: true } },
           branch: { select: { name: true, sapCode: true } },
-          order: { select: { sapDocType: true, sapDocNum: true, sapCardCode: true } },
+          order: { select: { sapDocType: true, sapDocNum: true, sapDocNums: true, sapCardCode: true } },
         },
       },
     },
@@ -247,12 +264,12 @@ async function postDeliveryReturn(
   const journalMemo = deliveryReturnJournalMemo({
     requestNo: request.requestNo,
     orderDocType: docType,
-    orderDocNum: delivery.order?.sapDocNum ?? null,
+    orderDocNum: delivery.order ? orderSapDocNumberText(delivery.order) : null,
   });
   const remarks = deliveryReturnRemarks({
     requestNo: request.requestNo,
     orderDocType: docType,
-    orderDocNum: delivery.order?.sapDocNum ?? null,
+    orderDocNum: delivery.order ? orderSapDocNumberText(delivery.order) : null,
     reason: request.reason,
   });
   // Standalone documents: nothing is based on the DR / ITR; the original is named in the remarks.
@@ -450,37 +467,43 @@ export const serviceLayerSapOutbound: SapOutboundPort = {
       .filter((l) => l.quantity > 0);
     if (lines.length === 0) throw new Error("Order has no lines with an approved quantity");
 
-    const plainLines = lines.map(({ itemCode, quantity }) => ({ itemCode, quantity }));
-    let body: Record<string, unknown>;
-    if (docType === "SO") {
-      if (!routing.cardCode) throw new Error("This SO has no SAP customer (BP Code)");
-      body = buildSoBody({
-        ismsRef: order.orderNumber,
-        cardCode: routing.cardCode,
-        whs: routing.sourceWhsCode,
-        branchCode: order.branch.sapCode,
-        dueDate: isoDate(order.deliveryDueDate ?? new Date()),
-        branchName: order.branch.name,
-        notes: order.notes,
-        lines: plainLines,
-      });
-    } else {
-      body = buildItrBody({
-        ismsRef: order.orderNumber,
-        fromWhs: routing.sourceWhsCode,
-        toWhs: routing.branchWhsCode,
-        branchName: order.branch.name,
-        notes: order.notes,
-        dueDate: order.deliveryDueDate ? isoDate(order.deliveryDueDate) : null,
-        lines: plainLines,
-      });
-    }
+    const cardCode = routing.cardCode;
+    if (docType === "SO" && !cardCode) throw new Error("This SO has no SAP customer (BP Code)");
+    const { sourceWhsCode, branchWhsCode } = routing;
+    const buildBody = (part: typeof lines) => {
+      const plainLines = part.map(({ itemCode, quantity }) => ({ itemCode, quantity }));
+      return docType === "SO"
+        ? buildSoBody({
+            ismsRef: order.orderNumber,
+            cardCode: cardCode!,
+            whs: sourceWhsCode,
+            branchCode: order.branch.sapCode,
+            dueDate: isoDate(order.deliveryDueDate ?? new Date()),
+            branchName: order.branch.name,
+            notes: order.notes,
+            lines: plainLines,
+          })
+        : buildItrBody({
+            ismsRef: order.orderNumber,
+            fromWhs: sourceWhsCode,
+            toWhs: branchWhsCode,
+            branchName: order.branch.name,
+            notes: order.notes,
+            dueDate: order.deliveryDueDate ? isoDate(order.deliveryDueDate) : null,
+            lines: plainLines,
+          });
+    };
 
-    const ref = await postSapDocument(creds, docType, order.orderNumber, body);
-    if (ref.lineNums.length !== lines.length) {
-      throw new Error(`SAP returned ${ref.lineNums.length} lines for ${lines.length} order lines`);
+    const posted = await postSapOrderDocuments({ creds, kind: docType, ismsRef: order.orderNumber, lines, buildBody });
+    const columns = orderSapColumns(docType, posted);
+    const { sapDocRef } = columns;
+    // A line split across documents keeps its line number on the first one.
+    const lineNumByDetail = new Map<string, number>();
+    for (const doc of posted) {
+      doc.lines.forEach((line, i) => {
+        if (!lineNumByDetail.has(line.id)) lineNumByDetail.set(line.id, doc.ref.lineNums[i]);
+      });
     }
-    const sapDocRef = `${docType}-${ref.docNum}`;
 
     // Resolved before the transaction so its body only uses `tx`.
     const statusCodeId = await reasonStatusService.requireCodeId(
@@ -493,19 +516,11 @@ export const serviceLayerSapOutbound: SapOutboundPort = {
     const delivery = await prisma.$transaction(async (tx) => {
       await tx.branchOrder.update({
         where: { id: orderId },
-        data: {
-          sapDocType: docType,
-          sapDocEntry: ref.docEntry,
-          sapDocNum: ref.docNum,
-          sapDocRef,
-        },
+        data: { sapDocType: docType, ...columns },
       });
 
-      for (const [i, line] of lines.entries()) {
-        await tx.branchOrderDetail.update({
-          where: { id: line.id },
-          data: { sapLineNum: ref.lineNums[i] },
-        });
+      for (const [detailId, sapLineNum] of lineNumByDetail) {
+        await tx.branchOrderDetail.update({ where: { id: detailId }, data: { sapLineNum } });
       }
 
       const existing = await tx.branchDelivery.findFirst({ where: { tenantId, orderId } });
@@ -560,7 +575,7 @@ export const serviceLayerSapOutbound: SapOutboundPort = {
       metadata: {
         sapDocRef,
         docType,
-        sapDocEntry: ref.docEntry,
+        sapDocEntries: columns.sapDocEntries,
         deliveryId: delivery?.id,
         adapter: "service_layer",
       },
@@ -654,30 +669,30 @@ export const serviceLayerSapOutbound: SapOutboundPort = {
       .filter((l) => l.quantity > 0);
     if (lines.length === 0) throw new Error("Order has no lines with an approved quantity");
 
-    const body = buildSoBody({
-      ismsRef: order.orderNumber,
-      cardCode: order.sapCardCode,
-      whs: order.sapWarehouseCode,
-      branchCode: order.sapBranchCode,
-      dueDate: isoDate(new Date()),
-      branchName: order.serviceCenter.name,
-      notes: order.notes,
-      lines,
-      extra: serviceCenterSoExtra({
-        serviceCenterCode: order.serviceCenter.sapCode,
-        departmentCode: order.sapDepartmentCode,
-        cogsBranchCode: order.sapCogsBranchCode,
-        projectCode: order.projectCode,
-        poNumber: order.poNumber,
-      }),
-    });
+    const { sapCardCode, sapWarehouseCode } = order;
+    const buildBody = (part: typeof lines) =>
+      buildSoBody({
+        ismsRef: order.orderNumber,
+        cardCode: sapCardCode,
+        whs: sapWarehouseCode,
+        branchCode: order.sapBranchCode,
+        dueDate: isoDate(new Date()),
+        branchName: order.serviceCenter.name,
+        notes: order.notes,
+        lines: part,
+        extra: serviceCenterSoExtra({
+          serviceCenterCode: order.serviceCenter.sapCode,
+          departmentCode: order.sapDepartmentCode,
+          cogsBranchCode: order.sapCogsBranchCode,
+          projectCode: order.projectCode,
+          poNumber: order.poNumber,
+        }),
+      });
 
-    const ref = await postSapDocument(creds, "SO", order.orderNumber, body);
-    const sapDocRef = `SO-${ref.docNum}`;
-    await prisma.serviceCenterOrder.update({
-      where: { id: orderId },
-      data: { sapDocEntry: ref.docEntry, sapDocNum: ref.docNum, sapDocRef },
-    });
+    const posted = await postSapOrderDocuments({ creds, kind: "SO", ismsRef: order.orderNumber, lines, buildBody });
+    const columns = orderSapColumns("SO", posted);
+    const { sapDocRef } = columns;
+    await prisma.serviceCenterOrder.update({ where: { id: orderId }, data: columns });
     await sapIntegrationRepository.markCompleted(job.id, sapDocRef);
     return sapDocRef;
   },

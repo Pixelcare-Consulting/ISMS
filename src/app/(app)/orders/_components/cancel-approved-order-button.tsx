@@ -23,7 +23,7 @@ export function CancelApprovedOrderButton({
       pendingLabel="Closing in SAP…"
       run={() => cancelApprovedOrderAction(orderId)}
       successMessage={({ sapDocument }) =>
-        `Order ${orderNumber} cancelled. ${sapDocument.type} ${sapDocument.docNum} is closed in SAP.`
+        `Order ${orderNumber} cancelled. ${sapDocument.type} ${sapDocument.docNums.join(", ")} is closed in SAP.`
       }
     />
   );

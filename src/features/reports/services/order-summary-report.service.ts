@@ -7,6 +7,7 @@ import {
 } from "@/features/orders/constants/order-status";
 import { manilaDateTime } from "@/features/orders/utils/manila-calendar";
 import { prisma } from "@/lib/database/client";
+import { orderSapDocNumberText } from "@/features/orders/constants/order-sap-doc-type";
 
 export interface OrderSummaryReportFilters {
   /** Status date on or after (inclusive). See `orderStatusDate`. */
@@ -129,6 +130,7 @@ export const orderSummaryReportService = {
         approvalLevels: { select: { rejectedAt: true } },
         sapDocType: true,
         sapDocNum: true,
+        sapDocNums: true,
         branch: { select: { name: true } },
         brand: { select: { name: true } },
         createdBy: { select: { name: true, email: true } },
@@ -185,7 +187,9 @@ export const orderSummaryReportService = {
         totalCbm: round(totalCbm, 4),
         createdBy: order.createdBy.name?.trim() || order.createdBy.email,
         sapDocument:
-          order.sapDocType && order.sapDocNum != null ? `${order.sapDocType} ${order.sapDocNum}` : "",
+          order.sapDocType && order.sapDocNum != null
+            ? `${order.sapDocType} ${orderSapDocNumberText(order)}`
+            : "",
       };
     });
   },

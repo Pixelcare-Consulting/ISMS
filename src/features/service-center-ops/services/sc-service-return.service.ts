@@ -640,7 +640,7 @@ function undoHistoryContext(request: ScServiceRequest, returnedSerialNo: string 
 export type ScSpecialOrderCancel =
   | { kind: "none" }
   | { kind: "pending"; orderNumber: string }
-  | { kind: "sap_closed"; orderNumber: string; sapSoNum: number };
+  | { kind: "sap_closed"; orderNumber: string; sapSoNum: string };
 
 /**
  * Cancelling a request that waits for its special order also cancels the order. Before

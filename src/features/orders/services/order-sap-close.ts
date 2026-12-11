@@ -13,7 +13,7 @@ import type { SapServiceLayerCredentials } from "@/features/sap/types/sap-servic
 import { logger } from "@/lib/shared/logger";
 
 /**
- * Cancelling an approved order (branch or service center) closes the ITR or SO ISMS posted
+ * Cancelling an approved order (branch or service center) closes every ITR or SO ISMS posted
  * for it. Refused once SAP users copied any of it (ITR → IT, SO → DR): those units are
  * already on their way, so the order has to finish or be handled in SAP.
  */
@@ -26,14 +26,15 @@ const COPY_TARGET = { ITR: "IT", SO: "DR" } as const;
 
 export interface OrderSapDocument {
   type: OrderSapDocType;
-  docEntry: number;
+  /** More than one when the order was split at 30 units. */
+  docEntries: number[];
   /** ISMS order number, which Copy To carries to the IT/DR header as `U_ISMS_PO_No`. */
   orderNumber: string;
 }
 
 export interface OrderSapCloseResult {
-  docNum: number;
-  /** False when SAP already had it closed or cancelled, so nothing was sent. */
+  docNums: number[];
+  /** False when SAP already had them all closed or cancelled, so nothing was sent. */
   closedNow: boolean;
 }
 
@@ -62,7 +63,7 @@ async function entriesByOrderNumber(
 }
 
 /**
- * DocNums of the IT/DR documents copied from this order's ITR/SO that still stand. Found by
+ * DocNums of the IT/DR documents copied from this order's ITRs/SOs that still stand. Found by
  * the order number Copy To carries, and for an SO also by the DR lines' base document.
  * Cancelled copies (and their cancellation documents) are left out: SAP reopens the base.
  */
@@ -71,8 +72,8 @@ async function liveCopies(creds: SapServiceLayerCredentials, doc: OrderSapDocume
   const entity = SAP_DOC_ENTITY[targetKind];
   const entries = new Set(await entriesByOrderNumber(creds, entity, doc.orderNumber));
   if (doc.type === "SO") {
-    const byOrder = await findDeliveryNotesBySalesOrder(creds, [doc.docEntry]);
-    for (const entry of byOrder.get(doc.docEntry) ?? []) entries.add(entry);
+    const byOrder = await findDeliveryNotesBySalesOrder(creds, doc.docEntries);
+    for (const entry of [...byOrder.values()].flat()) entries.add(entry);
   }
 
   const docNums: number[] = [];
@@ -91,20 +92,28 @@ export async function closeOrderSapDocument(
   const creds = await sapServiceLayerService.getCredentials(tenantId);
   if (!creds) throw new Error(NOT_CONNECTED);
 
-  const state = await readSapDocumentState(creds, doc.type, doc.docEntry);
+  const states = [];
+  for (const docEntry of doc.docEntries) {
+    states.push(await readSapDocumentState(creds, doc.type, docEntry));
+  }
+  const docNums = states.map((state) => state.docNum);
+  // Checked across all of them first, so a refused cancel leaves every document open.
   const copies = await liveCopies(creds, doc);
   if (copies.length > 0) {
     const target = COPY_TARGET[doc.type];
     throw new Error(
-      `${doc.type} ${state.docNum} was already copied to ${target} ${copies.join(", ")} in SAP, so the order cannot be cancelled. Let the delivery finish, or cancel the ${target} in SAP first.`,
+      `${doc.type} ${docNums.join(", ")} was already copied to ${target} ${copies.join(", ")} in SAP, so the order cannot be cancelled. Let the delivery finish, or cancel the ${target} in SAP first.`,
     );
   }
-  if (state.closed) return { docNum: state.docNum, closedNow: false };
-
-  await runSapDocumentAction(creds, doc.type, doc.docEntry, "Close");
-  logger.info(
-    { tenantId, type: doc.type, docEntry: doc.docEntry, docNum: state.docNum, orderNumber: doc.orderNumber },
-    "approved order cancelled: SAP document closed",
-  );
-  return { docNum: state.docNum, closedNow: true };
+  const open = states.filter((state) => !state.closed);
+  for (const state of open) {
+    await runSapDocumentAction(creds, doc.type, state.docEntry, "Close");
+  }
+  if (open.length > 0) {
+    logger.info(
+      { tenantId, type: doc.type, docEntries: doc.docEntries, docNums, orderNumber: doc.orderNumber },
+      "approved order cancelled: SAP documents closed",
+    );
+  }
+  return { docNums, closedNow: open.length > 0 };
 }

@@ -12,6 +12,7 @@ import {
   resolvePagination,
   toPaginatedResult,
 } from "@/lib/shared/pagination";
+import { orderSapDocNumberText } from "@/features/orders/constants/order-sap-doc-type";
 
 export type SapJobListSort =
   | "jobType"
@@ -401,6 +402,7 @@ async function supportFieldsForReference(
           sapCogsBranchCode: true,
           sapDocEntry: true,
           sapDocNum: true,
+          sapDocNums: true,
           serviceCenter: { select: { name: true, sapCode: true } },
         },
       });
@@ -417,7 +419,7 @@ async function supportFieldsForReference(
         supportField("Department code", order.sapDepartmentCode),
         supportField("COGS branch code", order.sapCogsBranchCode),
         supportField("SAP DocEntry", order.sapDocEntry),
-        supportField("SAP DocNum", order.sapDocNum),
+        supportField("SAP DocNum", orderSapDocNumberText(order)),
       ]);
     }
     case SAP_REFERENCE_TYPES.BranchOrder: {
@@ -430,6 +432,7 @@ async function supportFieldsForReference(
           sapCardCode: true,
           sapDocEntry: true,
           sapDocNum: true,
+          sapDocNums: true,
           branch: { select: { name: true, sapCode: true } },
         },
       });
@@ -442,7 +445,7 @@ async function supportFieldsForReference(
         supportField("SAP doc type", order.sapDocType),
         supportField("Card code", order.sapCardCode),
         supportField("SAP DocEntry", order.sapDocEntry),
-        supportField("SAP DocNum", order.sapDocNum),
+        supportField("SAP DocNum", orderSapDocNumberText(order)),
       ]);
     }
     case SAP_REFERENCE_TYPES.DeliveryReturnRequest: {

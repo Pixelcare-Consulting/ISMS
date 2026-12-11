@@ -892,6 +892,7 @@ export async function listOrderHistoryAction(input?: {
       reviewSnapshotAt: order.reviewSnapshotAt?.toISOString() ?? null,
       sapDocType: order.sapDocType,
       sapDocNum: order.sapDocNum,
+      sapDocNums: order.sapDocNums,
       modeOfPayment: resolveOrderModeOfPayment({
         orderModeOfPayment: order.modeOfPayment,
         dealerModeOfPayment: order.branch.dealer?.modeOfPayment,

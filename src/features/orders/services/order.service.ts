@@ -3,7 +3,7 @@ import type { BranchOrderStatus, BranchOrderType, Prisma } from "@prisma/client"
 import { aorRepository } from "@/features/aors/repositories/aor.repository";
 import { auditService } from "@/features/audit/services/audit.service";
 import { canForceCancelOrderType } from "@/features/orders/constants/order-permissions";
-import type { OrderSapDocType } from "@/features/orders/constants/order-sap-doc-type";
+import { orderSapDocEntries, type OrderSapDocType } from "@/features/orders/constants/order-sap-doc-type";
 import {
   BRANCH_ORDER_STATUS_LABELS,
   BRANCH_ORDER_TYPE_LABELS,
@@ -394,13 +394,14 @@ async function priceOrderDetails<T extends { modelId: string; quantity: number }
 /** The ITR or SO a Supply Planning approval posted to SAP. */
 export interface ApprovedOrderSapDocument {
   type: OrderSapDocType;
-  docNum: number;
+  /** Several when the order was split at 30 units. */
+  docNums: number[];
 }
 
-/** "SO-97580" → SO 97580. Anything else (an older reference shape) shows no number. */
+/** Reads `SO-101` or, for a split order, `SO-101, 102`. */
 function parseOrderSapDocRef(sapDocRef: string): ApprovedOrderSapDocument | null {
-  const match = /^(ITR|SO)-(\d+)$/.exec(sapDocRef.trim());
-  return match ? { type: match[1] as OrderSapDocType, docNum: Number(match[2]) } : null;
+  const match = /^(ITR|SO)-(\d+(?:, \d+)*)$/.exec(sapDocRef.trim());
+  return match ? { type: match[1] as OrderSapDocType, docNums: match[2].split(", ").map(Number) } : null;
 }
 
 async function postSupplyPlanningOrder(
@@ -1467,10 +1468,11 @@ export const orderService = {
 
     const sap = await closeOrderSapDocument(tenantId, {
       type: order.sapDocType,
-      docEntry: order.sapDocEntry,
+      docEntries: orderSapDocEntries(order),
       orderNumber: order.orderNumber,
     });
-    const sapLabel = `${order.sapDocType} ${sap.docNum}`;
+    const sapDocNumbers = sap.docNums.join(", ");
+    const sapLabel = `${order.sapDocType} ${sapDocNumbers}`;
     try {
       await orderRepository.cancelApproved(tenantId, orderId, {
         deliveryId: delivery?.id ?? null,
@@ -1483,7 +1485,7 @@ export const orderService = {
           from: "approved",
           to: "cancelled",
           sapDocType: order.sapDocType,
-          sapDocNum: sap.docNum,
+          sapDocNum: sapDocNumbers,
           sapClosedNow: sap.closedNow,
           deliveryNo: delivery?.deliveryNo ?? null,
         },
@@ -1507,7 +1509,7 @@ export const orderService = {
       audience: "USER",
       body: `Cancelled by Supply Planning after approval. ${sapLabel} is closed in SAP.`,
     });
-    return { sapDocument: { type: order.sapDocType, docNum: sap.docNum } satisfies ApprovedOrderSapDocument };
+    return { sapDocument: { type: order.sapDocType, docNums: sap.docNums } satisfies ApprovedOrderSapDocument };
   },
 
   countPendingApprovals(tenantId: string) {

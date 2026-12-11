@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { BRANCH_ORDER_STATUS_LABELS } from "@/features/orders/constants/order-status";
 import type { listScOrdersAction } from "@/features/service-center-ops/actions/sc-orders.actions";
+import { orderSapDocNumberText } from "@/features/orders/constants/order-sap-doc-type";
 
 type ScOrderRow = Awaited<ReturnType<typeof listScOrdersAction>>["items"][number];
 
@@ -48,7 +49,7 @@ export function ScOrderDetailsDialog({
               <Field label="Customer" value={order.sapCardCode} />
               <Field label="PO number" value={order.poNumber} />
               <Field label="Project" value={order.projectCode} />
-              <Field label="SO no." value={order.sapDocNum} />
+              <Field label="SO no." value={orderSapDocNumberText(order)} />
               <Field label="DR no." value={drNos.join(", ")} />
               <Field label="Created" value={new Date(order.createdAt).toLocaleString()} />
             </dl>

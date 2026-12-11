@@ -211,6 +211,8 @@ export interface DeliveryDetail {
     /** The ITR / SO ISMS posted at approval, that SAP users Copy To an IT / DR. */
     sapDocType: SapOrderDocType | null;
     sapDocNum: number | null;
+    /** Every ITR / SO when the order was split at 30 units. */
+    sapDocNums: number[];
   } | null;
   /** ITs / DRs the cron follow-up found for this delivery, newest first. */
   sapDocuments: {
@@ -258,6 +260,7 @@ export const deliveryPostingService = {
             orderNumber: true,
             sapDocType: true,
             sapDocNum: true,
+            sapDocNums: true,
             details: {
               select: {
                 id: true,
@@ -345,6 +348,7 @@ export const deliveryPostingService = {
             orderNumber: delivery.order.orderNumber,
             sapDocType: delivery.order.sapDocType,
             sapDocNum: delivery.order.sapDocNum,
+            sapDocNums: delivery.order.sapDocNums,
           }
         : null,
       sapDocuments: delivery.sapDocuments.map((row) => ({

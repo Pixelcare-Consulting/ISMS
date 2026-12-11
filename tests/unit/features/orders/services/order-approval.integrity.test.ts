@@ -478,7 +478,7 @@ describe("orderService.cancelApproved", () => {
   }
 
   beforeEach(() => {
-    closeSap.mockResolvedValue({ docNum: 372656, closedNow: true });
+    closeSap.mockResolvedValue({ docNums: [372656], closedNow: true });
     cancelApproved.mockResolvedValue(undefined);
   });
 
@@ -489,7 +489,7 @@ describe("orderService.cancelApproved", () => {
 
     expect(closeSap).toHaveBeenCalledWith("tenant-1", {
       type: "ITR",
-      docEntry: 9001,
+      docEntries: [9001],
       orderNumber: "SO#2026-11-00001",
     });
     expect(cancelApproved).toHaveBeenCalledWith(
@@ -498,7 +498,7 @@ describe("orderService.cancelApproved", () => {
       expect.objectContaining({ deliveryId: "delivery-1", userId: "sp-1" }),
     );
     expect(closeSap.mock.invocationCallOrder[0]).toBeLessThan(cancelApproved.mock.invocationCallOrder[0]);
-    expect(result).toEqual({ sapDocument: { type: "ITR", docNum: 372656 } });
+    expect(result).toEqual({ sapDocument: { type: "ITR", docNums: [372656] } });
     expect(notificationService.createNotification).toHaveBeenCalled();
   });
 

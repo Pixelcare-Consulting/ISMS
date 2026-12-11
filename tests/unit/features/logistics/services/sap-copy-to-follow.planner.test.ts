@@ -147,6 +147,11 @@ describe("dcsRemarksDrNo", () => {
 });
 
 describe("checkFollowedDocument", () => {
+  it("accepts a copy of any document of an order split across several", () => {
+    const order = { sapDocType: "ITR" as const, sapDocEntry: 1, sapDocEntries: [1, 368865] };
+    expect(checkFollowedDocument(parsed(), order)).toMatchObject({ ok: true });
+  });
+
   it("accepts an IT copied from the order's own ITR and returns its serials", () => {
     expect(checkFollowedDocument(parsed(), ITR_ORDER)).toEqual({
       ok: true,

@@ -252,6 +252,7 @@ export interface OrderHistoryRow {
   reviewSnapshotAt: string | null;
   sapDocType: OrderSapDocType | null;
   sapDocNum: number | null;
+  sapDocNums?: number[];
   /** The mode of payment the order uses (its own, else the dealer's). Null when neither is set. */
   modeOfPayment: ResolvedOrderModeOfPayment | null;
   orderQty: number;

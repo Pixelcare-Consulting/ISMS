@@ -160,7 +160,7 @@ function SapDocumentsSection({
 }) {
   const order = detail.order;
   if (!order?.sapDocType) return null;
-  const base = orderSapDocumentFields({ sapDocType: order.sapDocType, sapDocNum: order.sapDocNum });
+  const base = orderSapDocumentFields(order);
   const waiting =
     detail.status.code === DELIVERY_WORKFLOW_CODE.approved &&
     !detail.sapDocuments.some(

@@ -4,7 +4,7 @@ import {
   OrderRecordPage,
   type OrderRecordLine,
 } from "@/app/(app)/orders/_components/order-history-sections";
-import { orderSapDocumentFields } from "@/features/orders/constants/order-sap-doc-type";
+import { orderSapDocNumberText, orderSapDocumentFields } from "@/features/orders/constants/order-sap-doc-type";
 import { BRANCH_ORDER_TYPE_LABELS } from "@/features/orders/constants/order-status";
 import { ORDER_TYPE_ROUTE } from "@/features/orders/constants/order-type-route";
 import {
@@ -105,7 +105,7 @@ export function OrderHistoryDetailView({ order }: { order: OrderHistoryDetail })
       dealerName={order.dealerName}
       branchName={order.branchName}
       paymentLabel={order.paymentLabel}
-      sapDocument={orderSapDocumentFields({ sapDocType: order.sapDocType, sapDocNum: order.sapDocNum })}
+      sapDocument={orderSapDocumentFields(order)}
       createdByName={order.createdByName}
       notes={order.notes}
       attachments={order.attachments}
@@ -124,7 +124,7 @@ export function OrderHistoryDetailView({ order }: { order: OrderHistoryDetail })
           <CancelApprovedOrderButton
             orderId={order.id}
             orderNumber={order.orderNumber}
-            sapDocLabel={`${order.sapDocType} ${order.sapDocNum ?? ""}`.trim()}
+            sapDocLabel={`${order.sapDocType} ${orderSapDocNumberText(order) ?? ""}`.trim()}
           />
         ) : null
       }

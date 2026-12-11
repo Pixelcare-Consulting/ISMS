@@ -101,6 +101,8 @@ interface OpenDelivery {
   orderNumber: string;
   sapDocType: OrderSapDocType;
   sapDocEntry: number;
+  /** Every ITR / SO of the order; more than one when it was split at 30 units. */
+  sapDocEntries?: number[];
 }
 
 interface ListedDocument {
@@ -185,7 +187,7 @@ async function openDeliveriesByOrderNumber(
     },
     select: {
       id: true,
-      order: { select: { orderNumber: true, sapDocType: true, sapDocEntry: true } },
+      order: { select: { orderNumber: true, sapDocType: true, sapDocEntry: true, sapDocEntries: true } },
     },
   });
   const byRef = new Map<string, OpenDelivery>();
@@ -196,6 +198,7 @@ async function openDeliveriesByOrderNumber(
       orderNumber: row.order.orderNumber,
       sapDocType: row.order.sapDocType,
       sapDocEntry: row.order.sapDocEntry,
+      sapDocEntries: row.order.sapDocEntries,
     });
   }
   return byRef;
@@ -596,7 +599,7 @@ async function retryFailed(
       delivery: {
         select: {
           id: true,
-          order: { select: { orderNumber: true, sapDocType: true, sapDocEntry: true } },
+          order: { select: { orderNumber: true, sapDocType: true, sapDocEntry: true, sapDocEntries: true } },
         },
       },
     },
@@ -615,6 +618,7 @@ async function retryFailed(
         orderNumber: order.orderNumber,
         sapDocType: order.sapDocType,
         sapDocEntry: order.sapDocEntry,
+        sapDocEntries: order.sapDocEntries,
       },
       codes,
       result,

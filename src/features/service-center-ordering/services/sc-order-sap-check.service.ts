@@ -12,6 +12,7 @@ import {
   specialInstructionsBySerial,
   type FollowedDocument,
 } from "@/features/logistics/services/sap-copy-to-follow.planner";
+import { orderSapDocEntries } from "@/features/orders/constants/order-sap-doc-type";
 import {
   findDeliveryNotesBySalesOrder,
   findSalesOrderStates,
@@ -28,6 +29,8 @@ import {
 } from "@/features/service-center-ops/services/service-center-placement";
 import {
   blockedPlacementMessage,
+  drEntriesOfOrder,
+  isEverySalesOrderClosed,
   SC_SAP_CHECK_BATCH,
   SC_SAP_CHECK_ORDERS_PER_RUN,
   scDeliveryLocationId,
@@ -55,6 +58,8 @@ interface CheckedOrder {
   serviceCenterId: string;
   serviceCenterLocationId: string | null;
   sapDocEntry: number;
+  /** Every SO of the order; more than one when it was split at 30 units. */
+  sapDocEntries: number[];
 }
 
 interface InventoryCodes {
@@ -104,11 +109,18 @@ function ordersToCheck(tenantId: string, serviceCenterIds: string[] | null): Pro
         serviceCenterId: true,
         serviceCenterLocationId: true,
         sapDocEntry: true,
+        sapDocEntries: true,
       },
       orderBy: { createdAt: "desc" },
       take: SC_SAP_CHECK_ORDERS_PER_RUN,
     })
-    .then((rows) => rows.flatMap((row) => (row.sapDocEntry == null ? [] : [{ ...row, sapDocEntry: row.sapDocEntry }])));
+    .then((rows) =>
+      rows.flatMap((row) =>
+        row.sapDocEntry == null
+          ? []
+          : [{ ...row, sapDocEntry: row.sapDocEntry, sapDocEntries: orderSapDocEntries(row) }],
+      ),
+    );
 }
 
 async function locationIdsByCenter(tenantId: string, centerIds: string[]): Promise<Map<string, string[]>> {
@@ -239,7 +251,7 @@ async function checkBatch(
   codes: InventoryCodes,
   result: ScOrderSapCheckResult,
 ): Promise<void> {
-  const soEntries = orders.map((order) => order.sapDocEntry);
+  const soEntries = orders.flatMap((order) => order.sapDocEntries);
   const [drsBySo, soStates] = await Promise.all([
     findDeliveryNotesBySalesOrder(creds, soEntries),
     findSalesOrderStates(creds, soEntries),
@@ -260,13 +272,13 @@ async function checkBatch(
       order,
       locationId: scDeliveryLocationId(order.serviceCenterLocationId, locationsByCenter.get(order.serviceCenterId) ?? []),
     };
-    for (const drEntry of drsBySo.get(order.sapDocEntry) ?? []) {
+    for (const drEntry of drEntriesOfOrder(order.sapDocEntries, drsBySo)) {
       if (known.has(drEntry)) continue;
       try {
         const doc = await readDeliveryNote(creds, drEntry);
         // A DR cancelled before ISMS saw it delivered nothing; SAP reopens the SO lines.
         if (doc.cancelled) continue;
-        const check = checkFollowedDocument(doc, { sapDocType: "SO", sapDocEntry: order.sapDocEntry });
+        const check = checkFollowedDocument(doc, { ...order, sapDocType: "SO" });
         if (!check.ok) throw new Error(check.reason);
         result.serialCount += await applyDeliveryNote(tenantId, userId, target, doc, check.serialNos, codes);
         result.deliveriesCreated += 1;
@@ -279,9 +291,9 @@ async function checkBatch(
         logger.warn({ tenantId, orderNumber: order.orderNumber, drEntry, reason }, "sc-order-sap-check: DR not applied");
       }
     }
-    // SAP closed the SO (fully delivered, closed by hand, or cancelled) and every DR is in:
+    // SAP closed every SO (fully delivered, closed by hand, or cancelled) and every DR is in:
     // nothing more can come, so later runs skip the order.
-    if (complete && soStates.get(order.sapDocEntry)?.closed) {
+    if (complete && isEverySalesOrderClosed(order.sapDocEntries, soStates)) {
       await prisma.serviceCenterOrder.updateMany({
         where: { id: order.id, tenantId, sapClosedAt: null },
         data: { sapClosedAt: new Date() },

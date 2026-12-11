@@ -79,10 +79,7 @@ export function SubmittedOrderView({ order }: { order: SubmittedOrderSummary }) 
       dealerName={order.dealerName}
       branchName={order.branchName}
       paymentLabel={order.paymentLabel}
-      sapDocument={orderSapDocumentFields({
-        sapDocType: order.sapDocType,
-        sapDocNum: order.sapDocNum,
-      })}
+      sapDocument={orderSapDocumentFields(order)}
       createdByName={order.createdByName}
       notes={order.notes}
       attachments={order.attachments}
