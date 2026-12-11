@@ -1,3 +1,8 @@
+import {
+  isLeftByPullout,
+  NOTHING_SENT_ON_PULLOUT,
+  type SentOnPullout,
+} from "@/features/inventory/lib/pullout-placement";
 import type { CurrentPlacement } from "@/features/inventory/services/serial-placement";
 import type { OrderSapDocType } from "@/features/orders/constants/order-sap-doc-type";
 
@@ -203,25 +208,22 @@ export function deliveryStatusAfterFollow(
 /**
  * Which current placement rows the dispatch replaces for one serial. SAP is the source
  * of truth: the serial left the source warehouse, so a warehouse row, or a branch STK
- * row (the serial sync's own stock row), is replaced. A unit sent on a pull-out keeps its
- * old branch row (PO, or DIT until Check SAP) after SAP moved it to a warehouse, so that
- * row is replaced too: the serial is being delivered again. Anything else (sold,
- * defective, a DIT that is not a sent pull-out, at a service center) means ISMS disagrees
- * with SAP and stops the document.
+ * row (the serial sync's own stock row), is replaced. So is the row a pull-out left at a
+ * branch or service center: the serial is being delivered again. Anything else (sold,
+ * defective, in transit or in stock at a service center) means ISMS disagrees with SAP
+ * and stops the document.
  */
 export function placementsToReplace(
   placements: readonly CurrentPlacement[],
-  sentOnPulloutSerialIds: ReadonlySet<string> = new Set(),
+  sentOnPullout: SentOnPullout = NOTHING_SENT_ON_PULLOUT,
 ): { replaceIds: string[]; blocked: CurrentPlacement[] } {
   const replaceIds: string[] = [];
   const blocked: CurrentPlacement[] = [];
   for (const row of placements) {
     const replaceable =
       row.table === "warehouse" ||
-      (row.table === "branch" &&
-        (row.statusCode === "STK" ||
-          row.statusCode === "PO" ||
-          (row.statusCode === "DIT" && sentOnPulloutSerialIds.has(row.serialNumberId))));
+      (row.table === "branch" && row.statusCode === "STK") ||
+      isLeftByPullout(row, sentOnPullout);
     if (replaceable) replaceIds.push(row.id);
     else blocked.push(row);
   }

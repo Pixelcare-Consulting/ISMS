@@ -1,3 +1,5 @@
+import { NOTHING_SENT_ON_PULLOUT, type SentOnPullout } from "@/features/inventory/lib/pullout-placement";
+import { PULLOUT_WORKFLOW_CODE } from "@/features/logistics/constants/workflow-codes";
 import { Prisma } from "@/lib/database/generated/prisma/client";
 
 /**
@@ -246,4 +248,46 @@ export function assertExclusivePlacement(input: {
     return `${serialNo} is already at ${places}.`;
   });
   throw new Error(messages.join(" "));
+}
+
+/** Which of these serials are on a branch or service-center pull-out that was sent. */
+export async function findSentOnPullout(
+  tx: Pick<Prisma.TransactionClient, "branchPulloutLine" | "serviceCenterPulloutDetail">,
+  tenantId: string,
+  serialNumberIds: readonly string[],
+): Promise<SentOnPullout> {
+  const ids = uniqueSorted(serialNumberIds);
+  if (ids.length === 0) return NOTHING_SENT_ON_PULLOUT;
+  const sentPullout = {
+    tenantId,
+    statusCode: { code: { in: [PULLOUT_WORKFLOW_CODE.in_transit, PULLOUT_WORKFLOW_CODE.pulled_out] } },
+  };
+  const [branchLines, serviceLines] = await Promise.all([
+    tx.branchPulloutLine.findMany({
+      where: { serialNumberId: { in: ids }, receivedAt: null, rejectedAt: null, pullout: sentPullout },
+      select: { serialNumberId: true },
+    }),
+    tx.serviceCenterPulloutDetail.findMany({
+      where: { serialNumberId: { in: ids }, redeliveryDeliveryId: null, pullout: sentPullout },
+      select: { serialNumberId: true },
+    }),
+  ]);
+  return {
+    branch: new Set(branchLines.map((line) => line.serialNumberId)),
+    service_center: new Set(serviceLines.map((line) => line.serialNumberId)),
+  };
+}
+
+/** Removes placement rows a move replaces. Lock the serials first. */
+export async function deletePlacementRows(
+  tx: Pick<PlacementClient, "branchInventory" | "warehouseInventory" | "serviceCenterInventory">,
+  rows: readonly CurrentPlacement[],
+): Promise<void> {
+  const idsIn = (table: PlacementTable) => rows.filter((row) => row.table === table).map((row) => row.id);
+  const branchIds = idsIn("branch");
+  const warehouseIds = idsIn("warehouse");
+  const serviceIds = idsIn("service_center");
+  if (branchIds.length > 0) await tx.branchInventory.deleteMany({ where: { id: { in: branchIds } } });
+  if (warehouseIds.length > 0) await tx.warehouseInventory.deleteMany({ where: { id: { in: warehouseIds } } });
+  if (serviceIds.length > 0) await tx.serviceCenterInventory.deleteMany({ where: { id: { in: serviceIds } } });
 }

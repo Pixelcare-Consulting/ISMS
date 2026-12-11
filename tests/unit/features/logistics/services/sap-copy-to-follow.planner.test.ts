@@ -207,8 +207,21 @@ describe("placementsToReplace", () => {
       placement({ id: "dit-sent", serialNumberId: "s2", statusCode: "DIT" }),
       placement({ id: "dit-other", serialNumberId: "s3", statusCode: "DIT" }),
     ];
-    const { replaceIds, blocked } = placementsToReplace(rows, new Set(["s2"]));
+    const sent = { branch: new Set(["s2"]), service_center: new Set<string>() };
+    const { replaceIds, blocked } = placementsToReplace(rows, sent);
     expect(replaceIds).toEqual(["po", "dit-sent"]);
     expect(blocked.map((row) => row.id)).toEqual(["dit-other"]);
+  });
+
+  it("replaces the old service center row of a pulled-out unit", () => {
+    const rows = [
+      placement({ id: "po", table: "service_center", serialNumberId: "s1", statusCode: "PO" }),
+      placement({ id: "dit-sent", table: "service_center", serialNumberId: "s2", statusCode: "DIT" }),
+      placement({ id: "stk", table: "service_center", serialNumberId: "s3", statusCode: "STK" }),
+    ];
+    const sent = { branch: new Set<string>(), service_center: new Set(["s2"]) };
+    const { replaceIds, blocked } = placementsToReplace(rows, sent);
+    expect(replaceIds).toEqual(["po", "dit-sent"]);
+    expect(blocked.map((row) => row.id)).toEqual(["stk"]);
   });
 });

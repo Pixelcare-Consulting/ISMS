@@ -1,5 +1,7 @@
 import { Prisma } from "@/lib/database/generated/prisma/client";
 import {
+  deletePlacementRows,
+  findSentOnPullout,
   loadCurrentPlacements,
   lockSerialNumbers,
 } from "@/features/inventory/services/serial-placement";
@@ -155,11 +157,10 @@ async function applyDeliveryNote(
     // has them until Accept, which asks for the location.
     if (locationId) {
       const placements = (await loadCurrentPlacements(tx, serialIds)).filter((row) => row.tenantId === tenantId);
-      const { warehouseRowIds, blocked } = scPlacementsToReplace(placements, locationId);
+      const sentOnPullout = await findSentOnPullout(tx, tenantId, serialIds);
+      const { replaced, blocked } = scPlacementsToReplace(placements, locationId, sentOnPullout);
       if (blocked.length > 0) throw new Error(blockedPlacementMessage(blocked));
-      if (warehouseRowIds.length > 0) {
-        await tx.warehouseInventory.deleteMany({ where: { id: { in: warehouseRowIds } } });
-      }
+      await deletePlacementRows(tx, replaced);
       await placeServiceCenterUnits(tx, {
         tenantId,
         serviceCenterId: order.serviceCenterId,

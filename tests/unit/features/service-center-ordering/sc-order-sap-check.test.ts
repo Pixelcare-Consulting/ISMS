@@ -26,15 +26,30 @@ const placement = (overrides: Partial<CurrentPlacement>): CurrentPlacement => ({
 
 describe("scPlacementsToReplace", () => {
   it("replaces the warehouse row SAP's DR moved the serial out of", () => {
-    expect(scPlacementsToReplace([placement({ id: "w-row" })], "loc1")).toEqual({
-      warehouseRowIds: ["w-row"],
-      blocked: [],
-    });
+    const row = placement({ id: "w-row" });
+    expect(scPlacementsToReplace([row], "loc1")).toEqual({ replaced: [row], blocked: [] });
+  });
+
+  it("replaces the row a pulled-out unit left at a branch or another service center", () => {
+    const rows = [
+      placement({ table: "branch", id: "b-po", serialNumberId: "s1", statusCode: "PO" }),
+      placement({ table: "service_center", id: "sc-po", serialNumberId: "s2", serviceCenterLocationId: "loc2", statusCode: "PO" }),
+      placement({ table: "branch", id: "b-sent", serialNumberId: "s3", statusCode: "DIT" }),
+      placement({ table: "service_center", id: "sc-sent", serialNumberId: "s4", serviceCenterLocationId: "loc2", statusCode: "DIT" }),
+    ];
+    const sent = { branch: new Set(["s3"]), service_center: new Set(["s4"]) };
+    expect(scPlacementsToReplace(rows, "loc1", sent)).toEqual({ replaced: rows, blocked: [] });
+  });
+
+  it("blocks a DIT row whose pull-out was sent from the other kind of place", () => {
+    const row = placement({ table: "service_center", id: "sc-dit", serviceCenterLocationId: "loc2", statusCode: "DIT" });
+    const sent = { branch: new Set(["s1"]), service_center: new Set<string>() };
+    expect(scPlacementsToReplace([row], "loc1", sent).blocked).toEqual([row]);
   });
 
   it("keeps a row already at the receiving location", () => {
     const here = placement({ table: "service_center", id: "sc-row", serviceCenterLocationId: "loc1", statusCode: "DIT" });
-    expect(scPlacementsToReplace([here], "loc1")).toEqual({ warehouseRowIds: [], blocked: [] });
+    expect(scPlacementsToReplace([here], "loc1")).toEqual({ replaced: [], blocked: [] });
   });
 
   it("stops on a branch or another service-center location", () => {

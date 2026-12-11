@@ -1,3 +1,8 @@
+import {
+  isLeftByPullout,
+  NOTHING_SENT_ON_PULLOUT,
+  type SentOnPullout,
+} from "@/features/inventory/lib/pullout-placement";
 import type { CurrentPlacement } from "@/features/inventory/services/serial-placement";
 
 /**
@@ -18,22 +23,24 @@ export function scDeliveryNoForDr(docEntry: number): string {
 
 /**
  * Which current rows a serial on a DR replaces when it lands at an SC location. SAP is the
- * source of truth: the serial left the SAP warehouse, so ISMS's warehouse row goes. A row
- * already at this SC location is reused. Anything else (a branch, another SC location)
+ * source of truth: the serial left the SAP warehouse, so ISMS's warehouse row goes, and so
+ * does the row a pull-out left at a branch or service center. A row already at this SC
+ * location is reused, not replaced. Anything else (stock at a branch or another SC location)
  * means ISMS disagrees with SAP, so the DR is stopped for a person to look at.
  */
 export function scPlacementsToReplace(
   placements: readonly CurrentPlacement[],
   serviceCenterLocationId: string,
-): { warehouseRowIds: string[]; blocked: CurrentPlacement[] } {
-  const warehouseRowIds: string[] = [];
+  sentOnPullout: SentOnPullout = NOTHING_SENT_ON_PULLOUT,
+): { replaced: CurrentPlacement[]; blocked: CurrentPlacement[] } {
+  const replaced: CurrentPlacement[] = [];
   const blocked: CurrentPlacement[] = [];
   for (const row of placements) {
-    if (row.table === "warehouse") warehouseRowIds.push(row.id);
-    else if (row.table === "service_center" && row.serviceCenterLocationId === serviceCenterLocationId) continue;
+    if (row.table === "service_center" && row.serviceCenterLocationId === serviceCenterLocationId) continue;
+    if (row.table === "warehouse" || isLeftByPullout(row, sentOnPullout)) replaced.push(row);
     else blocked.push(row);
   }
-  return { warehouseRowIds, blocked };
+  return { replaced, blocked };
 }
 
 /** "SN1 is at Branch A in ISMS; SN2 is at …" for a DR or accept that cannot go ahead. */

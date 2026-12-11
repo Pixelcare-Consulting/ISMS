@@ -1,6 +1,7 @@
 import { Prisma } from "@/lib/database/generated/prisma/client";
-import { PULLOUT_WORKFLOW_CODE } from "@/features/logistics/constants/workflow-codes";
 import {
+  deletePlacementRows,
+  findSentOnPullout,
   loadCurrentPlacements,
   lockSerialNumbers,
   lockSerialRegistrations,
@@ -317,28 +318,6 @@ export async function resolveSerials(
   return idBySerial;
 }
 
-/** Serials on a pull-out that was sent and not yet received or refused (their old branch row lingers). */
-async function findSentOnPulloutSerialIds(
-  tx: Prisma.TransactionClient,
-  tenantId: string,
-  serialIds: string[],
-): Promise<Set<string>> {
-  if (serialIds.length === 0) return new Set();
-  const lines = await tx.branchPulloutLine.findMany({
-    where: {
-      serialNumberId: { in: serialIds },
-      receivedAt: null,
-      rejectedAt: null,
-      pullout: {
-        tenantId,
-        statusCode: { code: { in: [PULLOUT_WORKFLOW_CODE.in_transit, PULLOUT_WORKFLOW_CODE.pulled_out] } },
-      },
-    },
-    select: { serialNumberId: true },
-  });
-  return new Set(lines.map((line) => line.serialNumberId));
-}
-
 async function applyDocument(
   tenantId: string,
   deliveryId: string,
@@ -382,7 +361,7 @@ async function applyDocument(
       serialIds.length === 0
         ? []
         : (await loadCurrentPlacements(tx, serialIds)).filter((row) => row.tenantId === tenantId);
-    const sentOnPullout = await findSentOnPulloutSerialIds(tx, tenantId, serialIds);
+    const sentOnPullout = await findSentOnPullout(tx, tenantId, serialIds);
     const { replaceIds, blocked } = placementsToReplace(placements, sentOnPullout);
     if (blocked.length > 0) {
       throw new FollowError(
@@ -396,9 +375,11 @@ async function applyDocument(
     const fromLocation = new Map(warehouseRows.map((row) => [row.serialNumberId, row.warehouseLocationId]));
     const withBranchRow = new Set(branchRows.map((row) => row.serialNumberId));
 
-    if (warehouseRows.length > 0) {
-      await tx.warehouseInventory.deleteMany({ where: { id: { in: warehouseRows.map((row) => row.id) } } });
-    }
+    // Warehouse and service-center rows go; a branch row is moved to this branch below.
+    await deletePlacementRows(
+      tx,
+      replacing.filter((row) => row.table !== "branch"),
+    );
     if (branchRows.length > 0) {
       const moved = await tx.branchInventory.updateMany({
         where: {

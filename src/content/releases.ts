@@ -120,6 +120,15 @@ export const RELEASES: ReleaseNote[] = [
         description:
           "Inventory status cards no longer get squeezed when there is little room.",
       },
+      {
+        type: "fix",
+        description:
+          "A unit that was pulled out of a branch or service center can be delivered again, including to a service center.",
+      },
+      {
+        type: "fix",
+        description: "On transfers, the text under a rejected item is now labeled as the reason.",
+      },
     ],
   },
   {

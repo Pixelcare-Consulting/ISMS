@@ -9,6 +9,7 @@ jest.mock("@/lib/database/client", () => {
     warehouseInventory: { deleteMany: jest.fn() },
     branchDeliveryLine: { createMany: jest.fn() },
     branchPulloutLine: { findMany: jest.fn() },
+    serviceCenterPulloutDetail: { findMany: jest.fn() },
     serialNumberHistory: { createMany: jest.fn() },
     reasonStatusCode: { findFirst: jest.fn() },
     deliverySapDocument: { upsert: jest.fn() },
@@ -56,6 +57,7 @@ jest.mock("@/features/orders/services/sap-sales-order-import.service", () => ({
   findSalesOrderStates: jest.fn(async () => new Map()),
 }));
 jest.mock("@/features/inventory/services/serial-placement", () => ({
+  ...jest.requireActual("@/features/inventory/services/serial-placement"),
   loadCurrentPlacements: jest.fn(),
   lockSerialNumbers: jest.fn(),
   lockSerialRegistrations: jest.fn(),
@@ -145,6 +147,7 @@ beforeEach(() => {
     lines: [],
   });
   mockTx.branchPulloutLine.findMany.mockResolvedValue([]);
+  mockTx.serviceCenterPulloutDetail.findMany.mockResolvedValue([]);
   mockTx.serialNumber.findMany.mockResolvedValue([{ id: "s1", serialNo: "SN1", deletedAt: null }]);
   mockTx.reasonStatusCode.findFirst.mockResolvedValue({ id: "wf-pending" });
   // The serial sync already made it Stock at the source branch.

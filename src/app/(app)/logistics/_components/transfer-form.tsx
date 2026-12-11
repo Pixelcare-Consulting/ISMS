@@ -283,7 +283,9 @@ function LineDecisionCell({ line, headerCode }: { line: TransferLineRow; headerC
         name={TRANSFER_LINE_STATUS_LABEL[status]}
         color={TRANSFER_LINE_STATUS_COLOR[status]}
       />
-      {reason ? <p className="text-xs break-words text-muted-foreground">{reason}</p> : null}
+      {reason ? (
+        <p className="text-xs break-words text-muted-foreground">Reason: {reason}</p>
+      ) : null}
     </div>
   );
 }

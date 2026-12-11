@@ -6,6 +6,8 @@ import { z } from "zod";
 
 import { auditService } from "@/features/audit/services/audit.service";
 import {
+  deletePlacementRows,
+  findSentOnPullout,
   loadCurrentPlacements,
   lockSerialNumbers,
 } from "@/features/inventory/services/serial-placement";
@@ -428,16 +430,15 @@ export async function acceptScDeliveryAction(
           },
         });
         if (onReject > 0) throw new Error(SC_RETURN_ALREADY_OPEN_ERROR);
-        // Units with no location at Check SAP still have ISMS's warehouse row; the DR moved
-        // them out of SAP's warehouse, so that row goes now.
+        // Units with no location at Check SAP still have their old row (ISMS's warehouse row,
+        // or what a pull-out left behind); the DR moved them, so that row goes now.
         const placements = (await loadCurrentPlacements(tx, serialNumberIds)).filter(
           (row) => row.tenantId === tenantId,
         );
-        const { warehouseRowIds, blocked } = scPlacementsToReplace(placements, locationId);
+        const sentOnPullout = await findSentOnPullout(tx, tenantId, serialNumberIds);
+        const { replaced, blocked } = scPlacementsToReplace(placements, locationId, sentOnPullout);
         if (blocked.length > 0) throw new Error(blockedPlacementMessage(blocked));
-        if (warehouseRowIds.length > 0) {
-          await tx.warehouseInventory.deleteMany({ where: { id: { in: warehouseRowIds } } });
-        }
+        await deletePlacementRows(tx, replaced);
       }
       await tx.serviceBackload.createMany({
         data: serialNumberIds.map((serialNumberId) => ({
