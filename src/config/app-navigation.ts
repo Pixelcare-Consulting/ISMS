@@ -371,6 +371,12 @@ export const appNavigation: NavEntry[] = [
             countBadgeKey: "branchInventoryV2Updates",
           },
           {
+            href: "/inventory/defect-approvals",
+            label: "Defect approvals",
+            icon: ClipboardList,
+            permission: "inventory.defect.approve",
+          },
+          {
             href: "/inventory/monthly-sir",
             label: "Monthly SIR",
             icon: ClipboardList,

@@ -68,6 +68,20 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.114.0",
+    date: "2026-12-11",
+    releasedAt: "2026-12-11T16:24:00+08:00",
+    title: "Defect reports in one list",
+    highlights: [],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Team leaders can approve or reject pending defect reports from one list, including the picture.",
+      },
+    ],
+  },
+  {
     version: "0.113.1",
     date: "2026-12-11",
     releasedAt: "2026-12-11T15:45:00+08:00",

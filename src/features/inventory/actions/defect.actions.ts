@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { parseTablePageSize } from "@/components/data-table/table-page-size";
+import { DEFECT_APPROVE_PERMISSION } from "@/features/inventory/lib/defect-approver";
 import { defectReportPhotoUrl } from "@/features/inventory/lib/defect-report-photo";
 import {
   decideDefectSchema,
@@ -19,6 +20,7 @@ function revalidateInventoryPaths() {
   revalidatePath("/inventory");
   revalidatePath("/inventory/v2");
   revalidatePath("/inventory/serial-numbers");
+  revalidatePath("/inventory/defect-approvals");
 }
 
 export async function uploadDefectReportPhotoAction(formData: FormData) {
@@ -171,7 +173,7 @@ export async function listPendingInventoryDefectsAction(input?: {
   page?: number;
   limit?: number;
 }) {
-  const session = await requirePermission("inventory.manage");
+  const session = await requirePermission(DEFECT_APPROVE_PERMISSION);
   const limit = parseTablePageSize(input?.limit);
   const result = await defectService.listPendingForUser(
     session.user.tenantId,
@@ -193,7 +195,11 @@ export async function listPendingInventoryDefectsAction(input?: {
         model: row.serialNumber.model,
       },
       reporter: row.reporter,
-      photos: row.photos,
+      photos: row.photos.map((photo) => ({
+        id: photo.id,
+        fileName: photo.fileName,
+        url: defectReportPhotoUrl(photo.storagePath),
+      })),
       branchInventoryId: row.branchInventoryId,
     })),
     total: result.total,
