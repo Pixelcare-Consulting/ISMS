@@ -79,6 +79,16 @@ export const RELEASES: ReleaseNote[] = [
         description:
           "Team leaders can approve or reject pending defect reports from one list, including the picture.",
       },
+      {
+        type: "improvement",
+        description:
+          "The list shows how many reports are pending, how many include a picture, and how many do not. Choose a card to see only those reports, or search by serial, branch, model, or the defect.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Approve or reject one report or several at once. Each choice asks you to confirm first, and a rejection needs a reason.",
+      },
     ],
   },
   {
