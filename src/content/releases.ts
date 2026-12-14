@@ -116,6 +116,16 @@ export const RELEASES: ReleaseNote[] = [
         description:
           "Add and delete are refused on sale lines that were already returned or replaced through service.",
       },
+      {
+        type: "improvement",
+        description:
+          "When you replace stock, the model is fixed to the replacement model entered in the request, for both branch and Service Center returns.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Return and replacement request notes now show the serial number they are for.",
+      },
     ],
   },
   {
