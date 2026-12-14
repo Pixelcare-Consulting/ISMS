@@ -349,6 +349,7 @@ export async function closeStockCountSessionAction(sessionId: string) {
 
 export async function listPcountReportAction(input?: {
   branchId?: string;
+  dealerId?: string;
   from?: string;
   to?: string;
   page?: number;
@@ -363,6 +364,7 @@ export async function listPcountReportAction(input?: {
     unrestricted,
     {
       branchId: input?.branchId || undefined,
+      dealerId: input?.dealerId || undefined,
       from: input?.from ? new Date(input.from) : undefined,
       to: input?.to ? new Date(`${input.to}T23:59:59.999Z`) : undefined,
       page: input?.page,

@@ -15,6 +15,9 @@ const eslintConfig = defineConfig([
     "coverage/**",
     "playwright-report/**",
     "test-results/**",
+    // Local agent tooling (git-ignored): worktree copies and editor skill scripts.
+    ".claude/**",
+    ".cursor/**",
   ]),
   {
     // Playwright fixtures receive a `use` callback that is not a React hook.

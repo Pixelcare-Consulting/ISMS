@@ -9,12 +9,14 @@ import type { ReportInstantRange } from "@/features/reports/lib/workbook-report-
 import { buildTableWorkbook, type WorkbookCell } from "@/features/reports/utils/workbook-report.workbook";
 import { prisma } from "@/lib/database/client";
 
-const VARIANCE_WIDTHS = [36, 22, 28, 12, 14, 28, 28, 24, 18];
+export const VARIANCE_WIDTHS = [36, 22, 28, 12, 14, 18, 28, 28, 24, 18];
 
 const lineSelect = {
   expectedInCount: true,
   status: true,
   notes: true,
+  countedAt: true,
+  countedStatusCode: true,
   systemStatusCodeId: true,
   serialNumberId: true,
   serialNumber: { select: { serialNo: true } },
@@ -28,19 +30,38 @@ export type VarianceReportMeta = {
   generatedAt: Date;
 };
 
-type CountLine = {
+export type CountLine = {
   branchName: string;
   serialNo: string;
   modelName: string;
   systemStatusCodeId: string;
+  /** Status code from the counted P-Count file (STK, DU, DEF…). */
+  countedStatusCode: string | null;
   expectedInCount: boolean;
   lineStatus: string;
   notes: string | null;
   varianceType: string | null;
+  hasVariance: boolean;
   investigationNotes: string | null;
   serialNumberId: string;
   inventoryCreatedAt: Date | null;
+  /** When this unit was counted; null when it never was. */
+  lineCountedAt: Date | null;
+  /** Session close date, used as the ageing end date. */
   countedAt: Date;
+};
+
+/** One closed P-Count session with its count lines. */
+export type ClosedCountSession = {
+  id: string;
+  sessionNo: string;
+  branchId: string;
+  branchName: string;
+  branchSapCode: string;
+  dealerName: string | null;
+  closedAt: Date | null;
+  createdByName: string;
+  lines: CountLine[];
 };
 
 export const varianceReportService = {
@@ -91,7 +112,7 @@ export const varianceReportService = {
   },
 
   /**
-   * Same nine columns, one row per count line on closed sessions in the date range.
+   * Same columns, one row per count line on closed sessions in the date range.
    */
   async generateConsolidatedWorkbook(
     tenantId: string,
@@ -115,49 +136,87 @@ export const varianceReportService = {
   },
 };
 
+/**
+ * Closed sessions in the branches and close-date window, each with its lines.
+ * `branchIds` undefined = every branch; `[]` = nothing.
+ * Sorted by branch, then close date; lines by serial.
+ */
+export async function loadClosedCountSessions(
+  tenantId: string,
+  branchIds: string[] | undefined,
+  range: ReportInstantRange,
+): Promise<ClosedCountSession[]> {
+  if (branchIds && branchIds.length === 0) return [];
+
+  const found = await prisma.stockCountSession.findMany({
+    where: {
+      tenantId,
+      status: "closed",
+      closedAt: closedCountAtFilter(range),
+      ...(branchIds ? { branchId: { in: branchIds } } : {}),
+    },
+    select: {
+      id: true,
+      sessionNo: true,
+      closedAt: true,
+      createdAt: true,
+      branch: {
+        select: { id: true, name: true, sapCode: true, dealer: { select: { name: true } } },
+      },
+      createdBy: { select: { name: true, email: true } },
+      lines: { select: lineSelect },
+    },
+  });
+
+  return found
+    .map((session) => {
+      const countedAt = session.closedAt ?? session.createdAt;
+      return {
+        id: session.id,
+        sessionNo: session.sessionNo,
+        branchId: session.branch.id,
+        branchName: session.branch.name,
+        branchSapCode: session.branch.sapCode,
+        dealerName: session.branch.dealer?.name ?? null,
+        closedAt: session.closedAt,
+        createdByName: session.createdBy.name ?? session.createdBy.email,
+        lines: session.lines
+          .map((line) => ({
+            branchName: session.branch.name,
+            serialNo: line.serialNumber.serialNo,
+            modelName: reportModelName(line.model),
+            systemStatusCodeId: line.systemStatusCodeId,
+            countedStatusCode: line.countedStatusCode,
+            expectedInCount: line.expectedInCount,
+            lineStatus: line.status,
+            notes: line.notes,
+            varianceType: line.variance?.varianceType ?? null,
+            hasVariance: line.variance != null,
+            investigationNotes: line.variance?.investigationNotes ?? null,
+            serialNumberId: line.serialNumberId,
+            inventoryCreatedAt: line.branchInventory?.createdAt ?? null,
+            lineCountedAt: line.countedAt,
+            countedAt,
+          }))
+          .sort((a, b) => a.serialNo.localeCompare(b.serialNo)),
+      };
+    })
+    .sort(
+      (a, b) =>
+        a.branchName.localeCompare(b.branchName) ||
+        (a.closedAt?.getTime() ?? 0) - (b.closedAt?.getTime() ?? 0) ||
+        a.sessionNo.localeCompare(b.sessionNo),
+    );
+}
+
 async function loadConsolidatedLines(
   tenantId: string,
   branchIds: string[] | undefined,
   range: ReportInstantRange,
 ): Promise<CountLine[]> {
-  if (branchIds && branchIds.length === 0) return [];
-
-  const found = await prisma.stockCountLine.findMany({
-    where: {
-      session: {
-        tenantId,
-        status: "closed",
-        closedAt: closedCountAtFilter(range),
-        ...(branchIds ? { branchId: { in: branchIds } } : {}),
-      },
-    },
-    select: {
-      ...lineSelect,
-      session: {
-        select: {
-          closedAt: true,
-          createdAt: true,
-          branch: { select: { name: true } },
-        },
-      },
-    },
-  });
-
-  return found
-    .map((line) => ({
-      branchName: line.session.branch.name,
-      serialNo: line.serialNumber.serialNo,
-      modelName: reportModelName(line.model),
-      systemStatusCodeId: line.systemStatusCodeId,
-      expectedInCount: line.expectedInCount,
-      lineStatus: line.status,
-      notes: line.notes,
-      varianceType: line.variance?.varianceType ?? null,
-      investigationNotes: line.variance?.investigationNotes ?? null,
-      serialNumberId: line.serialNumberId,
-      inventoryCreatedAt: line.branchInventory?.createdAt ?? null,
-      countedAt: line.session.closedAt ?? line.session.createdAt,
-    }))
+  const sessions = await loadClosedCountSessions(tenantId, branchIds, range);
+  return sessions
+    .flatMap((session) => session.lines)
     .sort((a, b) => a.branchName.localeCompare(b.branchName) || a.serialNo.localeCompare(b.serialNo));
 }
 
@@ -170,7 +229,8 @@ function emptyVarianceMessage(filters: { range: ReportInstantRange; dealerLabel:
   return "No closed stock count in your area.";
 }
 
-async function discrepancyRows(tenantId: string, lines: CountLine[]): Promise<WorkbookCell[][]> {
+/** One variance-style row per count line, in the order given. */
+export async function discrepancyRows(tenantId: string, lines: CountLine[]): Promise<WorkbookCell[][]> {
   if (lines.length === 0) return [];
 
   const statusIds = [...new Set(lines.map((line) => line.systemStatusCodeId))];
@@ -191,6 +251,7 @@ async function discrepancyRows(tenantId: string, lines: CountLine[]): Promise<Wo
       modelName: line.modelName,
       ageingDays: reportAgeingDays(anchor, line.countedAt),
       status: statuses.get(line.systemStatusCodeId) ?? "",
+      statusUponCount: line.countedStatusCode?.trim() ?? "",
       remarks: line.notes?.trim() ?? "",
       accountingRemarks: line.investigationNotes?.trim() ?? "",
       isVariance: pcountDisplayRemark({

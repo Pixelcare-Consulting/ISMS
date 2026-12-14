@@ -9,13 +9,15 @@ export type DiscrepancyReportCells = {
   modelName: string;
   ageingDays: number | "";
   status: string;
+  /** Status code from the counted P-Count file (STK, DU, DEF…). Blank when the unit was not in the file. */
+  statusUponCount: string;
   remarks: string;
   accountingRemarks: string;
   isVariance: string;
   drDate: string;
 };
 
-/** Nine columns shared by the variance sheet and the consolidated sheet. */
+/** Ten columns shared by the variance sheet, the consolidated sheet and the P-Count detail sheet. */
 export function discrepancyCells(input: DiscrepancyReportCells): (string | number)[] {
   return [
     input.branchName,
@@ -23,6 +25,7 @@ export function discrepancyCells(input: DiscrepancyReportCells): (string | numbe
     input.modelName,
     input.ageingDays,
     input.status,
+    input.statusUponCount,
     input.remarks,
     input.accountingRemarks,
     input.isVariance,

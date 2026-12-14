@@ -4,7 +4,7 @@ import {
   salesReportSerialText,
   salesReportStatusText,
 } from "@/features/reports/lib/sales-report-status";
-import { returnRequestAppliesToLine } from "@/features/sales/constants/return-history-status";
+import { requestCoversLine } from "@/features/sales/constants/return-history-status";
 import {
   emptyReportOrgColumns,
   loadReportOrgColumns,
@@ -87,7 +87,11 @@ interface SaleStatusSource {
   statusCode: { code: string; name: string } | null;
   serialNo: string | null | undefined;
   atrStatus: string;
-  returnRequests: readonly { status: string; saleDetailId: string | null }[];
+  returnRequests: readonly {
+    status: string;
+    saleDetailId: string | null;
+    returnedSerialNumberId?: string | null;
+  }[];
   replacements: readonly { originalSerialNumberId: string | null; transactedAt: Date | null }[];
 }
 
@@ -99,7 +103,7 @@ function lineStatusText(source: SaleStatusSource): string {
     atrStatus: source.atrStatus,
     hasCompletedReturn: source.returnRequests.some(
       (request) =>
-        request.status === "completed" && returnRequestAppliesToLine(request.saleDetailId, source.id),
+        request.status === "completed" && requestCoversLine(request, source),
     ),
     replacementTransacted: source.replacements.some((replacement) => {
       if (replacement.transactedAt == null) return false;
@@ -192,7 +196,7 @@ export const salesReportService = {
             saleType: { select: { name: true } },
             returnRequests: {
               orderBy: { createdAt: "desc" },
-              select: { status: true, saleDetailId: true },
+              select: { status: true, saleDetailId: true, returnedSerialNumberId: true },
             },
             replacements: { select: { originalSerialNumberId: true, transactedAt: true } },
           },
@@ -223,9 +227,7 @@ export const salesReportService = {
         atrStatus: d.sale.atrStatus,
         // This line's latest request; a sibling line's return is not this line's.
         returnStatus:
-          d.sale.returnRequests.find((request) =>
-            returnRequestAppliesToLine(request.saleDetailId, d.id),
-          )?.status ?? "",
+          d.sale.returnRequests.find((request) => requestCoversLine(request, d))?.status ?? "",
         lineStatus: lineStatusText({
           id: d.id,
           serialNumberId: d.serialNumberId,
@@ -294,7 +296,7 @@ export const salesReportService = {
             saleType: { select: { name: true } },
             promoType: { select: { name: true } },
             customerDeliveryMethod: { select: { name: true } },
-            returnRequests: { select: { status: true, saleDetailId: true } },
+            returnRequests: { select: { status: true, saleDetailId: true, returnedSerialNumberId: true } },
             replacements: { select: { originalSerialNumberId: true, transactedAt: true } },
           },
         },

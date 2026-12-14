@@ -6,6 +6,7 @@ import {
 } from "@/features/sales/components/atr-odrf-pdf-document";
 import { buildAtrOdrfPdfPath } from "@/features/sales/constants/process-return";
 import { tenantService } from "@/features/tenants/services/tenant.service";
+import { prisma } from "@/lib/database/client";
 import { logger } from "@/lib/shared/logger";
 import { getObjectStorage } from "@/lib/storage";
 import type { PrintLetterhead } from "@/utils/print-document";
@@ -18,6 +19,21 @@ async function loadLetterhead(tenantId: string): Promise<PrintLetterhead | null>
     logger.error({ err: error, tenantId }, "Could not load the ATR/ODRF letterhead");
     return null;
   }
+}
+
+/**
+ * Running number for the ATR / ODRF control no.: the request's place among the tenant's return
+ * requests of the same kind (branch, or service center sale), counted by creation time.
+ */
+export async function atrOdrfSequence(input: {
+  tenantId: string;
+  createdAt: Date;
+  source: "branch" | "service_center";
+}): Promise<number> {
+  const where = { tenantId: input.tenantId, createdAt: { lte: input.createdAt } };
+  return input.source === "branch"
+    ? prisma.branchReturnRequest.count({ where })
+    : prisma.serviceCenterReturnRequest.count({ where });
 }
 
 export async function generateAndStoreAtrOdrfPdf(input: {

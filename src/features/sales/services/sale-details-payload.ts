@@ -39,6 +39,8 @@ interface DetailsReturnRequestSource {
   id: string;
   status: string;
   saleDetailId: string | null;
+  /** Unit the line held when the request was made (branch sales). */
+  returnedSerialNumberId?: string | null;
   actionType?: "return" | "replacement" | null;
   stockStatusCode?: "STK" | "DEF" | null;
   atrOdrfPdfPath?: string | null;
@@ -149,22 +151,15 @@ export async function toSaleDetailsPayload(tenantId: string, sale: SaleDetailsSo
       : [];
   // An open request shows its step (the header actions work on it). Otherwise a branch sale
   // sums up its finished lines: Partially Returned / Replaced, or Returned / Replaced when all are.
-  const finishedSummary =
-    request && lineRequests && !isOpenReturnRequestStatus(request.status)
-      ? saleReturnSummaryRef(
-          sale.details.map((detail) => detail.id),
-          lineRequests,
-        )
-      : null;
-  const returnStatusCode = request
-    ? (finishedSummary ??
-      returnHistoryStatusRef(
-        request.status,
-        request.documentType?.name,
-        request.actionType,
-      ) ??
-      resolveSalesAtrStatusCode(request.status, salesAtrCodes))
-    : null;
+  // A same-invoice replacement whose new unit is sold again on its line adds nothing to that sum.
+  const summarizesFinishedLines =
+    request != null && lineRequests != null && !isOpenReturnRequestStatus(request.status);
+  const returnStatusCode = !request
+    ? null
+    : summarizesFinishedLines
+      ? saleReturnSummaryRef(sale.details, lineRequests)
+      : (returnHistoryStatusRef(request.status, request.documentType?.name, request.actionType) ??
+        resolveSalesAtrStatusCode(request.status, salesAtrCodes));
 
   return {
     id: sale.id,

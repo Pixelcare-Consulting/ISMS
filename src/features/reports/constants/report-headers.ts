@@ -389,13 +389,14 @@ export const WORKBOOK_VARIANCE_HEADERS = [
   "SERIAL MODEL",
   "AGING",
   "STATUS",
+  "STATUS UPON COUNT",
   "REMARKS",
   "ACCTG REMARKS",
   "IS VARIANCE",
   "DR UPLOAD DATE",
 ] as const;
 
-/** Same nine columns as the variance sheet, one row per closed count line. */
+/** Same ten columns as the variance sheet, one row per closed count line. */
 export const WORKBOOK_CONSOLIDATED_DISCREPANCY_HEADERS = WORKBOOK_VARIANCE_HEADERS;
 
 /** Sheet title. Model codes (one day) or dates (a range) are the other columns. */

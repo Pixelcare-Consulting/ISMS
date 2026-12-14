@@ -33,7 +33,12 @@ import {
   type ScServiceOpenReturnStatus,
 } from "@/features/sales/constants/return-history-status";
 import { TO_FOLLOW_SERIAL_LABEL } from "@/features/sales/constants/to-follow-serial";
-import { generateAndStoreAtrOdrfPdf } from "@/features/sales/services/atr-odrf-pdf";
+import {
+  atrOdrfControlNo,
+  atrOdrfInventoryType,
+  personWithEmail,
+} from "@/features/sales/lib/atr-odrf-format";
+import { atrOdrfSequence, generateAndStoreAtrOdrfPdf } from "@/features/sales/services/atr-odrf-pdf";
 import type { ProcessReturnPayload } from "@/features/sales/services/process-return-input";
 import { nextReplacementNo } from "@/features/sales/services/replacement-no";
 import { returnReserveFromLabel } from "@/features/sales/services/return-unit-hold";
@@ -335,6 +340,21 @@ async function requireReceivingServiceCenter(tenantId: string, serviceCenterId: 
  * earlier, finished requests are left alone. A completed request closes the ATR only once
  * every line of the branch sale is done.
  */
+/** The requester's email for the ATR/ODRF "Attn" and "Prepared by". */
+function userEmail(userId: string): Promise<{ email: string } | null> {
+  return prisma.user.findFirst({ where: { id: userId }, select: { email: true } });
+}
+
+/** Warehouse location as the ODRF prints it: "PASIG WAREHOUSE", or warehouse · location. */
+function warehouseLocationLabel(
+  location: { code: string | null; name: string; warehouse: { code: string | null; name: string } } | null | undefined,
+): string | null {
+  if (!location) return null;
+  return [location.warehouse.name || location.warehouse.code, location.name || location.code]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /** The branch request an SC request mirrors: same sale, same unit (the SC copy keeps the line's serial). */
 function branchSyncScope(request: ScServiceRequest) {
   return {
@@ -837,8 +857,8 @@ export const scServiceReturnService = {
         proof: true,
         atrStatus: true,
         notes: true,
-        branch: { select: { name: true } },
-        returnRequests: { select: { status: true, saleDetailId: true } },
+        branch: { select: { name: true, address: true } },
+        returnRequests: { select: { status: true, saleDetailId: true, returnedSerialNumberId: true } },
         details: {
           select: {
             id: true,
@@ -925,6 +945,7 @@ export const scServiceReturnService = {
           tenantId,
           saleId: sale.id,
           saleDetailId: line.id,
+          returnedSerialNumberId: serialNumberId,
           status: "pending_sc",
           requestedById: userId,
           requestNotes: checked.problemDescriptionText,
@@ -1031,46 +1052,35 @@ export const scServiceReturnService = {
 
     // Best effort: the request stands even when the PDF cannot be stored.
     try {
+      const [sequence, contact] = await Promise.all([
+        atrOdrfSequence({ tenantId, createdAt: created.createdAt, source: "branch" }),
+        userEmail(userId),
+      ]);
       const path = await generateAndStoreAtrOdrfPdf({
         tenantId,
         returnRequestId: created.scRequestId,
         data: {
-          documentTitle: "ATR / ODRF",
-          actionTypeLabel: actionLabel,
-          transactionNo: sale.transactionNo,
-          transactionDate: sale.transactionDate ? sale.transactionDate.toLocaleDateString() : null,
+          actionType: payload.actionType,
+          controlNo: atrOdrfControlNo(sale.transactionNo, sequence),
+          issuedAt: created.createdAt,
           branchName: sale.branch.name,
+          branchAddress: sale.branch.address,
+          attention: personWithEmail(requester.name, contact?.email),
           customerName,
-          documentTypeName: checked.documentType.name,
-          stockStatusCode: payload.stockStatusCode,
-          problemDescriptionText: checked.problemDescriptionText,
-          requestedByName: requester.name,
-          requestedAt: created.createdAt.toLocaleString(),
-          serviceCenterName: scName,
-          classification: payload.classification,
-          serviceModelLabel: checked.serviceModel
-            ? checked.serviceModel.skuCode
-              ? `${checked.serviceModel.skuCode} · ${checked.serviceModel.name}`
-              : checked.serviceModel.name
-            : null,
-          customerDealerBranch: payload.customerDealerBranch,
-          natureOfTransaction: payload.natureOfTransaction,
-          refContactPo: payload.refContactPo,
-          warehouseLocationLabel: checked.warehouseLocation
-            ? [
-                checked.warehouseLocation.warehouse.code || checked.warehouseLocation.warehouse.name,
-                checked.warehouseLocation.code || checked.warehouseLocation.name,
-              ]
-                .filter(Boolean)
-                .join(" · ")
-            : null,
-          lines: [
-            {
-              modelLabel: line.model ? line.model.skuCode || line.model.name || "—" : "—",
-              serialNo: line.serialNumber?.serialNo ?? TO_FOLLOW_SERIAL_LABEL,
-              saleAmount: lineAmount.toString(),
-            },
-          ],
+          customerContactNo: sale.contactNo,
+          authorizedReceiver: customerName,
+          purchaseDate: sale.transactionDate,
+          purchaseInvoiceNo: sale.siTrans?.trim() || sale.transactionNo,
+          returnedModel: line.model,
+          returnedSerialNo: line.serialNumber?.serialNo ?? TO_FOLLOW_SERIAL_LABEL,
+          replacementModel: checked.serviceModel,
+          natureOfTransaction: payload.natureOfTransaction || actionLabel,
+          inventoryType: atrOdrfInventoryType(payload.stockStatusCode),
+          refContractPo: payload.refContactPo?.trim() || sale.transactionNo,
+          warehouseLabel: warehouseLocationLabel(checked.warehouseLocation),
+          specialInstructions: payload.actionType === "replacement" ? "NEW" : null,
+          preparedBy: contact?.email ?? requester.name,
+          approvedBy: null,
         },
       });
       // Both requests point at the same PDF: branch Returns and SC Returns each offer it.
@@ -1145,8 +1155,6 @@ export const scServiceReturnService = {
           select: {
             id: true,
             serialNumberId: true,
-            saleAmount: true,
-            amount: true,
             model: { select: { skuCode: true, name: true } },
             serialNumber: { select: { serialNo: true } },
           },
@@ -1161,7 +1169,6 @@ export const scServiceReturnService = {
     if (!line) throw new Error("Selected sale line does not belong to this transaction");
     if (!line.serialNumberId) throw new Error("Encode the serial number on this line before requesting a return");
     const serialNumberId = line.serialNumberId;
-    const lineAmount = line.saleAmount ?? line.amount ?? 0;
 
     const odrfCodeId = await reasonStatusService.findCodeId(actor.tenantId, "inventory_system", RESERVE_ODRF_CODE);
     if (!odrfCodeId) throw new Error("Status code not configured: inventory_system/ODRF");
@@ -1236,46 +1243,33 @@ export const scServiceReturnService = {
 
     // Best effort: the request stands even when the PDF cannot be stored.
     try {
+      const [sequence, contact] = await Promise.all([
+        atrOdrfSequence({ tenantId: actor.tenantId, createdAt: created.createdAt, source: "service_center" }),
+        userEmail(actor.userId),
+      ]);
       const path = await generateAndStoreAtrOdrfPdf({
         tenantId: actor.tenantId,
         returnRequestId: created.id,
         data: {
-          documentTitle: "ATR / ODRF",
-          actionTypeLabel: actionLabel,
-          transactionNo: sale.transactionNo,
-          transactionDate: sale.transactionDate ? sale.transactionDate.toLocaleDateString() : null,
+          actionType: payload.actionType,
+          controlNo: atrOdrfControlNo(sale.transactionNo, sequence),
+          issuedAt: created.createdAt,
           branchName: sale.serviceCenter.name,
+          attention: personWithEmail(input.requesterName, contact?.email),
           customerName,
-          documentTypeName: checked.documentType.name,
-          stockStatusCode: payload.stockStatusCode,
-          problemDescriptionText: checked.problemDescriptionText,
-          requestedByName: input.requesterName,
-          requestedAt: created.createdAt.toLocaleString(),
-          serviceCenterName: scName,
-          classification: payload.classification,
-          serviceModelLabel: checked.serviceModel
-            ? checked.serviceModel.skuCode
-              ? `${checked.serviceModel.skuCode} · ${checked.serviceModel.name}`
-              : checked.serviceModel.name
-            : null,
-          customerDealerBranch: payload.customerDealerBranch,
-          natureOfTransaction: payload.natureOfTransaction,
-          refContactPo: payload.refContactPo,
-          warehouseLocationLabel: checked.warehouseLocation
-            ? [
-                checked.warehouseLocation.warehouse.code || checked.warehouseLocation.warehouse.name,
-                checked.warehouseLocation.code || checked.warehouseLocation.name,
-              ]
-                .filter(Boolean)
-                .join(" · ")
-            : null,
-          lines: [
-            {
-              modelLabel: line.model ? line.model.skuCode || line.model.name || "—" : "—",
-              serialNo: line.serialNumber?.serialNo ?? TO_FOLLOW_SERIAL_LABEL,
-              saleAmount: lineAmount.toString(),
-            },
-          ],
+          authorizedReceiver: customerName,
+          purchaseDate: sale.transactionDate,
+          purchaseInvoiceNo: sale.transactionNo,
+          returnedModel: line.model,
+          returnedSerialNo: line.serialNumber?.serialNo ?? TO_FOLLOW_SERIAL_LABEL,
+          replacementModel: checked.serviceModel,
+          natureOfTransaction: payload.natureOfTransaction || actionLabel,
+          inventoryType: atrOdrfInventoryType(payload.stockStatusCode),
+          refContractPo: payload.refContactPo?.trim() || sale.transactionNo,
+          warehouseLabel: warehouseLocationLabel(checked.warehouseLocation),
+          specialInstructions: payload.actionType === "replacement" ? "NEW" : null,
+          preparedBy: contact?.email ?? input.requesterName,
+          approvedBy: null,
         },
       });
       await prisma.serviceCenterReturnRequest.update({ where: { id: created.id }, data: { atrOdrfPdfPath: path } });

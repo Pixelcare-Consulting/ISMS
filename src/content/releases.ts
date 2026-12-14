@@ -68,6 +68,60 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.118.0",
+    date: "2026-12-14",
+    title: "Downloadable P-Count report for all counts in a period",
+    highlights: [
+      "Download one Excel file with every closed P-Count for a period, across all your branches.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "The P-Count report has a Download Excel button. Narrow it by branch, dealer, and closed dates, or leave them blank for everything.",
+      },
+      {
+        type: "feature",
+        description:
+          "The file has a Summary sheet with one row per count and grand totals, plus a Details sheet listing every unit the same way as the Variance and Discrepancy report.",
+      },
+      {
+        type: "improvement",
+        description: "The P-Count report list can now be filtered by dealer.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The Variance and Discrepancy report has a Status upon count column showing the status from the count file, such as STK, DU, or DEF.",
+      },
+    ],
+  },
+  {
+    version: "0.117.0",
+    date: "2026-12-14",
+    title: "Market Survey: several brands in one entry, with quantity",
+    highlights: [
+      "Log several brands for the same competitor and branch in one Market Survey entry.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Add observations now lets you pick the competitor and branch once, then add as many brands as you saw, each with its own model, category, quantity, price, and promotion.",
+      },
+      {
+        type: "feature",
+        description:
+          "Every observation now asks for a quantity, a whole number of 1 or more.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The observations table and the downloaded report show the quantity, and the report still lists one observation per row.",
+      },
+    ],
+  },
+  {
     version: "0.116.0",
     date: "2026-12-14",
     releasedAt: "2026-12-14T13:30:00+08:00",

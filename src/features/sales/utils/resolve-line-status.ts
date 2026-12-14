@@ -5,8 +5,8 @@ import {
   isScServiceOpenReturnStatus,
   lineReturnRequest,
   RESERVE_ODRF_STATUS,
+  requestCoversLine,
   returnHistoryStatusRef,
-  returnRequestAppliesToLine,
   type ReturnHistoryAction,
 } from "@/features/sales/constants/return-history-status";
 
@@ -117,6 +117,8 @@ export interface ListedLineStatusDetail {
 export interface ListedLineReturnRequest {
   status: string;
   saleDetailId: string | null;
+  /** Unit the line held when the request was made; another unit on the line is not covered. */
+  returnedSerialNumberId?: string | null;
   actionType?: ReturnHistoryAction | null;
   documentType?: { name: string } | null;
 }
@@ -133,8 +135,9 @@ export interface ListedLineStatusSale {
  * List/details STATUS preference (never live inventory):
  * 1) Open return on this line: Pending CS, Pending TL, or Approved from Sales & ATR;
  *    Reserve ODRF while a service center has the unit (Pending SC, Awaiting Stock)
- * 2) Finished return on this line: Returned or Replaced (settings codes RETURNED, REPLACED);
- *    Service Returned or Service Replaced for service document types
+ * 2) Finished return on this line's unit: Returned or Replaced (settings codes RETURNED, REPLACED);
+ *    Service Returned or Service Replaced for service document types. A same-invoice
+ *    replacement put a new unit on the line: that unit is not covered and reads Sold.
  * 3) No return and a closed sale: Closed
  * 4) No return, no serial, and a reserve sale: Reserve
  * 5) Otherwise the frozen inventory status (Sold, Official Sold, TO FOLLOW)
@@ -207,12 +210,12 @@ export function resolveListedLineStatus(
   salesAtrCodes: Map<string, SaleStatusCodeRef>,
 ): SaleStatusCodeRef | null {
   const requests = sale.returnRequests ?? (sale.returnRequest ? [sale.returnRequest] : []);
-  const request = lineReturnRequest(requests, detail.id);
-  // Another line's open or finished return must not turn this line Closed.
+  // A finished same-invoice replacement belongs to the unit it took back, so the new unit on
+  // the line shows its own Sold / Official Sold status and can be returned again.
+  const request = lineReturnRequest(requests, detail);
+  // Another line's open or finished return (or this line's replaced unit) must not turn this line Closed.
   const siblingReturn = requests.some(
-    (other) =>
-      isReturnHistoryStatus(other.status) &&
-      !returnRequestAppliesToLine(other.saleDetailId, detail.id),
+    (other) => isReturnHistoryStatus(other.status) && !requestCoversLine(other, detail),
   );
 
   return resolveLineStatusCode(

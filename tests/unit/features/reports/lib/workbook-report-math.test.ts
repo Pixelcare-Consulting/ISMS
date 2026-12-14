@@ -189,13 +189,14 @@ describe("return and discrepancy columns", () => {
     );
   });
 
-  it("uses the same nine discrepancy columns on both sheets", () => {
+  it("uses the same ten discrepancy columns on both sheets", () => {
     const cells = discrepancyCells({
       branchName: "Branch",
       serialNo: "SN",
       modelName: "Model",
       ageingDays: 12,
       status: "STK",
+      statusUponCount: "DU",
       remarks: "note",
       accountingRemarks: "acct",
       isVariance: "IN FILE AND IN STK",
@@ -204,7 +205,9 @@ describe("return and discrepancy columns", () => {
     expect(cells).toHaveLength(discrepancyHeaderCount());
     expect(consolidatedHeaderCount()).toBe(WORKBOOK_VARIANCE_HEADERS.length);
     expect(WORKBOOK_CONSOLIDATED_DISCREPANCY_HEADERS).toBe(WORKBOOK_VARIANCE_HEADERS);
-    expect(cells[7]).toBe("IN FILE AND IN STK");
+    expect(cells[4]).toBe("STK");
+    expect(cells[5]).toBe("DU");
+    expect(cells[8]).toBe("IN FILE AND IN STK");
   });
 });
 
@@ -342,13 +345,14 @@ describe("workbook header order", () => {
     expect(WORKBOOK_TRANSFER_HEADERS).toHaveLength(16);
   });
 
-  it("keeps the 9 variance and consolidated columns", () => {
+  it("keeps the 10 variance and consolidated columns", () => {
     const varianceHeaders = [
       "BRANCH",
       "SERIAL NO",
       "SERIAL MODEL",
       "AGING",
       "STATUS",
+      "STATUS UPON COUNT",
       "REMARKS",
       "ACCTG REMARKS",
       "IS VARIANCE",
@@ -356,8 +360,8 @@ describe("workbook header order", () => {
     ] as const;
     expectHeaders(WORKBOOK_VARIANCE_HEADERS, varianceHeaders);
     expectHeaders(WORKBOOK_CONSOLIDATED_DISCREPANCY_HEADERS, varianceHeaders);
-    expect(WORKBOOK_VARIANCE_HEADERS).toHaveLength(9);
-    expect(WORKBOOK_CONSOLIDATED_DISCREPANCY_HEADERS).toHaveLength(9);
+    expect(WORKBOOK_VARIANCE_HEADERS).toHaveLength(10);
+    expect(WORKBOOK_CONSOLIDATED_DISCREPANCY_HEADERS).toHaveLength(10);
     expect(WORKBOOK_CONSOLIDATED_DISCREPANCY_HEADERS).toBe(WORKBOOK_VARIANCE_HEADERS);
   });
 

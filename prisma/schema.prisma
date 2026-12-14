@@ -1928,6 +1928,7 @@ model SerialNumber {
   salesReplacementsReplacement SalesReplacement[]              @relation("SalesReplacementReplacementSn")
   heldForScReturns             ServiceCenterReturnRequest[]    @relation("ScReturnHeldSerial")
   scReturnReplacements         ServiceCenterReturnRequest[]    @relation("ScReturnReplacementSerial")
+  branchReturnsAsReturnedUnit  BranchReturnRequest[]           @relation("BranchReturnReturnedSerial")
   branchBackloads              BranchBackload[]
   warehouseInventories         WarehouseInventory[]
   deliveryLines                BranchDeliveryLine[]
@@ -3203,9 +3204,13 @@ model CompetitorObservation {
   brandName         String?  @map("brand_name")
   modelName         String?  @map("model_name")
   category          String?  @db.VarChar(120)
+  /// Units seen. Required on new observations; null on rows logged before quantity existed.
+  quantity          Int?
   price             Decimal? @db.Decimal(12, 2)
   promotion         String?  @db.VarChar(255)
   notes             String?  @db.Text
+  /// Groups observations logged together in one Market Survey request.
+  batchId           String?  @map("batch_id")
   observedAt        DateTime @map("observed_at")
   createdById       String   @map("created_by_id")
   createdAt         DateTime @default(now()) @map("created_at")
@@ -3222,6 +3227,7 @@ model CompetitorObservation {
   @@index([tenantId, competitorName])
   @@index([tenantId, competitorId])
   @@index([tenantId, competitorBrandId])
+  @@index([tenantId, batchId])
   @@map("competitor_observations")
 }
 
@@ -3404,6 +3410,9 @@ model BranchReturnRequest {
   saleId                  String                 @map("sale_id")
   /// Targeted sale line for multi-SN packages (legacy rows may be null).
   saleDetailId            String?                @map("sale_detail_id")
+  /// Unit the line held when the request was made. A same-invoice replacement puts a new unit on
+  /// the line; the finished request then stays with this unit and the new one can be returned.
+  returnedSerialNumberId  String?                @map("returned_serial_number_id")
   status                  ReturnRequestStatus    @default(pending_cs)
   /// Return vs Replacement path (set at Sales Process Return submit).
   actionType              ReturnActionType?      @map("action_type")
@@ -3450,6 +3459,7 @@ model BranchReturnRequest {
   /// Set while this is the sale's latest request.
   currentForSale        BranchSalesTransaction?       @relation("SaleCurrentReturnRequest")
   saleDetail            BranchSalesTransactionDetail? @relation(fields: [saleDetailId], references: [id], onDelete: SetNull)
+  returnedSerialNumber  SerialNumber?                 @relation("BranchReturnReturnedSerial", fields: [returnedSerialNumberId], references: [id], onDelete: SetNull)
   problemDescription    ProblemDescription?           @relation(fields: [problemDescriptionId], references: [id], onDelete: SetNull)
   documentType          DocumentType?                 @relation(fields: [documentTypeId], references: [id], onDelete: SetNull)
   returnType            ReturnType?                   @relation(fields: [returnTypeId], references: [id], onDelete: SetNull)
@@ -3471,6 +3481,7 @@ model BranchReturnRequest {
   @@index([serviceModelId])
   @@index([warehouseLocationId])
   @@index([saleDetailId])
+  @@index([returnedSerialNumberId])
   @@map("branch_return_requests")
 }
 

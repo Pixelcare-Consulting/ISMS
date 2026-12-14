@@ -142,7 +142,7 @@ function canEditSaleLine(line: SaleDetailsLine): boolean {
   return !line.serialNumberId && line.serialNo === TO_FOLLOW_SERIAL_LABEL;
 }
 
-/** Request return is per serial line while the package ATR is still open. */
+/** Request return is per serial line: it reads the unit on the line, not the sale's ATR. */
 function canRequestReturnOnLine(
   line: SaleDetailsLine,
   showRequestReturn: boolean,

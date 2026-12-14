@@ -119,6 +119,7 @@ export function CompetitorsTable({
   const sort = useClientTableSort(filtered, {
     competitor: (row) => row.competitorName,
     category: (row) => row.category,
+    quantity: (row) => row.quantity,
     branch: (row) => row.branch?.name ?? null,
     price: (row) => row.price,
     promotion: (row) => row.promotion,
@@ -206,13 +207,27 @@ export function CompetitorsTable({
   function generateReport() {
     const rows = rowsForReport();
     const csv = buildCsvContent(
-      ["Competitor", "Branch", "Brand", "Model", "Category", "Price", "Promotion", "Observed", "Notes", "Logged by"],
+      [
+        "Competitor",
+        "Branch",
+        "Brand",
+        "Model",
+        "Category",
+        "Quantity",
+        "Price",
+        "Promotion",
+        "Observed",
+        "Notes",
+        "Logged by",
+      ],
+      // One observation per row, even when several were logged in one request.
       rows.map((row) => [
         row.competitorName,
         row.branch ? `${row.branch.name} (${row.branch.sapCode})` : "",
         brandDisplay(row) ?? "",
         modelDisplay(row) ?? "",
         row.category ?? "",
+        row.quantity ?? "",
         row.price ?? "",
         row.promotion ?? "",
         formatObservedDate(row.observedAt),
@@ -272,6 +287,13 @@ export function CompetitorsTable({
         header: "Category",
         enableSorting: true,
         cell: ({ row }) => row.original.category ?? "—",
+      }),
+      observationColumn.display({
+        id: "quantity",
+        header: "Qty",
+        enableSorting: true,
+        cell: ({ row }) => row.original.quantity ?? "—",
+        meta: { align: "end", className: "tabular-nums" },
       }),
       observationColumn.display({
         id: "price",
@@ -370,7 +392,7 @@ export function CompetitorsTable({
             </Button>
             {canManage ? (
               <Button size="sm" onClick={openCreate} className="shrink-0">
-                <Plus className="size-4" /> Add observation
+                <Plus className="size-4" /> Add observations
               </Button>
             ) : null}
           </>

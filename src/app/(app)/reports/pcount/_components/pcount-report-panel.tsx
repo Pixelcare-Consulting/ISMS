@@ -1,11 +1,18 @@
 "use client";
 
 import { createColumnHelper } from "@tanstack/react-table";
+import { Download } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
+import { toast } from "sonner";
 
+import {
+  exportPcountReportXlsxAction,
+  listPcountReportDealersAction,
+} from "@/features/reports/actions/pcount-report.actions";
 import { listBranchesForPcountReportAction } from "@/features/stock-audit/actions/stock-audit.actions";
+import { downloadXlsxBase64 } from "@/lib/shared/download-xlsx";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,11 +54,21 @@ interface PaginatedList<T> {
 interface PcountReportPanelProps {
   sessions: PaginatedList<ClosedSessionRow>;
   currentBranchId?: string;
+  currentDealerId?: string;
   currentFrom?: string;
   currentTo?: string;
   currentSort?: string;
   currentSortDir?: TableSortDirection;
 }
+
+type PcountFilters = {
+  branchId?: string;
+  dealerId?: string;
+  from?: string;
+  to?: string;
+  sort?: string;
+  sortDir?: string;
+};
 
 function formatDate(value: Date | string | null | undefined): string {
   if (!value) return "—";
@@ -60,19 +77,11 @@ function formatDate(value: Date | string | null | undefined): string {
   return d.toISOString().slice(0, 10);
 }
 
-function buildHref(
-  page: number,
-  filters: {
-    branchId?: string;
-    from?: string;
-    to?: string;
-    sort?: string;
-    sortDir?: string;
-  },
-): string {
+function buildHref(page: number, filters: PcountFilters): string {
   const params = new URLSearchParams();
   if (page > 1) params.set("page", String(page));
   if (filters.branchId) params.set("branchId", filters.branchId);
+  if (filters.dealerId) params.set("dealerId", filters.dealerId);
   if (filters.from) params.set("from", filters.from);
   if (filters.to) params.set("to", filters.to);
   if (filters.sort) params.set("sort", filters.sort);
@@ -84,41 +93,84 @@ function buildHref(
 export function PcountReportPanel({
   sessions,
   currentBranchId,
+  currentDealerId,
   currentFrom,
   currentTo,
   currentSort = "",
   currentSortDir = "desc",
 }: PcountReportPanelProps) {
   const router = useRouter();
+  const [exporting, startExport] = useTransition();
   const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
+  const [dealers, setDealers] = useState<{ id: string; name: string }[]>([]);
   const [branchId, setBranchId] = useState(currentBranchId ?? "");
+  const [dealerId, setDealerId] = useState(currentDealerId ?? "");
   const [from, setFrom] = useState(currentFrom ?? "");
   const [to, setTo] = useState(currentTo ?? "");
   const [refsLoaded, setRefsLoaded] = useState(false);
+  const [dealersLoaded, setDealersLoaded] = useState(false);
   const [previewParams, setPreviewParams] = useState<DatasetParams | null>(null);
 
-  const activeFilters = {
+  const activeFilters: PcountFilters = {
     branchId: currentBranchId,
+    dealerId: currentDealerId,
     from: currentFrom,
     to: currentTo,
     sort: currentSort,
     sortDir: currentSortDir,
   };
   const hasActiveFilters = Boolean(
-    currentBranchId || currentFrom || currentTo,
+    currentBranchId || currentDealerId || currentFrom || currentTo,
   );
 
   function toggleSort(field: string) {
     const next = nextTableSort(field, currentSort, currentSortDir);
     router.push(
       buildHref(1, {
-        branchId: currentBranchId,
-        from: currentFrom,
-        to: currentTo,
+        ...activeFilters,
         sort: next.sort,
         sortDir: next.dir,
       }),
     );
+  }
+
+  async function loadDealers() {
+    if (dealersLoaded) return;
+    try {
+      setDealers(await listPcountReportDealersAction());
+    } catch {
+      toast.error("Could not load dealers.");
+    } finally {
+      setDealersLoaded(true);
+    }
+  }
+
+  /** Downloads every closed count matching the fields as they are now, not just this page. */
+  function downloadReport() {
+    if (from && to && to < from) {
+      toast.error("Closed from is after Closed to.");
+      return;
+    }
+    startExport(async () => {
+      const result = await exportPcountReportXlsxAction({
+        branchId: branchId || undefined,
+        dealerId: dealerId || undefined,
+        from: from || undefined,
+        to: to || undefined,
+      });
+      if ("error" in result && result.error) {
+        toast.error(result.error);
+        return;
+      }
+      if (!("success" in result) || !result.success) {
+        toast.error("Download failed");
+        return;
+      }
+      downloadXlsxBase64(result.base64, result.filename);
+      toast.success(
+        `P-Count report downloaded (${result.sessionCount} count${result.sessionCount === 1 ? "" : "s"})`,
+      );
+    });
   }
 
   const totalLines = sessions.items.reduce((sum, row) => sum + row.lineCount, 0);
@@ -142,6 +194,7 @@ export function PcountReportPanel({
     router.push(
       buildHref(1, {
         branchId: branchId || undefined,
+        dealerId: dealerId || undefined,
         from: from || undefined,
         to: to || undefined,
       }),
@@ -150,6 +203,7 @@ export function PcountReportPanel({
 
   function clearFilters() {
     setBranchId("");
+    setDealerId("");
     setFrom("");
     setTo("");
     router.push("/reports/pcount");
@@ -283,6 +337,26 @@ export function PcountReportPanel({
                 if (open) void loadBranches();
               }}
             />
+            <SearchableSelect
+              label="Dealer"
+              id="pcount-dealer"
+              className="lg:w-56"
+              options={[
+                ...dealers.map((d) => ({ id: d.id, label: d.name })),
+                ...(currentDealerId && !dealers.some((d) => d.id === currentDealerId)
+                  ? [{ id: currentDealerId, label: "Selected dealer" }]
+                  : []),
+              ]}
+              value={dealerId}
+              onChange={setDealerId}
+              allowClear
+              placeholder="All dealers"
+              searchPlaceholder="Search dealers…"
+              emptyMessage={dealersLoaded ? "No dealers in your area." : "Loading…"}
+              onOpenChange={(open) => {
+                if (open) void loadDealers();
+              }}
+            />
             <div className="space-y-2 lg:w-40">
               <Label htmlFor="pcount-from">Closed from</Label>
               <Input
@@ -318,6 +392,10 @@ export function PcountReportPanel({
                 }
               >
                 Preview report
+              </Button>
+              <Button type="button" onClick={downloadReport} disabled={exporting}>
+                <Download className="size-4" />
+                {exporting ? "Preparing…" : "Download Excel"}
               </Button>
             </div>
           </div>

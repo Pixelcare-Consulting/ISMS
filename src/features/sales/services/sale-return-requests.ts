@@ -15,6 +15,7 @@ export const saleLineReturnRequestsSelect = {
   select: {
     status: true,
     saleDetailId: true,
+    returnedSerialNumberId: true,
     actionType: true,
     documentType: { select: { name: true } },
   },
@@ -27,6 +28,7 @@ export const saleDetailReturnRequestsSelect = {
     id: true,
     status: true,
     saleDetailId: true,
+    returnedSerialNumberId: true,
     actionType: true,
     stockStatusCode: true,
     atrOdrfPdfPath: true,
@@ -57,12 +59,16 @@ export async function claimSaleReturnRequest(
     where: { id: input.saleId },
     select: {
       notes: true,
-      returnRequests: { select: { id: true, status: true, saleDetailId: true } },
+      details: { where: { id: input.saleDetailId }, select: { id: true, serialNumberId: true } },
+      returnRequests: {
+        select: { id: true, status: true, saleDetailId: true, returnedSerialNumberId: true },
+      },
     },
   });
+  // Only a request on the unit the line holds now blocks it; a replaced unit's request does not.
   const sameLine = lineReturnRequest(
     sale.returnRequests.filter((request) => request.id !== input.requestId),
-    input.saleDetailId,
+    sale.details[0] ?? input.saleDetailId,
   );
   if (sameLine) throw new Error(LINE_RETURN_IN_PROGRESS);
   await tx.branchSalesTransaction.update({
@@ -78,7 +84,8 @@ export async function claimSaleReturnRequest(
 /**
  * Sets the sale's ATR after a request ended (completed, rejected or cancelled): Reserve while
  * another line's request is still open, Closed once every line is returned or replaced,
- * otherwise Open so the remaining lines can still be returned.
+ * otherwise Open so the remaining lines can still be returned. A same-invoice replacement
+ * leaves its line Open: the new unit on it is sold and can be returned again.
  */
 export async function settleSaleAtrAfterReturn(
   tx: Tx,
@@ -87,14 +94,11 @@ export async function settleSaleAtrAfterReturn(
   const sale = await tx.branchSalesTransaction.findUniqueOrThrow({
     where: { id: saleId },
     select: {
-      details: { select: { id: true } },
-      returnRequests: { select: { status: true, saleDetailId: true } },
+      details: { select: { id: true, serialNumberId: true } },
+      returnRequests: { select: { status: true, saleDetailId: true, returnedSerialNumberId: true } },
     },
   });
-  const atrStatus = atrStatusAfterReturn(
-    sale.details.map((detail) => detail.id),
-    sale.returnRequests,
-  );
+  const atrStatus = atrStatusAfterReturn(sale.details, sale.returnRequests);
   await tx.branchSalesTransaction.update({ where: { id: saleId }, data: { atrStatus } });
   return atrStatus;
 }

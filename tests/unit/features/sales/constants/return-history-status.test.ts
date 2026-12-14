@@ -5,6 +5,7 @@ import {
   isReturnHistoryStatus,
   isScServiceOpenReturnStatus,
   lineReturnRequest,
+  requestCoversLine,
   REPLACED_STATUS,
   RESERVE_ODRF_STATUS,
   RETURNED_STATUS,
@@ -187,6 +188,50 @@ describe("returning a multi-item sale one line at a time", () => {
         { status: "completed", saleDetailId: line2.id },
       ]),
     ).toBe("closed");
+  });
+});
+
+describe("a same-invoice replacement puts a new unit on the line", () => {
+  // Line 1 held serial-1; the replacement swapped serial-new onto it.
+  const swapped = { id: "line-1", serialNumberId: "serial-new" };
+  const other = { id: "line-2", serialNumberId: "serial-2" };
+  const finishedSwap = {
+    status: "completed",
+    saleDetailId: swapped.id,
+    returnedSerialNumberId: "serial-1",
+    actionType: "replacement" as const,
+  };
+
+  it("lets the new unit be returned or replaced again", () => {
+    expect(requestCoversLine(finishedSwap, swapped)).toBe(false);
+    expect(lineReturnRequest([finishedSwap], swapped)).toBeNull();
+    expect(canRequestLineReturn([finishedSwap], swapped)).toBe(true);
+  });
+
+  it("still blocks the line while its returned unit is on it (new invoice or service replacement)", () => {
+    const kept = { id: "line-1", serialNumberId: "serial-1" };
+    expect(canRequestLineReturn([finishedSwap], kept)).toBe(false);
+  });
+
+  it("blocks the new unit once its own request is open", () => {
+    const again = { status: "pending_cs", saleDetailId: swapped.id, returnedSerialNumberId: "serial-new" };
+    expect(lineReturnRequest([again, finishedSwap], swapped)?.status).toBe("pending_cs");
+    expect(canRequestLineReturn([again, finishedSwap], swapped)).toBe(false);
+  });
+
+  it("keeps older requests without a recorded unit on their line", () => {
+    expect(canRequestLineReturn([{ status: "completed", saleDetailId: swapped.id }], swapped)).toBe(false);
+  });
+
+  it("leaves the ATR open and adds nothing to the finished summary", () => {
+    expect(atrStatusAfterReturn([swapped, other], [finishedSwap])).toBe("open");
+    expect(saleReturnSummaryRef([swapped, other], [finishedSwap])).toBeNull();
+    expect(
+      atrStatusAfterReturn(
+        [swapped, other],
+        [finishedSwap, { status: "completed", saleDetailId: other.id, returnedSerialNumberId: "serial-2" }],
+      ),
+    ).toBe("open");
   });
 });
 

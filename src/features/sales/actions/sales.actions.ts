@@ -89,7 +89,12 @@ import {
   loadSalesAtrCodesByCode,
   resolveSalesAtrStatusCode,
 } from "@/features/sales/utils/resolve-line-status";
-import { generateAndStoreAtrOdrfPdf } from "@/features/sales/services/atr-odrf-pdf";
+import {
+  atrOdrfControlNo,
+  atrOdrfInventoryType,
+  personWithEmail,
+} from "@/features/sales/lib/atr-odrf-format";
+import { atrOdrfSequence, generateAndStoreAtrOdrfPdf } from "@/features/sales/services/atr-odrf-pdf";
 import { scServiceReturnService } from "@/features/service-center-ops/services/sc-service-return.service";
 import {
   loadProcessReturnLookups,
@@ -1251,10 +1256,11 @@ export async function requestReturnAction(
   // The model picked for the replacement unit; the Replace Stock dialog preselects it.
   const replacementModelId =
     data.actionType === "replacement" ? data.serviceModelId?.trim() || null : null;
+  let replacementModel: { id: string; skuCode: string; name: string } | null = null;
   if (replacementModelId) {
-    const replacementModel = await prisma.productModel.findFirst({
+    replacementModel = await prisma.productModel.findFirst({
       where: { id: replacementModelId, tenantId: session.user.tenantId, status: "active" },
-      select: { id: true },
+      select: { id: true, skuCode: true, name: true },
     });
     if (!replacementModel) {
       return { error: "Replacement model not found or inactive" as const };
@@ -1292,10 +1298,11 @@ export async function requestReturnAction(
       transactionDate: true,
       customerName: true,
       contactNo: true,
+      siTrans: true,
       atrStatus: true,
       notes: true,
-      branch: { select: { name: true } },
-      returnRequests: { select: { status: true, saleDetailId: true } },
+      branch: { select: { name: true, address: true } },
+      returnRequests: { select: { status: true, saleDetailId: true, returnedSerialNumberId: true } },
       details: {
         orderBy: { createdAt: "asc" },
         select: {
@@ -1337,6 +1344,7 @@ export async function requestReturnAction(
         tenantId: session.user.tenantId,
         saleId,
         saleDetailId: targetDetail.id,
+        returnedSerialNumberId: targetDetail.serialNumberId,
         requestedById: session.user.id,
         ...(needsTeamLeader
           ? { status: "pending_tl" as const }
@@ -1432,31 +1440,37 @@ export async function requestReturnAction(
       select: { name: true, email: true },
     });
 
+    const sequence = await atrOdrfSequence({
+      tenantId: session.user.tenantId,
+      createdAt: created.createdAt,
+      source: "branch",
+    });
+    const requesterEmail = requester?.email ?? null;
     atrOdrfPdfPath = await generateAndStoreAtrOdrfPdf({
       tenantId: session.user.tenantId,
       returnRequestId: created.id,
       data: {
-        documentTitle: "ATR / ODRF",
-        actionTypeLabel:
-          data.actionType === "replacement" ? "Replacement" : "Return",
-        transactionNo: sale.transactionNo,
-        transactionDate: sale.transactionDate
-          ? sale.transactionDate.toLocaleDateString()
-          : null,
+        actionType: data.actionType,
+        controlNo: atrOdrfControlNo(sale.transactionNo, sequence),
+        issuedAt: created.createdAt,
         branchName: sale.branch.name,
+        branchAddress: sale.branch.address,
+        attention: personWithEmail(requester?.name, requesterEmail),
         customerName: sale.customerName,
-        documentTypeName: documentType.name,
-        stockStatusCode: data.stockStatusCode,
-        problemDescriptionText,
-        requestedByName: requester?.name ?? requester?.email ?? session.user.id,
-        requestedAt: created.createdAt.toLocaleString(),
-        lines: [targetDetail].map((d) => ({
-          modelLabel: d.model
-            ? d.model.skuCode || d.model.name || "—"
-            : "—",
-          serialNo: d.serialNumber?.serialNo ?? TO_FOLLOW_SERIAL_LABEL,
-          saleAmount: (d.saleAmount ?? d.amount ?? 0).toString(),
-        })),
+        customerContactNo: sale.contactNo,
+        authorizedReceiver: sale.customerName,
+        purchaseDate: sale.transactionDate,
+        purchaseInvoiceNo: sale.siTrans?.trim() || sale.transactionNo,
+        returnedModel: targetDetail.model,
+        returnedSerialNo: targetDetail.serialNumber?.serialNo ?? TO_FOLLOW_SERIAL_LABEL,
+        replacementModel,
+        natureOfTransaction: data.actionType === "replacement" ? "Replacement" : "Return",
+        inventoryType: atrOdrfInventoryType(data.stockStatusCode),
+        refContractPo: sale.transactionNo,
+        specialInstructions: data.actionType === "replacement" ? "NEW" : null,
+        preparedBy: requesterEmail,
+        // A Team Leader approves dealer-initiated requests later; the rest are approved on request.
+        approvedBy: needsTeamLeader ? null : requesterEmail,
       },
     });
 
