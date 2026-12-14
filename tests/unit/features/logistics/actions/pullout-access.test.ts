@@ -41,6 +41,11 @@ jest.mock("@/features/logistics/services/pullout-posting.service", () => ({
   pulloutPostingService: { getDetail: jest.fn(async () => ({ id: "pullout-1" })) },
 }));
 
+jest.mock("@/features/logistics/lib/transfer-visibility", () => ({
+  resolveLogisticsBranchScope: jest.fn(async () => ["branch-1"]),
+  transferListWhere: jest.fn(),
+}));
+
 jest.mock("@/features/reason-status/services/reason-status.service", () => ({
   reasonStatusService: { listActiveCodes: jest.fn(async () => []) },
 }));
@@ -86,5 +91,12 @@ describe("pull-out list search", () => {
   it("caps a long search term", async () => {
     await listPulloutsAction({ q: "x".repeat(250) });
     expect(logisticsRepository.listPullouts.mock.calls[0][3]).toHaveLength(100);
+  });
+
+  it("limits the list to the person's AOR branches", async () => {
+    await listPulloutsAction();
+    expect(logisticsRepository.listPullouts.mock.calls[0][6]).toEqual({
+      branchId: { in: ["branch-1"] },
+    });
   });
 });

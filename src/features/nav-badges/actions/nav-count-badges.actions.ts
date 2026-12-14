@@ -17,6 +17,11 @@ import {
   resolvePulloutCapabilities,
 } from "@/features/logistics/constants/logistics-permissions";
 import { transferApprovalBranchIds } from "@/features/logistics/lib/transfer-approver";
+import {
+  deliveryListWhere,
+  pulloutListWhere,
+  resolveDeliveryListScope,
+} from "@/features/logistics/lib/logistics-list-scope";
 import { logisticsRepository } from "@/features/logistics/repositories/logistics.repository";
 import { monthlySirService } from "@/features/monthly-sir/services/monthly-sir.service";
 import {
@@ -151,7 +156,12 @@ export async function getWorkflowNavCountBadgesAction(): Promise<WorkflowNavCoun
         if (!canAccessLogistics(permissions)) return 0;
         const caps = resolveLogisticsCapabilities(permissions);
         const codes = getDeliveryActionableStatusCodes(caps);
-        return logisticsRepository.countDeliveriesByStatusCodes(tenantId, codes);
+        const scope = await resolveDeliveryListScope({ tenantId, userId, permissions });
+        return logisticsRepository.countDeliveriesByStatusCodes(
+          tenantId,
+          codes,
+          deliveryListWhere(scope),
+        );
       })(),
       (async () => {
         if (!canAccessLogistics(permissions)) return 0;
@@ -172,7 +182,12 @@ export async function getWorkflowNavCountBadgesAction(): Promise<WorkflowNavCoun
         if (!canViewPullouts(permissions)) return 0;
         const caps = resolvePulloutCapabilities(permissions);
         const codes = getPulloutActionableStatusCodes(caps);
-        return logisticsRepository.countPulloutsByStatusCodes(tenantId, codes);
+        const scope = await resolveLogisticsBranchScope({ tenantId, userId, permissions });
+        return logisticsRepository.countPulloutsByStatusCodes(
+          tenantId,
+          codes,
+          pulloutListWhere(scope),
+        );
       })(),
     ]);
 

@@ -62,6 +62,7 @@ import {
   asHoldCode,
   asInventoryCode,
   assertMovable,
+  authorizeBranchScope,
   authorizeCreateBranches,
   authorizePosting,
   claimHeader,
@@ -596,6 +597,7 @@ export const pulloutPostingService = {
       },
     });
     if (!pullout) throw new Error("Pull-out not found");
+    await authorizeBranchScope(actor, pullout.branch.id);
     const inventory = pullout.lines.length
       ? await prisma.branchInventory.findMany({
           where: {
