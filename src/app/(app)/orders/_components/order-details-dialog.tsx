@@ -98,6 +98,21 @@ function submittedOrderHref(orderType: BranchOrderType, orderId: string): string
   }
 }
 
+/** Manual and Special orders are edited on the Create Order layout. Others use the popup. */
+function editOrderPageHref(orderType: BranchOrderType, orderId: string): string | null {
+  switch (orderType) {
+    case "manual":
+    case "special":
+      return `/orders/manual/edit/${orderId}`;
+    case "auto_replenish":
+      return null;
+    default: {
+      const unreachable: never = orderType;
+      return unreachable;
+    }
+  }
+}
+
 function formatOptionalDate(value: string | Date | null | undefined): string | null {
   if (!value) return null;
   const date = typeof value === "string" ? new Date(value) : value;
@@ -180,6 +195,7 @@ export function OrderDetailsDialog({
   const showApprovedQty =
     status === "approved" || lines.some((line) => line.approvedQty != null);
   const summaryHref = submittedOrderHref(orderType, orderId);
+  const editHref = editOrderPageHref(orderType, orderId);
   const showEdit = canEditOrderLines({
     status,
     orderType,
@@ -307,7 +323,11 @@ export function OrderDetailsDialog({
             </div>
           </div>
           <DialogFooter className="shrink-0 gap-2 border-t px-4 py-4 sm:justify-end sm:px-6">
-            {showEdit ? (
+            {showEdit && editHref ? (
+              <Button type="button" variant="outline" asChild>
+                <Link href={editHref}>Edit</Link>
+              </Button>
+            ) : showEdit ? (
               <Button type="button" variant="outline" onClick={() => setEditing(true)}>
                 Edit
               </Button>
@@ -326,7 +346,7 @@ export function OrderDetailsDialog({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      {showEdit && editing ? (
+      {showEdit && editing && !editHref ? (
         <EditOrderDialog
           stacked
           order={{

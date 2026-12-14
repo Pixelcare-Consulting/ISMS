@@ -789,7 +789,8 @@ export const orderService = {
     orderId: string,
     opts: {
       hasFullAccess: boolean;
-      details: { modelId: string; quantity: number }[];
+      /** `remarks` undefined leaves that line's note as it is. */
+      details: { modelId: string; quantity: number; remarks?: string | null }[];
       /**
        * False when this person cannot create a Manual order.
        * They stay on Special when every saved line is on the shelf plan.

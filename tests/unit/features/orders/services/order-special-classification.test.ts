@@ -341,6 +341,34 @@ describe("order type follows the lines that are saved", () => {
     );
   });
 
+  it("passes each line's note through to the save", async () => {
+    findById.mockResolvedValue({
+      id: "order-1",
+      orderNumber: "SO-9",
+      orderType: "manual",
+      status: "pending_sp",
+      branchId: "branch-1",
+      notes: null,
+      brandId: "brand-1",
+      branch: { name: "Makati" },
+      details: [
+        { modelId: "model-on", quantity: 1, additionalItem: false, model: { brandId: "brand-1" } },
+      ],
+    });
+
+    await orderService.updateLines("tenant-1", "user-1", "order-1", {
+      hasFullAccess: true,
+      canCreateManual: true,
+      details: [{ modelId: "model-on", quantity: 1, remarks: "Display unit" }],
+    });
+
+    expect(updateLines.mock.calls[0][2].details).toEqual([
+      expect.objectContaining({ modelId: "model-on", quantity: 1, remarks: "Display unit" }),
+    ]);
+    // A note alone is not a line change, so the order stays Manual.
+    expect(updateLines.mock.calls[0][2].orderType).toBe("manual");
+  });
+
   it("keeps the first type when an order saved as Special is edited again", async () => {
     findById.mockResolvedValue({
       id: "order-1",

@@ -570,9 +570,22 @@ export async function uploadOrderAttachmentAction(formData: FormData) {
   }
 }
 
+/** Order lines from the client: model, whole quantity, and an optional trimmed note. */
+function editedOrderLines(
+  details: readonly { modelId: string; quantity: number; remarks?: string | null }[],
+): { modelId: string; quantity: number; remarks?: string | null }[] {
+  return details.map((line) => ({
+    modelId: String(line.modelId),
+    quantity: Number(line.quantity),
+    ...(line.remarks === undefined
+      ? {}
+      : { remarks: typeof line.remarks === "string" && line.remarks.trim() ? line.remarks.trim() : null }),
+  }));
+}
+
 export async function updateOrderAction(
   orderId: string,
-  input: { details: { modelId: string; quantity: number }[] },
+  input: { details: { modelId: string; quantity: number; remarks?: string | null }[] },
 ) {
   const session = await requireAuth();
   const existing = await orderRepository.findById(session.user.tenantId, orderId);
@@ -598,7 +611,7 @@ export async function updateOrderAction(
     const updated = await orderService.updateLines(session.user.tenantId, session.user.id, orderId, {
       hasFullAccess: hasFullOrderAccess(session.user.permissions),
       canCreateManual: hasOrderPermission(session.user.permissions, "manual", "create"),
-      details: input.details,
+      details: editedOrderLines(input.details),
     });
     revalidateOrderPaths(existing.orderType);
     if (updated.orderType !== existing.orderType) revalidateOrderPaths(updated.orderType);

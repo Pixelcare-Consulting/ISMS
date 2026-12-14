@@ -16,6 +16,7 @@ import {
 import { canCancelApprovedOrder } from "@/features/orders/constants/order-workflow";
 import { DELIVERY_WORKFLOW_CODE } from "@/features/logistics/constants/workflow-codes";
 import { readLinePoNumber } from "@/features/orders/lib/line-po-number";
+import { resolveOrderBrandId } from "@/features/orders/lib/open-branch-brand-order";
 import { mayOpenOrder } from "@/features/orders/lib/manual-special-order-scope";
 import { readOrderCreationSnapshot } from "@/features/orders/lib/order-creation-snapshot";
 import { orderRepository } from "@/features/orders/repositories/order.repository";
@@ -256,6 +257,8 @@ export interface SubmittedOrderSummary {
   orderType: "manual" | "special";
   status: BranchOrderStatus;
   branchId: string;
+  /** The one brand the order is for. Null for older mixed orders. */
+  brandId: string | null;
   dealerName: string | null;
   branchName: string;
   /** Resolved payment name, or null when the order has none. */
@@ -329,6 +332,10 @@ export async function getSubmittedOrderSummary(
     orderType: order.orderType,
     status: order.status,
     branchId: order.branchId,
+    brandId: resolveOrderBrandId(
+      order.brandId,
+      order.details.map((detail) => detail.model.brandId),
+    ),
     dealerName: order.branch.dealer?.name?.trim() || null,
     branchName: order.branch.name,
     paymentLabel: paymentLabel === "—" ? null : paymentLabel,
