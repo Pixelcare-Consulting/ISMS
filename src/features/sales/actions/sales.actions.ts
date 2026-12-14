@@ -1326,7 +1326,7 @@ export async function requestReturnAction(
     return { error: "This item is already returned or replaced, or has no serial yet" as const };
   }
 
-  const summaryNote = `[${data.actionType === "replacement" ? "Replacement" : "Return"} requested] ${documentType.name} · ${data.stockStatusCode} · ${problemDescriptionText}`;
+  const summaryNote = `[${data.actionType === "replacement" ? "Replacement" : "Return"} requested] ${targetDetail.serialNumber?.serialNo ? `SN ${targetDetail.serialNumber.serialNo} · ` : ""}${documentType.name} · ${data.stockStatusCode} · ${problemDescriptionText}`;
   const needsTeamLeader = isDealerInitiatedDocumentTypeName(documentType.name);
   const requestedAt = new Date();
   const reserveCodes = targetDetail.serialNumberId

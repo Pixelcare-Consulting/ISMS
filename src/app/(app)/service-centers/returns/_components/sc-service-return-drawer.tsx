@@ -506,7 +506,7 @@ function ScServiceReturnDrawerContent({
                           }}
                           placeholder={stockLoading ? "Loading stock…" : "Choose a model"}
                           emptyMessage="No STK units at this service center."
-                          disabled={stockLoading && !stock}
+                          disabled={(stockLoading && !stock) || (Boolean(detail.serviceModelId) && wantedModelInStock)}
                         />
                         <SearchableSelect
                           id="sc-return-serial"
