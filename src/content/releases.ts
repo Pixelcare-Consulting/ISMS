@@ -68,6 +68,42 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.119.0",
+    date: "2026-12-14",
+    releasedAt: "2026-12-14T16:30:00+08:00",
+    title: "Large orders post as several SAP documents",
+    highlights: [
+      "An approved order of more than 30 units now creates several ITRs or Sales Orders in SAP, so each one fits the pre-printed DR.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Each SAP document holds at most 30 units. The order and its delivery stay as one in ISMS.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Orders, deliveries, reports and the SAP integration details list every ITR or SO number, separated by commas.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The SAP integration details also show the ITs or DRs found for the order, with their units, and the latest audit entries.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Cancelling an approved order closes all of its SAP documents. If any of them was already copied in SAP, the cancel is refused and nothing is closed.",
+      },
+      {
+        type: "fix",
+        description:
+          "Check SAP follows every document of a split order, and a delivery rejected in full is reopened when more units are still coming on another document.",
+      },
+    ],
+  },
+  {
     version: "0.118.1",
     date: "2026-12-14",
     title: "Replacement units can be returned again, and a new ATR/ODRF form",

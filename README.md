@@ -2,7 +2,7 @@
 
 Single Next.js 16 SaaS app: **ISO-aligned security management** (policies, RBAC) plus **BRS inventory operations** (planning, orders, logistics, sales, SAP integration).
 
-**Current version:** `0.118.1`
+**Current version:** `0.119.0`
 
 ## Stack
 
@@ -264,6 +264,19 @@ built from the commit, inside the `sandbox` Compose stack.
 3. Deploy — login footer and What's New update automatically
 
 Details: [`docs/release-notes.md`](docs/release-notes.md).
+
+## SAP order documents (30-unit split)
+
+The client's pre-printed DR holds 30 serial numbers and prints once per SAP document, so an approved branch or service center order posts as several ITRs (Consignment) or SOs (Outright) of at most 30 units each.
+
+- **One ISMS order, one delivery.** Only the SAP documents are split. Every document carries the same `U_ISMS_PO_No` (the ISMS order number), which Copy To passes on to each IT / DR.
+- **Columns:** `sapDocEntries` / `sapDocNums` (`sap_doc_entries` / `sap_doc_nums`) list every document on `BranchOrder` and `ServiceCenterOrder`. `sapDocEntry` / `sapDocNum` stay as the first one. Orders posted before the split have empty lists, so read them through `orderSapDocEntries` / `orderSapDocNumberText` (`src/features/orders/constants/order-sap-doc-type.ts`). Screens show several numbers as `101, 102, 103`.
+- **Posting:** `src/features/sap/services/sap-order-documents.ts`. Lines fill each document in order; a line that does not fit is split and its rest opens the next document. A retry reuses what an earlier attempt created (matched by item and quantity) and creates only what is missing. All or nothing: if SAP refuses one, the ones already created are closed.
+- **Cancel after approval:** closes every document. If SAP users copied any of them, the cancel is refused and none is closed.
+- **Check SAP:** a branch IT / DR counts when its lines are based on any of the order's documents, and a delivery rejected in full is reopened only for a split order. A service center order is complete when every SO is closed and every DR is in. SC still makes one ISMS delivery per DR.
+- **SAP-made Sales Orders** (imported, `source = SAP`) are never split.
+- **SAP integration details** (`/settings/sap-integration`): lists all DocEntries, the ITs / DRs found for the order with their unit counts and errors, and the latest 10 audit entries.
+- **Not tested on live SAP yet:** the lookup by order number, the "was it copied" check and the SO / DR paging need a run against the real Service Layer.
 
 ## Planogram Max Qty (read before touching this field)
 

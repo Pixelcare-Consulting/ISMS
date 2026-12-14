@@ -4,7 +4,7 @@ import {
   type SentOnPullout,
 } from "@/features/inventory/lib/pullout-placement";
 import type { CurrentPlacement } from "@/features/inventory/services/serial-placement";
-import type { OrderSapDocType } from "@/features/orders/constants/order-sap-doc-type";
+import { orderSapDocEntries, type OrderSapDocType } from "@/features/orders/constants/order-sap-doc-type";
 
 /**
  * Rules for following the documents SAP users create with Copy To from an approved
@@ -155,12 +155,12 @@ export type FollowCheck =
 
 /**
  * Whether a document really is this order's Copy To: the right kind, not cancelled,
- * every line based on the order's own ITR / SO, and at least one serial. Anything else
+ * every line based on one of the order's own ITRs / SOs, and at least one serial. Anything else
  * is flagged for a person rather than guessed at.
  */
 export function checkFollowedDocument(
   doc: FollowedDocument,
-  order: { sapDocType: OrderSapDocType; sapDocEntry: number },
+  order: { sapDocType: OrderSapDocType; sapDocEntry: number; sapDocEntries?: number[] },
 ): FollowCheck {
   const flag = (reason: string): FollowCheck => ({
     ok: false,
@@ -172,8 +172,9 @@ export function checkFollowedDocument(
   }
   if (doc.cancelled) return flag(`${doc.kind} ${doc.displayNo} is cancelled in SAP`);
   if (doc.lines.length === 0) return flag(`${doc.kind} ${doc.displayNo} has no lines`);
+  const orderEntries = new Set(orderSapDocEntries(order));
   const foreign = doc.lines.find(
-    (line) => !line.basedOnOrderDoc || line.baseEntry !== order.sapDocEntry,
+    (line) => !line.basedOnOrderDoc || line.baseEntry == null || !orderEntries.has(line.baseEntry),
   );
   if (foreign) {
     return flag(
@@ -188,10 +189,13 @@ export function checkFollowedDocument(
 /**
  * Delivery status once a Copy To document lands on it. The first document dispatches
  * the delivery; a later one (partial copies) adds DIT units, so a fully accepted
- * delivery goes back to partly accepted. A rejected delivery is not reopened.
+ * delivery goes back to partly accepted. A rejected delivery is not reopened, except
+ * for an order split across several ITRs / SOs: rejecting everything on the first
+ * document must not lose the units still coming on the others.
  */
 export function deliveryStatusAfterFollow(
   current: string,
+  order: { splitOrder: boolean } = { splitOrder: false },
 ): "pending" | "partial" | null {
   switch (current) {
     case "approved":
@@ -200,6 +204,8 @@ export function deliveryStatusAfterFollow(
     case "partial":
     case "accepted":
       return "partial";
+    case "rejected":
+      return order.splitOrder ? "partial" : null;
     default:
       return null;
   }

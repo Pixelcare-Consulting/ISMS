@@ -31,6 +31,7 @@ import {
 } from "@/features/service-center-ops/services/sc-scope";
 import { requireAnyPermission, requirePermission } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/database/client";
+import { orderSapDocNumberText } from "@/features/orders/constants/order-sap-doc-type";
 
 function revalidateScOrders() {
   revalidatePath("/service-centers/orders");
@@ -135,9 +136,9 @@ export async function approveScOrderAction(orderId: string) {
   revalidateScOrders();
   const posted = await prisma.serviceCenterOrder.findFirst({
     where: { id: order.id, tenantId: session.user.tenantId },
-    select: { sapDocNum: true },
+    select: { sapDocNum: true, sapDocNums: true },
   });
-  return { success: true as const, sapDocNum: posted?.sapDocNum ?? null };
+  return { success: true as const, sapSoNum: posted ? orderSapDocNumberText(posted) : null };
 }
 
 export async function rejectScOrderAction(orderId: string, comment?: string) {

@@ -60,6 +60,7 @@ import {
 import { parseTablePageSize } from "@/components/data-table/table-page-size";
 import { requireAnyPermission } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/database/client";
+import { orderSapDocNumberText } from "@/features/orders/constants/order-sap-doc-type";
 
 function revalidateScLogistics() {
   revalidatePath("/service-centers/deliveries");
@@ -198,7 +199,7 @@ export async function getScDeliveryDetailAction(deliveryId: string) {
       location: delivery.serviceCenterLocation,
       status: delivery.statusCode ?? { code: "pending", name: "Pending", color: null },
       orderNumber: delivery.order?.orderNumber ?? null,
-      sapSoNum: delivery.order?.sapDocNum ?? null,
+      sapSoNum: delivery.order ? orderSapDocNumberText(delivery.order) : null,
       drNo: delivery.sapDocNo,
       drDate: delivery.sapDocDate?.toISOString() ?? null,
       /** A SAP DR from an SC order: its units can be rejected back to SAP. */

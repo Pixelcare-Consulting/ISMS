@@ -73,6 +73,7 @@ interface OrderDetailsDialogProps {
   reviewSnapshotAt?: string | Date | null;
   sapDocType?: OrderSapDocType | null;
   sapDocNum?: number | null;
+  sapDocNums?: number[];
   /** Shown as given; build it with formatOrderModeOfPayment. */
   modeOfPaymentLabel?: string | null;
   lines: OrderDetailsLine[];
@@ -143,6 +144,7 @@ export function OrderDetailsDialog({
   sapDocType = null,
   modeOfPaymentLabel = null,
   sapDocNum = null,
+  sapDocNums,
   lines,
   approvalLevels = [],
   permissions = [],
@@ -153,7 +155,7 @@ export function OrderDetailsDialog({
   const [editing, setEditing] = useState(false);
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const modelIds = useMemo(() => lines.map((line) => line.modelId), [lines]);
-  const sapDocument = orderSapDocumentFields({ sapDocType, sapDocNum });
+  const sapDocument = orderSapDocumentFields({ sapDocType, sapDocNum, sapDocNums });
   const worksheet = useOrderWorksheet({
     enabled: open,
     branchId,
