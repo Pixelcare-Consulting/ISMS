@@ -101,6 +101,21 @@ export const RELEASES: ReleaseNote[] = [
         description:
           "Check SAP follows every document of a split order, and a delivery rejected in full is reopened when more units are still coming on another document.",
       },
+      {
+        type: "fix",
+        description:
+          "Deliveries, pull-outs, their counts and the pull-out detail now show only the branches and warehouses in your area of responsibility.",
+      },
+      {
+        type: "improvement",
+        description:
+          "When you receive a Service Center delivery, you choose the receiving location.",
+      },
+      {
+        type: "fix",
+        description:
+          "Add and delete are refused on sale lines that were already returned or replaced through service.",
+      },
     ],
   },
   {
