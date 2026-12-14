@@ -1,5 +1,10 @@
 jest.mock("@/lib/database/client", () => ({
-  prisma: { sapIntegrationJob: { findMany: jest.fn(), updateMany: jest.fn(), count: jest.fn() } },
+  prisma: {
+    sapIntegrationJob: { findMany: jest.fn(), findFirst: jest.fn(), updateMany: jest.fn(), count: jest.fn() },
+    branchOrder: { findFirst: jest.fn() },
+    branchDelivery: { findMany: jest.fn() },
+    auditLog: { findMany: jest.fn() },
+  },
 }));
 
 import { prisma } from "@/lib/database/client";
@@ -93,5 +98,43 @@ describe("sapIntegrationRepository.countInFlight", () => {
     const cutoff = (where.updatedAt.gte as Date).getTime();
     expect(before - cutoff).toBeGreaterThanOrEqual(10 * 60 * 1000 - 50);
     expect(before - cutoff).toBeLessThan(10 * 60 * 1000 + 1000);
+  });
+});
+
+describe("sapIntegrationRepository.findJobSupportFields for a split order", () => {
+  it("lists every DocEntry and DocNum, the ITs found for it and the audit log", async () => {
+    const db = prisma as unknown as Record<string, Record<string, jest.Mock>>;
+    db.sapIntegrationJob.findFirst.mockResolvedValue({ referenceType: "BranchOrder", referenceId: "o1" });
+    db.branchOrder.findFirst.mockResolvedValue({
+      status: "approved",
+      orderType: "manual",
+      sapDocType: "ITR",
+      sapCardCode: null,
+      sapDocEntry: 11,
+      sapDocEntries: [11, 12],
+      sapDocNum: 101,
+      sapDocNums: [101, 102],
+      branch: { name: "Branch A", sapCode: "BA" },
+    });
+    db.branchDelivery.findMany.mockResolvedValue([
+      {
+        deliveryNo: "DLV-1",
+        sapDocuments: [
+          { docKind: "IT", displayNo: "5001", docEntry: 21, status: "APPLIED", serialCount: 30, error: null },
+          { docKind: "IT", displayNo: "5002", docEntry: 22, status: "FLAGGED", serialCount: 0, error: "cancelled in SAP" },
+        ],
+      },
+    ]);
+    db.auditLog.findMany.mockResolvedValue([{ action: "order.approved", createdAt: new Date("2026-12-14T07:30:00Z") }]);
+
+    const fields = await sapIntegrationRepository.findJobSupportFields("t1", "j1");
+    const byLabel = Object.fromEntries(fields.map((field) => [field.label, field.value]));
+
+    expect(byLabel["SAP DocEntries"]).toBe("11, 12");
+    expect(byLabel["SAP documents"]).toBe("2");
+    expect(byLabel["SAP DocNum"]).toBe("101, 102");
+    expect(byLabel["IT 5001 (DocEntry 21)"]).toBe("DLV-1; APPLIED; 30 serials");
+    expect(byLabel["IT 5002 (DocEntry 22)"]).toBe("DLV-1; FLAGGED; 0 serials; cancelled in SAP");
+    expect(byLabel["Audit log (latest 10)"]).toBe("2026-12-14 07:30 order.approved");
   });
 });
