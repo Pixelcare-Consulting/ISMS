@@ -86,6 +86,7 @@ import type { BranchOrderStatus, BranchOrderType } from "@prisma/client";
 
 import { auditService } from "@/features/audit/services/audit.service";
 import { notificationService } from "@/features/notifications/services/notification.service";
+import { MIXED_ORDER_BRAND_MESSAGE } from "@/features/orders/lib/open-branch-brand-order";
 import { orderRepository } from "@/features/orders/repositories/order.repository";
 import { closeOrderSapDocument } from "@/features/orders/services/order-sap-close";
 import { orderService } from "@/features/orders/services/order.service";
@@ -213,9 +214,21 @@ describe("order approval integrity", () => {
     expect(finalizeApproved).not.toHaveBeenCalled();
   });
 
-  it("approves more than requested and adds a model that was not requested", async () => {
+  it("refuses a model from another brand added at approval", async () => {
     findById.mockResolvedValue(reviewOrder());
     findOrderableModels.mockResolvedValue([{ id: "model-2", brandId: "brand-2" }]);
+
+    await expect(
+      orderService.approve("tenant-1", "user-1", "order-1", SP_STEPS, {
+        lineAdjustments: [{ modelId: "model-2", approvedQty: 3 }],
+      }),
+    ).rejects.toThrow(MIXED_ORDER_BRAND_MESSAGE);
+    expect(finalizeApproved).not.toHaveBeenCalled();
+  });
+
+  it("approves more than requested and adds a model that was not requested", async () => {
+    findById.mockResolvedValue(reviewOrder());
+    findOrderableModels.mockResolvedValue([{ id: "model-2", brandId: "brand-1" }]);
     completeSapPost();
 
     await orderService.approve("tenant-1", "user-1", "order-1", SP_STEPS, {
@@ -231,7 +244,7 @@ describe("order approval integrity", () => {
       "tenant-1",
       "order-1",
       expect.objectContaining({
-        brandId: null,
+        brandId: "brand-1",
         lines: [{ detailId: "detail-1", approvedQty: 6 }],
         addedLines: [{ modelId: "model-2", approvedQty: 3, spRemarks: "Added by SP" }],
       }),

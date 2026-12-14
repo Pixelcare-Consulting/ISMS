@@ -876,6 +876,10 @@ export function OrdersTable({
           orderType={detailsOrder.orderType as BranchOrderType}
           branchId={detailsOrder.branchId}
           branchName={detailsOrder.branch.name}
+          brandId={resolveOrderBrandId(
+            detailsOrder.brandId,
+            detailsOrder.details.map((d) => d.model.brandId),
+          )}
           status={detailsOrder.status as BranchOrderStatus}
           notes={detailsOrder.notes}
           attachments={detailsOrder.attachments ?? []}

@@ -10,16 +10,13 @@ import {
   type OrderSapDocType,
 } from "@/features/orders/constants/order-sap-doc-type";
 import {
-  canAccessOrderType,
   hasAnyOrderPermission,
   orderTypeAccessPermissions,
 } from "@/features/orders/constants/order-permissions";
-import {
-  canCancelApprovedOrder,
-  mayViewOrder,
-} from "@/features/orders/constants/order-workflow";
+import { canCancelApprovedOrder } from "@/features/orders/constants/order-workflow";
 import { DELIVERY_WORKFLOW_CODE } from "@/features/logistics/constants/workflow-codes";
 import { readLinePoNumber } from "@/features/orders/lib/line-po-number";
+import { mayOpenOrder } from "@/features/orders/lib/manual-special-order-scope";
 import { readOrderCreationSnapshot } from "@/features/orders/lib/order-creation-snapshot";
 import { orderRepository } from "@/features/orders/repositories/order.repository";
 import { orderAttachmentStoragePrefix } from "@/features/orders/utils/order-attachment-paths";
@@ -103,7 +100,12 @@ export async function getOrderHistoryDetail(
   orderType: BranchOrderType,
   orderId: string,
 ): Promise<OrderHistoryDetail | null> {
-  const session = await requireAnyPermission(orderTypeAccessPermissions(orderType));
+  // A Manual order saved as Special opens here for Manual viewers too; checked below.
+  const session = await requireAnyPermission(
+    orderType === "special"
+      ? [...orderTypeAccessPermissions("manual"), ...orderTypeAccessPermissions("special")]
+      : orderTypeAccessPermissions(orderType),
+  );
   const branchScope = await resolveOrderBranchScope(
     session.user.tenantId,
     session.user.id,
@@ -120,8 +122,9 @@ export async function getOrderHistoryDetail(
     case "manual":
     case "special":
       if (
-        !mayViewOrder({
+        !mayOpenOrder({
           orderType,
+          convertedFromType: order.convertedFromType,
           permissions: session.user.permissions,
           viewerUserId: session.user.id,
           createdById: order.createdById,
@@ -297,10 +300,10 @@ export async function getSubmittedOrderSummary(
   );
   if (!order) return null;
   if (order.orderType !== "manual" && order.orderType !== "special") return null;
-  if (!canAccessOrderType(session.user.permissions, order.orderType)) return null;
   if (
-    !mayViewOrder({
+    !mayOpenOrder({
       orderType: order.orderType,
+      convertedFromType: order.convertedFromType,
       permissions: session.user.permissions,
       viewerUserId: session.user.id,
       createdById: order.createdById,
@@ -373,12 +376,13 @@ export async function findViewableOrderAttachment(
       fileName: true,
       storagePath: true,
       mimeType: true,
-      order: { select: { orderType: true, branchId: true, createdById: true } },
+      order: {
+        select: { orderType: true, convertedFromType: true, branchId: true, createdById: true },
+      },
     },
   });
   if (!attachment) return null;
   const { order } = attachment;
-  if (!canAccessOrderType(viewer.permissions, order.orderType)) return null;
   const branchScope = await resolveOrderBranchScope(
     viewer.tenantId,
     viewer.userId,
@@ -386,8 +390,9 @@ export async function findViewableOrderAttachment(
   );
   if (branchScope !== null && !branchScope.includes(order.branchId)) return null;
   if (
-    !mayViewOrder({
+    !mayOpenOrder({
       orderType: order.orderType,
+      convertedFromType: order.convertedFromType,
       permissions: viewer.permissions,
       viewerUserId: viewer.userId,
       createdById: order.createdById,
@@ -417,12 +422,12 @@ export async function findViewableOrderAttachmentFile(
     select: {
       attachments: true,
       orderType: true,
+      convertedFromType: true,
       branchId: true,
       createdById: true,
     },
   });
   if (!order) return null;
-  if (!canAccessOrderType(viewer.permissions, order.orderType)) return null;
   const branchScope = await resolveOrderBranchScope(
     viewer.tenantId,
     viewer.userId,
@@ -430,8 +435,9 @@ export async function findViewableOrderAttachmentFile(
   );
   if (branchScope !== null && !branchScope.includes(order.branchId)) return null;
   if (
-    !mayViewOrder({
+    !mayOpenOrder({
       orderType: order.orderType,
+      convertedFromType: order.convertedFromType,
       permissions: viewer.permissions,
       viewerUserId: viewer.userId,
       createdById: order.createdById,

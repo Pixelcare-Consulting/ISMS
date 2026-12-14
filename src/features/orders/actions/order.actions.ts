@@ -372,12 +372,15 @@ export async function listModelsForOrderAction(
   branchId: string,
   orderType: BranchOrderType = "manual",
   status?: BranchOrderStatus,
+  /** The order's brand: only its models are offered. Saving checks the brand again. */
+  brandId?: string | null,
 ) {
   const session = await requireOrderLineEditor(orderType);
   return orderService.listModelsForOrder(
     session.user.tenantId,
     branchId,
     status ? lineEditOrderType(orderType, status) : orderType,
+    typeof brandId === "string" ? brandId : null,
   );
 }
 

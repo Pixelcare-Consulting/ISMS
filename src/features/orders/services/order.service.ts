@@ -359,6 +359,38 @@ async function assertManualSpecialCreateBrand(
   if (open) throw new Error(openBranchBrandOrderMessage(open));
 }
 
+/**
+ * A Manual or Special order is for one brand. A line added by an edit must be that brand,
+ * so a Team Leader editing a Sonique order cannot add a Devant SKU. Lines already on the
+ * order are left alone. No check when the order has no single brand (older mixed orders).
+ */
+async function assertEditKeepsOrderBrand(
+  tenantId: string,
+  order: {
+    orderType: BranchOrderType;
+    brandId: string | null;
+    details: { modelId: string; model: { brandId: string | null } }[];
+  },
+  nextLines: readonly { modelId: string }[],
+): Promise<void> {
+  if (!isManualOrSpecialOrder(order.orderType)) return;
+  const orderBrandId = resolveOrderBrandId(
+    order.brandId,
+    order.details.map((detail) => detail.model.brandId),
+  );
+  if (!orderBrandId) return;
+
+  const savedModelIds = new Set(order.details.map((detail) => detail.modelId));
+  const addedModelIds = [
+    ...new Set(nextLines.map((line) => line.modelId).filter((id) => !savedModelIds.has(id))),
+  ];
+  for (const modelId of addedModelIds) {
+    const model = await masterDataRepository.findModel(tenantId, modelId);
+    if (!model) throw new Error(`Model not found: ${modelId}`);
+    if (model.brandId !== orderBrandId) throw new Error(MIXED_ORDER_BRAND_MESSAGE);
+  }
+}
+
 /** SKUs on the lines being saved that are not on this branch's shelf plan. */
 async function offPlanogramLines(
   tenantId: string,
@@ -567,9 +599,12 @@ export const orderService = {
     tenantId: string,
     branchId: string,
     orderType: BranchOrderType,
+    /** The order's brand. Set, only that brand's models are offered. */
+    brandId?: string | null,
   ) {
+    const brand = brandId?.trim() || undefined;
     if (orderType === "special") {
-      const models = await masterDataRepository.listModels(tenantId);
+      const models = await masterDataRepository.listModels(tenantId, brand);
       return models
         .filter((m) => m.status === "active")
         .map((m) => ({
@@ -581,7 +616,11 @@ export const orderService = {
         }));
     }
 
-    const entries = await planogramRepository.listPlanogramModelsForOrder(tenantId, branchId);
+    const entries = await planogramRepository.listPlanogramModelsForOrder(
+      tenantId,
+      branchId,
+      brand,
+    );
     const stockCounts = await planogramRepository.countStockByBranchModels(
       tenantId,
       branchId,
@@ -772,6 +811,8 @@ export const orderService = {
       }
     }
 
+    await assertEditKeepsOrderBrand(tenantId, order, opts.details);
+
     const reclassify =
       isManualOrSpecialOrder(order.orderType) && !isClosedOrderStatus(order.status);
     let orderType = order.orderType;
@@ -822,6 +863,10 @@ export const orderService = {
         orderType,
         fromStatus: order.status,
         ...(reclassify ? { notes } : {}),
+        // Keep the first type it had, so the Manual list and its creator still find it.
+        ...(orderType !== order.orderType && !order.convertedFromType
+          ? { convertedFromType: order.orderType }
+          : {}),
         details,
       },
       {

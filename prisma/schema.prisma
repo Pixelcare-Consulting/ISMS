@@ -2406,6 +2406,10 @@ model BranchOrder {
   sapCardCode     String?           @map("sap_card_code")
   createdById     String            @map("created_by_id")
   approvedById    String?           @map("approved_by_id")
+  /// Type the order had before an edit changed it (a Manual order a Team Leader edited at
+  /// Pending SP is saved as Special). Null when the type never changed. Lets the Manual list
+  /// and the order's creator keep seeing the order after it becomes Special.
+  convertedFromType BranchOrderType? @map("converted_from_type")
   createdAt       DateTime          @default(now()) @map("created_at")
   updatedAt       DateTime          @updatedAt @map("updated_at")
 

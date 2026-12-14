@@ -62,6 +62,8 @@ interface OrderDetailsDialogProps {
   orderType: BranchOrderType;
   branchId: string;
   branchName: string;
+  /** The one brand the order is for. Edit offers only its SKUs. */
+  brandId?: string | null;
   status: BranchOrderStatus;
   notes?: string | null;
   attachments?: string[];
@@ -115,6 +117,7 @@ export function OrderDetailsDialog({
   orderType,
   branchId,
   branchName,
+  brandId = null,
   status,
   notes,
   attachments = [],
@@ -331,6 +334,7 @@ export function OrderDetailsDialog({
             orderNumber,
             branchId,
             branchName,
+            brandId,
             orderType,
             status,
             lines: lines.map((line) => ({

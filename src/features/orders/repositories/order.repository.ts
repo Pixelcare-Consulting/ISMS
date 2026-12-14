@@ -443,6 +443,7 @@ export const orderRepository = {
         id: true,
         orderNumber: true,
         orderType: true,
+        convertedFromType: true,
         status: true,
         branchId: true,
         notes: true,
@@ -720,6 +721,8 @@ export const orderRepository = {
       fromStatus: BranchOrderStatus;
       /** Set when Manual or Special lines are reclassified. Omitted leaves the note. */
       notes?: string | null;
+      /** Type before this save changed it. Omitted leaves the saved value. */
+      convertedFromType?: BranchOrderType;
       details: { modelId: string; quantity: number; amount?: number | null }[];
     },
     hooks?: {
@@ -800,6 +803,7 @@ export const orderRepository = {
       const classified = {
         orderType: data.orderType,
         ...(data.notes !== undefined ? { notes: data.notes } : {}),
+        ...(data.convertedFromType ? { convertedFromType: data.convertedFromType } : {}),
       };
 
       if (data.fromStatus !== "draft") {
