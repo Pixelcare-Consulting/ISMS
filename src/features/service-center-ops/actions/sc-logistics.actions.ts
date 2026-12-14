@@ -338,7 +338,7 @@ export async function cancelScDeliveryReturnAction(
 
 const acceptDeliverySchema = z.object({
   serialNumberIds: z.array(z.string().min(1)).min(1),
-  /** For a SAP DR delivery whose order named no location (the center has several). */
+  /** For a SAP DR delivery: where the units are received. Overrides the order's location. */
   serviceCenterLocationId: z.string().min(1).optional().nullable(),
 });
 
@@ -380,7 +380,10 @@ export async function acceptScDeliveryAction(
   }
 
   const fromSap = delivery.lines.length > 0;
-  const locationId = delivery.serviceCenterLocationId ?? (fromSap ? parsed.data.serviceCenterLocationId : null);
+  // A SAP DR delivery takes the location picked at receipt, else the one the order named.
+  const locationId = fromSap
+    ? (parsed.data.serviceCenterLocationId ?? delivery.serviceCenterLocationId)
+    : delivery.serviceCenterLocationId;
   if (!locationId) {
     return {
       error: fromSap
@@ -388,7 +391,7 @@ export async function acceptScDeliveryAction(
         : "Delivery has no service center location",
     };
   }
-  if (!delivery.serviceCenterLocationId) {
+  if (locationId !== delivery.serviceCenterLocationId) {
     const location = await prisma.serviceCenterLocation.findFirst({
       where: { id: locationId, serviceCenterId: delivery.serviceCenterId },
       select: { id: true },

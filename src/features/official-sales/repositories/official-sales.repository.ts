@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/database/client";
 import type { OfficialSalesImportRowStatus, Prisma } from "@prisma/client";
+import { SERVICE_DOCUMENT_TYPE_NAMES } from "@/features/sales/constants/process-return";
 
 export type OfficialSalesRowCreateInput = {
   serial: string;
@@ -465,6 +466,59 @@ export const officialSalesRepository = {
     }
 
     return this.findOpenSaleDetailBySerial(tenantId, serialNo, statusCodes);
+  },
+
+  /**
+   * True when the serial's sale line (matched by Trans # when given) finished a Service Return /
+   * Replacement that still covers the unit the line holds. Such a line keeps its Service
+   * Returned / Replaced status and must not be transacted by Official Sales.
+   */
+  async hasCompletedServiceReturn(
+    tenantId: string,
+    serialNo: string,
+    transactionNo?: string | null,
+  ): Promise<boolean> {
+    const txn = transactionNo?.trim();
+    const lines = await prisma.branchSalesTransactionDetail.findMany({
+      where: {
+        serialNumber: { tenantId, serialNo },
+        sale: { tenantId },
+        ...(txn
+          ? {
+              OR: [
+                { deliveryNo: txn },
+                { sale: { transactionNo: txn } },
+                { sale: { siTrans: txn } },
+              ],
+            }
+          : {}),
+        returnRequests: {
+          some: {
+            status: "completed",
+            documentType: {
+              OR: SERVICE_DOCUMENT_TYPE_NAMES.map((prefix) => ({
+                name: { startsWith: prefix, mode: "insensitive" as const },
+              })),
+            },
+          },
+        },
+      },
+      select: {
+        serialNumberId: true,
+        returnRequests: {
+          where: { status: "completed" },
+          select: { returnedSerialNumberId: true },
+        },
+      },
+    });
+    // A same-invoice replacement put a new unit on the line: that unit is not covered.
+    return lines.some((line) =>
+      line.returnRequests.some(
+        (request) =>
+          request.returnedSerialNumberId == null ||
+          request.returnedSerialNumberId === line.serialNumberId,
+      ),
+    );
   },
 
   /**
