@@ -68,6 +68,37 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.118.1",
+    date: "2026-12-14",
+    title: "Replacement units can be returned again, and a new ATR/ODRF form",
+    highlights: [
+      "A unit given as a replacement on the same invoice now shows as Sold and can be returned or replaced again.",
+      "The ATR/ODRF prints in the new Authorization to Return and Order & Delivery Request Form layouts.",
+    ],
+    changes: [
+      {
+        type: "improvement",
+        description:
+          "Every return or replacement request prints the Authorization to Return letter. A replacement also prints the Order & Delivery Request Form, with the Demand Planning/Logistics and Accounting copies on one page.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The forms carry a shared control number, the original purchase details, the replacement model, and a valid-until date 15 days after the request.",
+      },
+      {
+        type: "fix",
+        description:
+          "After a same-invoice replacement, the new unit on the sale line shows Sold or Official Sold instead of Replaced, and Request return is available for it again.",
+      },
+      {
+        type: "fix",
+        description:
+          "Request return now looks only at the unit on that line, so other items in the same sale can still be returned after one line was replaced.",
+      },
+    ],
+  },
+  {
     version: "0.118.0",
     date: "2026-12-14",
     title: "Downloadable P-Count report for all counts in a period",
@@ -88,6 +119,16 @@ export const RELEASES: ReleaseNote[] = [
       {
         type: "improvement",
         description: "The P-Count report list can now be filtered by dealer.",
+      },
+      {
+        type: "improvement",
+        description:
+          "My sales moved from Reports to Sales & Returns, under Sales Transactions. Old links still open it.",
+      },
+      {
+        type: "improvement",
+        description:
+          "My sales has its own checkbox in Roles, under Sales & Returns. Everyone who could open it before still can, and admins can now turn it on or off per role.",
       },
       {
         type: "improvement",

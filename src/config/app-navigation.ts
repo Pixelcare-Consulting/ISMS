@@ -301,6 +301,13 @@ export const appNavigation: NavEntry[] = [
             // Branch tab, and the Service Center tab for SC users.
             anyPermissions: ["sales.view", "sales.create", "sales.update", ...SC_SALES_ACCESS],
           },
+          {
+            href: "/sales/my-sales",
+            label: "My sales",
+            icon: ClipboardList,
+            // Its own Roles checkbox (MY_SALES_ACCESS), same as the page and the PDF.
+            anyPermissions: ["sales.my_sales.view"],
+          },
         ],
       },
       {
@@ -541,12 +548,6 @@ export const appNavigation: NavEntry[] = [
             href: "/reports/sales",
             label: "Sales & Returns",
             icon: Store,
-            anyPermissions: ["reports.view", "sales.create"],
-          },
-          {
-            href: "/reports/my-sales",
-            label: "My sales",
-            icon: ClipboardList,
             anyPermissions: ["reports.view", "sales.create"],
           },
           {

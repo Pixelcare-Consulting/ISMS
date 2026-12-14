@@ -4,10 +4,10 @@ import { z } from "zod";
 
 import { branchService } from "@/features/branches/services/branch.service";
 import { manilaDateTime, manilaDayWindow } from "@/features/orders/utils/manila-calendar";
-import { SALES_REPORT_ACCESS } from "@/features/reports/constants/report-access";
 import { resolveReportBranchScope } from "@/features/reports/lib/report-branch-scope";
 import { renderMySalesPdf } from "@/features/reports/services/my-sales-pdf";
 import { mySalesReportService } from "@/features/reports/services/my-sales-report.service";
+import { MY_SALES_ACCESS } from "@/features/sales/constants/my-sales-permissions";
 import { requireAnyPermission } from "@/lib/auth/permissions";
 import type { AppSession } from "@/lib/auth/session";
 
@@ -46,13 +46,13 @@ async function branchesInScope(session: AppSession) {
 }
 
 export async function listMySalesReportBranchesAction() {
-  const session = await requireAnyPermission([...SALES_REPORT_ACCESS]);
+  const session = await requireAnyPermission([...MY_SALES_ACCESS]);
   const branches = await branchesInScope(session);
   return branches.map((branch) => ({ id: branch.id, name: branch.name }));
 }
 
 export async function exportMySalesReportPdfAction(input: unknown) {
-  const session = await requireAnyPermission([...SALES_REPORT_ACCESS]);
+  const session = await requireAnyPermission([...MY_SALES_ACCESS]);
   const parsed = exportSchema.safeParse(input ?? {});
   if (!parsed.success) {
     return { error: "Pick a start date, and an end date on or after it." as const };

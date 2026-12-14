@@ -9,36 +9,59 @@ jest.mock("@react-pdf/renderer", () => ({
 
 import { renderToBuffer } from "@react-pdf/renderer";
 
+import {
+  composePermissionSlug,
+  getAppModuleById,
+  parsePermissionSlug,
+} from "@/config/app-modules";
 import { appNavigation, isNavSubGroup } from "@/config/app-navigation";
+import { MY_SALES_VIEW_SLUG } from "@/features/sales/constants/my-sales-permissions";
 import { resolveRouteTitle } from "@/config/route-titles";
 import { mySalesStatusText } from "@/features/reports/lib/my-sales-status";
 import { renderMySalesPdf } from "@/features/reports/services/my-sales-pdf";
 
 describe("My Sales report", () => {
-  it("is wired in navigation and route titles", () => {
-    const reportsGroup = appNavigation.find(
-      (entry) => entry.type === "group" && entry.label === "Reports",
+  function salesSubGroupOf(groupLabel: string) {
+    const group = appNavigation.find(
+      (entry) => entry.type === "group" && entry.label === groupLabel,
     );
-    expect(reportsGroup?.type).toBe("group");
-    if (!reportsGroup || reportsGroup.type !== "group") return;
+    if (!group || group.type !== "group") return null;
+    const sub = group.items.find((item) => isNavSubGroup(item) && item.label === "Sales");
+    return sub && isNavSubGroup(sub) ? sub : null;
+  }
 
-    const salesSubGroup = reportsGroup.items.find(
-      (item) => isNavSubGroup(item) && item.label === "Sales",
-    );
-    expect(salesSubGroup && isNavSubGroup(salesSubGroup)).toBe(true);
-    if (!salesSubGroup || !isNavSubGroup(salesSubGroup)) return;
-
-    const mySalesLink = salesSubGroup.items.find(
-      (link) => link.href === "/reports/my-sales",
-    );
-    expect(mySalesLink).toEqual(
+  it("sits under Sales & Returns, not Reports", () => {
+    const salesSubGroup = salesSubGroupOf("Sales & Returns");
+    expect(salesSubGroup).not.toBeNull();
+    expect(salesSubGroup?.items.find((link) => link.href === "/sales/my-sales")).toEqual(
       expect.objectContaining({
-        href: "/reports/my-sales",
+        href: "/sales/my-sales",
         label: "My sales",
-        anyPermissions: ["reports.view", "sales.create"],
+        anyPermissions: ["sales.my_sales.view"],
       }),
     );
-    expect(resolveRouteTitle("/reports/my-sales")).toBe("My sales");
+
+    const reportLinks = salesSubGroupOf("Reports")?.items ?? [];
+    expect(reportLinks.some((link) => link.label === "My sales")).toBe(false);
+    expect(resolveRouteTitle("/sales/my-sales")).toBe("My sales");
+  });
+
+  it("has its own Roles checkbox under Sales & Returns", () => {
+    const mySalesModule = getAppModuleById("my_sales");
+    expect(mySalesModule).toEqual(
+      expect.objectContaining({
+        area: "Sales & Returns",
+        route: "/sales/my-sales",
+        navPermission: MY_SALES_VIEW_SLUG,
+      }),
+    );
+    expect(composePermissionSlug("my_sales", "view")).toBe(MY_SALES_VIEW_SLUG);
+    expect(parsePermissionSlug(MY_SALES_VIEW_SLUG)).toEqual({
+      module: mySalesModule,
+      action: "view",
+    });
+    // Branch sales keeps its own slugs.
+    expect(parsePermissionSlug("sales.create").module?.id).toBe("sales");
   });
 
   it("maps status codes including Official Delete", () => {
