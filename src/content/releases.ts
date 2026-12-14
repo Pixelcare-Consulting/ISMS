@@ -119,6 +119,16 @@ export const RELEASES: ReleaseNote[] = [
         description:
           "The observations table and the downloaded report show the quantity, and the report still lists one observation per row.",
       },
+      {
+        type: "improvement",
+        description:
+          "In the observation window, the title and the Cancel and Create buttons stay in place while you scroll through the brands.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Each brand can be hidden to a one-line summary and shown again, or all at once. Adding a brand tucks away the ones already filled in.",
+      },
     ],
   },
   {
