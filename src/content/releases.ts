@@ -94,6 +94,11 @@ export const RELEASES: ReleaseNote[] = [
         description:
           "The Variance and Discrepancy report has a Status upon count column showing the status from the count file, such as STK, DU, or DEF.",
       },
+      {
+        type: "fix",
+        description:
+          "On Monthly SIR with All branches, the top right now always shows just Upload P-COUNT and View reports, whichever page of requests you are on. Pick a branch or open a request to see its count file buttons.",
+      },
     ],
   },
   {
