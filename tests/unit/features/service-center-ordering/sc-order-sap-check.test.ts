@@ -1,6 +1,8 @@
 import type { CurrentPlacement } from "@/features/inventory/services/serial-placement";
 import {
   blockedPlacementMessage,
+  drEntriesOfOrder,
+  isEverySalesOrderClosed,
   scDeliveryLocationId,
   scDeliveryNoForDr,
   scDeliverySettledStatus,
@@ -120,5 +122,25 @@ describe("summarizeScOrderSapCheck", () => {
       "No approved orders are waiting for a SAP delivery",
     );
     expect(summarizeScOrderSapCheck(base)).toEqual({ tone: "info", title: "No new SAP deliveries" });
+  });
+});
+
+describe("an SC order split across several SOs", () => {
+  it("collects the DRs of every SO once, even a DR copied from two of them", () => {
+    const drsBySo = new Map([
+      [1, [900]],
+      [2, [900, 901]],
+    ]);
+    expect(drEntriesOfOrder([1, 2, 3], drsBySo)).toEqual([900, 901]);
+  });
+
+  it("is finished only when SAP closed all of its SOs", () => {
+    const states = new Map([
+      [1, { closed: true }],
+      [2, { closed: false }],
+    ]);
+    expect(isEverySalesOrderClosed([1, 2], states)).toBe(false);
+    expect(isEverySalesOrderClosed([1, 3], states)).toBe(false);
+    expect(isEverySalesOrderClosed([1], states)).toBe(true);
   });
 });

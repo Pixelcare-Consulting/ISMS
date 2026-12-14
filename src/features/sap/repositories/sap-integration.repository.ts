@@ -12,6 +12,7 @@ import {
   resolvePagination,
   toPaginatedResult,
 } from "@/lib/shared/pagination";
+import { orderSapDocEntries, orderSapDocNumberText } from "@/features/orders/constants/order-sap-doc-type";
 
 export type SapJobListSort =
   | "jobType"
@@ -381,6 +382,67 @@ function supportDate(value: Date | null | undefined): string | null {
   return value.toISOString().slice(0, 10);
 }
 
+const SUPPORT_AUDIT_LIMIT = 10;
+
+/** One line per entry in a single field: the dialog keeps the line breaks. */
+function supportLines(label: string, lines: string[]): SapSupportField | null {
+  return supportField(label, lines.join("\n"));
+}
+
+/** An order split at 30 units lists every DocEntry; one document keeps the usual label. */
+function orderDocEntryFields(order: { sapDocEntry: number | null; sapDocEntries?: number[] }) {
+  const entries = orderSapDocEntries(order);
+  return [
+    supportField(entries.length > 1 ? "SAP DocEntries" : "SAP DocEntry", entries.join(", ")),
+    entries.length > 1 ? supportField("SAP documents", entries.length) : null,
+  ];
+}
+
+/** Latest audit entries of one record, newest first. */
+async function auditLogField(tenantId: string, entityType: string, entityId: string) {
+  const rows = await prisma.auditLog.findMany({
+    where: { tenantId, entityType, entityId },
+    orderBy: { createdAt: "desc" },
+    take: SUPPORT_AUDIT_LIMIT,
+    select: { action: true, createdAt: true },
+  });
+  return supportLines(
+    `Audit log (latest ${SUPPORT_AUDIT_LIMIT})`,
+    rows.map((row) => `${row.createdAt.toISOString().slice(0, 16).replace("T", " ")} ${row.action}`),
+  );
+}
+
+/**
+ * The ITs / DRs Check SAP found for branch deliveries, one line each with the units it
+ * brought (the serial log writes one "Dispatched in SAP" row per unit of that document).
+ */
+async function branchDeliveryDocumentFields(
+  tenantId: string,
+  where: { id?: string; orderId?: string },
+): Promise<Array<SapSupportField | null>> {
+  const deliveries = await prisma.branchDelivery.findMany({
+    where: { tenantId, ...where },
+    orderBy: { createdAt: "asc" },
+    select: {
+      deliveryNo: true,
+      sapDocuments: {
+        orderBy: { createdAt: "asc" },
+        select: { docKind: true, displayNo: true, docEntry: true, status: true, serialCount: true, error: true },
+      },
+    },
+  });
+  return deliveries.flatMap((delivery) =>
+    delivery.sapDocuments.map((doc) =>
+      supportField(
+        `${doc.docKind} ${doc.displayNo} (DocEntry ${doc.docEntry})`,
+        [`${delivery.deliveryNo}`, doc.status, `${doc.serialCount} serials`, doc.error]
+          .filter(Boolean)
+          .join("; "),
+      ),
+    ),
+  );
+}
+
 async function supportFieldsForReference(
   tenantId: string,
   referenceType: string,
@@ -400,8 +462,20 @@ async function supportFieldsForReference(
           sapDepartmentCode: true,
           sapCogsBranchCode: true,
           sapDocEntry: true,
+          sapDocEntries: true,
           sapDocNum: true,
+          sapDocNums: true,
           serviceCenter: { select: { name: true, sapCode: true } },
+          deliveries: {
+            orderBy: { createdAt: "asc" },
+            select: {
+              deliveryNo: true,
+              sapDocNo: true,
+              sapDocEntry: true,
+              statusCode: { select: { code: true } },
+              _count: { select: { lines: true } },
+            },
+          },
         },
       });
       if (!order) return [];
@@ -416,8 +490,17 @@ async function supportFieldsForReference(
         supportField("Branch code", order.sapBranchCode),
         supportField("Department code", order.sapDepartmentCode),
         supportField("COGS branch code", order.sapCogsBranchCode),
-        supportField("SAP DocEntry", order.sapDocEntry),
-        supportField("SAP DocNum", order.sapDocNum),
+        ...orderDocEntryFields(order),
+        supportField("SAP DocNum", orderSapDocNumberText(order)),
+        ...order.deliveries.map((delivery) =>
+          supportField(
+            `DR ${delivery.sapDocNo ?? "(no number)"} (DocEntry ${delivery.sapDocEntry ?? "none"})`,
+            [delivery.deliveryNo, delivery.statusCode?.code, `${delivery._count.lines} serials`]
+              .filter(Boolean)
+              .join("; "),
+          ),
+        ),
+        await auditLogField(tenantId, "ServiceCenterOrder", referenceId),
       ]);
     }
     case SAP_REFERENCE_TYPES.BranchOrder: {
@@ -429,7 +512,9 @@ async function supportFieldsForReference(
           sapDocType: true,
           sapCardCode: true,
           sapDocEntry: true,
+          sapDocEntries: true,
           sapDocNum: true,
+          sapDocNums: true,
           branch: { select: { name: true, sapCode: true } },
         },
       });
@@ -441,8 +526,10 @@ async function supportFieldsForReference(
         supportField("Order type", order.orderType),
         supportField("SAP doc type", order.sapDocType),
         supportField("Card code", order.sapCardCode),
-        supportField("SAP DocEntry", order.sapDocEntry),
-        supportField("SAP DocNum", order.sapDocNum),
+        ...orderDocEntryFields(order),
+        supportField("SAP DocNum", orderSapDocNumberText(order)),
+        ...(await branchDeliveryDocumentFields(tenantId, { orderId: referenceId })),
+        await auditLogField(tenantId, "BranchOrder", referenceId),
       ]);
     }
     case SAP_REFERENCE_TYPES.DeliveryReturnRequest: {
@@ -531,6 +618,7 @@ async function supportFieldsForReference(
         supportField("SAP date", supportDate(delivery.drDate)),
         supportField("Waybill", delivery.waybillNo),
         supportField("Courier", delivery.courierName),
+        ...(await branchDeliveryDocumentFields(tenantId, { id: referenceId })),
       ]);
     }
     case SAP_REFERENCE_TYPES.StockCountSession: {

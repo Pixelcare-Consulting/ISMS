@@ -1,6 +1,7 @@
 import type { BranchOrderStatus } from "@prisma/client";
 
 import { auditService } from "@/features/audit/services/audit.service";
+import { orderSapDocEntries } from "@/features/orders/constants/order-sap-doc-type";
 import { closeOrderSapDocument } from "@/features/orders/services/order-sap-close";
 import { SAP_REFERENCE_TYPES } from "@/features/sap/constants/sap-job-types";
 import { readSapPostResult } from "@/features/sap/services/sap-post-result";
@@ -201,7 +202,7 @@ export const scOrderService = {
     userId: string,
     orderId: string,
     onCancelled: (tx: Prisma.TransactionClient) => Promise<T>,
-  ): Promise<{ orderNumber: string; sapSoNum: number; after: T }> {
+  ): Promise<{ orderNumber: string; sapSoNum: string; after: T }> {
     const order = await prisma.serviceCenterOrder.findFirst({
       where: { id: orderId, tenantId },
       select: {
@@ -209,6 +210,7 @@ export const scOrderService = {
         orderNumber: true,
         status: true,
         sapDocEntry: true,
+        sapDocEntries: true,
         sapClosedAt: true,
         _count: { select: { deliveries: true } },
       },
@@ -223,9 +225,10 @@ export const scOrderService = {
 
     const sap = await closeOrderSapDocument(tenantId, {
       type: "SO",
-      docEntry: order.sapDocEntry,
+      docEntries: orderSapDocEntries(order),
       orderNumber: order.orderNumber,
     });
+    const sapSoNum = sap.docNums.join(", ");
     let after: T;
     try {
       after = await prisma.$transaction(async (tx) => {
@@ -244,15 +247,15 @@ export const scOrderService = {
             action: "sc_order.cancelled_after_approval",
             entityType: "ServiceCenterOrder",
             entityId: order.id,
-            metadata: { orderNumber: order.orderNumber, sapSoNum: sap.docNum, sapClosedNow: sap.closedNow },
+            metadata: { orderNumber: order.orderNumber, sapSoNum, sapClosedNow: sap.closedNow },
           },
         });
         return onCancelled(tx);
       });
     } catch (error) {
       const reason = error instanceof Error ? error.message : "unknown error";
-      throw new Error(`SO ${sap.docNum} is closed in SAP, but the order could not be cancelled in ISMS (${reason}). Try again.`);
+      throw new Error(`SO ${sapSoNum} is closed in SAP, but the order could not be cancelled in ISMS (${reason}). Try again.`);
     }
-    return { orderNumber: order.orderNumber, sapSoNum: sap.docNum, after };
+    return { orderNumber: order.orderNumber, sapSoNum, after };
   },
 };

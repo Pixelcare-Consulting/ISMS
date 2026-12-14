@@ -400,8 +400,8 @@ function ScServiceReturnDrawerContent({
                     <div className="flex flex-wrap items-center gap-2 text-sm">
                       <span className="font-mono">{detail.specialOrder.orderNumber}</span>
                       <OrderStatusBadge status={detail.specialOrder.status} />
-                      {detail.specialOrder.sapDocNum != null ? (
-                        <span className="text-muted-foreground">SAP SO {detail.specialOrder.sapDocNum}</span>
+                      {detail.specialOrder.sapSoNum != null ? (
+                        <span className="text-muted-foreground">SAP SO {detail.specialOrder.sapSoNum}</span>
                       ) : null}
                     </div>
                     {detail.status === "awaiting_stock" ? (

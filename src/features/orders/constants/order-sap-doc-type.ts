@@ -65,13 +65,30 @@ export interface OrderSapDocumentFields {
   number: string;
 }
 
+/**
+ * An order of more than 30 units is posted as several SAP documents: the plural columns list
+ * them all, the singular ones hold the first. Orders posted before the split have only the
+ * singular ones.
+ */
+export function orderSapDocEntries(order: { sapDocEntry: number | null; sapDocEntries?: number[] }): number[] {
+  if (order.sapDocEntries?.length) return order.sapDocEntries;
+  return order.sapDocEntry != null ? [order.sapDocEntry] : [];
+}
+
+/** "101, 102, 103", or null until SAP has posted the order. */
+export function orderSapDocNumberText(order: { sapDocNum: number | null; sapDocNums?: number[] }): string | null {
+  if (order.sapDocNums?.length) return order.sapDocNums.join(", ");
+  return order.sapDocNum != null ? String(order.sapDocNum) : null;
+}
+
 export function orderSapDocumentFields(order: {
   sapDocType: OrderSapDocType | null;
   sapDocNum: number | null;
+  sapDocNums?: number[];
 }): OrderSapDocumentFields {
   return {
     type: order.sapDocType ? SAP_ORDER_DOC_TYPE_LABELS[order.sapDocType] : "—",
     numberLabel: order.sapDocType ? `${order.sapDocType} no.` : "SAP document no.",
-    number: order.sapDocNum != null ? String(order.sapDocNum) : "—",
+    number: orderSapDocNumberText(order) ?? "—",
   };
 }
