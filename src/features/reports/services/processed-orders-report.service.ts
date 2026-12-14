@@ -40,7 +40,8 @@ function totalCbmText(cbm: { toString(): string } | number | null | undefined, q
   return (perUnit * qty).toFixed(4);
 }
 
-const SAP_DOC_REF = /^(ITR|SO)-(\d+)$/;
+/** `SO-97580`, or `SO-101, 102` for an order split at 30 units. */
+const SAP_DOC_REF = /^(ITR|SO)-(\d+(?:, \d+)*)$/;
 
 /** `ITR 12345` or `SO 97580`. Blank when SAP has no document. */
 export function processedOrderSapDocument(order: {
