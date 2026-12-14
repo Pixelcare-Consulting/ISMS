@@ -346,9 +346,13 @@ export function OverviewAnnouncementFeed({
     true,
   );
   const [phoneFiltersExpanded, setPhoneFiltersExpanded] = useState(false);
-  useLayoutEffect(() => {
+  // Close the phone filter when the layout switches to a phone. Adjusted while
+  // rendering rather than in an effect, so there is no extra render pass.
+  const [layoutWasMobile, setLayoutWasMobile] = useState(isMobile);
+  if (layoutWasMobile !== isMobile) {
+    setLayoutWasMobile(isMobile);
     if (isMobile) setPhoneFiltersExpanded(false);
-  }, [isMobile]);
+  }
   const filtersExpanded = isMobile ? phoneFiltersExpanded : storedFiltersExpanded;
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [expandedComments, setExpandedComments] = useState<Record<string, boolean>>(

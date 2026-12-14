@@ -1,6 +1,6 @@
 "use client";
 
-import { createColumnHelper } from "@tanstack/react-table";
+import { createColumnHelper, type RowSelectionState } from "@tanstack/react-table";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -67,7 +67,7 @@ interface PendingDecision {
   ids: string[];
 }
 
-type ReportSelection = Record<string, boolean>;
+type ReportSelection = RowSelectionState;
 
 const NO_DEFECT_PICTURE = "No picture was attached";
 const SEARCH_PLACEHOLDER = "Search serial, branch, model, or defect";
