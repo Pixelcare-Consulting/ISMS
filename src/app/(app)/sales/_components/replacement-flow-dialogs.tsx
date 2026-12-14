@@ -173,6 +173,7 @@ function ReplacementModelSerialFields({
   selectedAging,
   saleLineHint,
   requestedModelNote,
+  modelLocked,
   onModelChange,
   onSerialChange,
 }: {
@@ -185,6 +186,8 @@ function ReplacementModelSerialFields({
   saleLineHint: string | null;
   /** Shown when the requested model has no STK stock at this branch. */
   requestedModelNote: string | null;
+  /** The CSR entered a replacement model in the request, so it is fixed here. */
+  modelLocked: boolean;
   onModelChange: (value: string) => void;
   onSerialChange: (value: string) => void;
 }) {
@@ -198,7 +201,7 @@ function ReplacementModelSerialFields({
           onChange={onModelChange}
           placeholder={models.length === 0 ? "No stock at this branch" : "Select model…"}
           emptyMessage="No stock at this branch."
-          disabled={pending}
+          disabled={pending || modelLocked}
           popoverClassName="z-70"
         />
         {requestedModelNote ? (
@@ -263,6 +266,7 @@ export function ReplacementFlowDialogs({
   const [proofUploading, setProofUploading] = useState(false);
   const [saleLineHint, setSaleLineHint] = useState<string | null>(null);
   const [requestedModelNote, setRequestedModelNote] = useState<string | null>(null);
+  const [modelLocked, setModelLocked] = useState(false);
 
   useEffect(() => {
     if (!target || !choice) return;
@@ -277,6 +281,7 @@ export function ReplacementFlowDialogs({
       setAgedSerials([]);
       setSaleLineHint(null);
       setRequestedModelNote(null);
+      setModelLocked(false);
     });
     void (async () => {
       try {
@@ -310,6 +315,7 @@ export function ReplacementFlowDialogs({
         const requestedInStock =
           requested != null && nextModels.some((model) => model.id === requested.id);
         setModelId(requestedInStock ? requested.id : "");
+        setModelLocked(requestedInStock && Boolean(source.returnRequest?.replacementModelId));
         setRequestedModelNote(
           requested && !requestedInStock
             ? `${requested.label} has no STK stock at this branch. Pick another model.`
@@ -628,6 +634,7 @@ export function ReplacementFlowDialogs({
                   selectedAging={selectedAging}
                   saleLineHint={saleLineHint}
                   requestedModelNote={requestedModelNote}
+                  modelLocked={modelLocked}
                   onModelChange={setModelId}
                   onSerialChange={setSerialId}
                 />
@@ -701,6 +708,7 @@ export function ReplacementFlowDialogs({
                   selectedAging={selectedAging}
                   saleLineHint={saleLineHint}
                   requestedModelNote={requestedModelNote}
+                  modelLocked={modelLocked}
                   onModelChange={setModelId}
                   onSerialChange={setSerialId}
                 />

@@ -893,7 +893,7 @@ export const scServiceReturnService = {
     if (!odrfCodeId) throw new Error("Status code not configured: inventory_system/ODRF");
 
     const actionLabel = payload.actionType === "replacement" ? "Replacement" : "Return";
-    const summaryNote = `[${actionLabel} requested] ${checked.documentType.name} · ${payload.stockStatusCode} · ${checked.problemDescriptionText}`;
+    const summaryNote = `[${actionLabel} requested] SN ${line.serialNumber?.serialNo ?? TO_FOLLOW_SERIAL_LABEL} · ${checked.documentType.name} · ${payload.stockStatusCode} · ${checked.problemDescriptionText}`;
     const scName = scLabel(center);
     // The customer the CSR typed in Process Return (prefilled from the sale) is the one the
     // service center deals with, so the SC copy and the ATR/ODRF carry it.
@@ -1174,7 +1174,7 @@ export const scServiceReturnService = {
     if (!odrfCodeId) throw new Error("Status code not configured: inventory_system/ODRF");
 
     const actionLabel = payload.actionType === "replacement" ? "Replacement" : "Return";
-    const summaryNote = `[${actionLabel} requested] ${checked.documentType.name} · ${payload.stockStatusCode} · ${checked.problemDescriptionText}`;
+    const summaryNote = `[${actionLabel} requested] SN ${line.serialNumber?.serialNo ?? TO_FOLLOW_SERIAL_LABEL} · ${checked.documentType.name} · ${payload.stockStatusCode} · ${checked.problemDescriptionText}`;
     const scName = scLabel(sale.serviceCenter);
     const customerName = payload.customerDealerBranch?.trim() || sale.customerName;
 
