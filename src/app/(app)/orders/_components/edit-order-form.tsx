@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import type { BranchOrderStatus } from "@prisma/client";
 
 import { AdditionalItemDialog } from "@/app/(app)/orders/_components/additional-item-dialog";
+import { STICKY_ORDER_HEADER_CLASS } from "@/app/(app)/orders/_components/sticky-order-header";
 import {
   OrderWorksheet,
   OrderWorksheetAsideSummary,
@@ -232,7 +233,10 @@ export function EditOrderForm({
     const brands = worksheet?.brands ?? [];
     return order.brandId ? brands.filter((brand) => brand.id === order.brandId) : brands;
   }, [order.brandId, worksheet]);
-  const activeBrandId = order.brandId ?? brandFilter;
+  // A mixed-brand order (saved before one brand per order) starts on its first line's brand.
+  const firstLineBrandId =
+    worksheet?.lines.find((line) => orderModelIds.includes(line.modelId))?.brandId ?? "";
+  const activeBrandId = order.brandId ?? (brandFilter || firstLineBrandId);
 
   const projectedLines = useMemo(
     () => (worksheet ? projectWorksheetLines(sheetLines, drafts, sheetType, "create") : []),
@@ -393,6 +397,7 @@ export function EditOrderForm({
 
   return (
     <div className="space-y-6">
+      <div className={STICKY_ORDER_HEADER_CLASS}>
       <header className="flex flex-col gap-4 rounded-xl bg-sidebar px-5 py-5 text-sidebar-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
@@ -420,6 +425,7 @@ export function EditOrderForm({
           </Button>
         </div>
       </header>
+      </div>
       <div className="rounded-xl border border-border/70 bg-card shadow-sm">
         <div className="space-y-8 p-4 sm:p-6">
           <section className="space-y-5">
