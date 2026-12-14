@@ -45,6 +45,9 @@ function resolveInventoryDescription(pathname: string): string {
   if (pathname.startsWith("/inventory/v2")) {
     return "Start with branches that need attention, open a branch, then mark display units or send defects for approval. Branch Inventory stays as it is.";
   }
+  if (pathname.startsWith("/inventory/defect-approvals")) {
+    return "Pending defect reports for your branches. Approve marks the unit defective. Reject leaves the unit as it is.";
+  }
   return "Serialized units by branch.";
 }
 

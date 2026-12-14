@@ -57,6 +57,8 @@ export interface OrderRecordLine {
   unitCbm: number | null;
   note: string | null;
   spNote: string | null;
+  /** Purchase order number for this model. Null when there is none. */
+  poNumber?: string | null;
   /** Supply Planning's approved qty. Null until the order is approved. */
   approvedQty?: number | null;
 }

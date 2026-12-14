@@ -408,7 +408,7 @@
                 "Ident": "StiInteraction"
               },
               "Text": {
-                "Value": "Condition"
+                "Value": "Serial Status"
               },
               "VertAlignment": "Center",
               "Font": "Geist;7;Bold;",

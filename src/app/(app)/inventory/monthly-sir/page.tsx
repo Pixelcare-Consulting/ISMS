@@ -51,11 +51,18 @@ export default async function MonthlySirPage({
   ]);
   const allowanceBranchId = params.branch || branches[0]?.id || "";
   const allowanceResult = allowanceBranchId
-    ? await getPcountUploadAllowanceAction({ branchId: allowanceBranchId })
+    ? await getPcountUploadAllowanceAction({
+        branchId: allowanceBranchId,
+        month: month || undefined,
+      })
     : null;
   const initialAllowance =
     allowanceResult && !("error" in allowanceResult)
       ? allowanceResult.allowance
+      : null;
+  const initialOpenPcountBlocker =
+    allowanceResult && !("error" in allowanceResult)
+      ? allowanceResult.openPcountBlocker
       : null;
 
   return (
@@ -66,6 +73,7 @@ export default async function MonthlySirPage({
       capabilities={resolveMonthlySirCapabilities(session.user.permissions)}
       initialAllowance={initialAllowance}
       initialAllowanceBranchId={allowanceBranchId}
+      initialOpenPcountBlocker={initialOpenPcountBlocker}
       summary={requests.summary}
       month={month}
       q={q}

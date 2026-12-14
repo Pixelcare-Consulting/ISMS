@@ -34,8 +34,17 @@ function teamLeaderWhere(orderWhere: Record<string, unknown>) {
         some: {
           role: {
             tenantId: "tenant-1",
-            slug: "tl",
             deletedAt: null,
+            OR: [
+              { slug: "tl" },
+              { name: { contains: "team leader", mode: "insensitive" } },
+              {
+                slug: { notIn: ["super_admin", "tenant_admin"] },
+                rolePermissions: {
+                  some: { permission: { slug: "orders.auto_replenish.approve_tl" } },
+                },
+              },
+            ],
           },
         },
       },

@@ -343,7 +343,7 @@ function Field({
   return (
     <div className={cn("min-w-0", className)}>
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className={cn("mt-0.5 break-words", mono && "font-mono text-xs")}>{value}</dd>
+      <dd className={cn("mt-0.5 whitespace-pre-line break-words", mono && "font-mono text-xs")}>{value}</dd>
     </div>
   );
 }

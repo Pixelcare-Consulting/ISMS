@@ -354,12 +354,13 @@ export const planogramRepository = {
     });
   },
 
-  listPlanogramModelsForOrder(tenantId: string, branchId: string) {
+  /** `brandId` set: only that brand's models (an order is for one brand). */
+  listPlanogramModelsForOrder(tenantId: string, branchId: string, brandId?: string) {
     return prisma.branchPlanogram.findMany({
       where: {
         tenantId,
         branchId,
-        model: { status: "active" },
+        model: { status: "active", ...(brandId ? { brandId } : {}) },
       },
       include: {
         model: { select: { id: true, skuCode: true, name: true, status: true } },

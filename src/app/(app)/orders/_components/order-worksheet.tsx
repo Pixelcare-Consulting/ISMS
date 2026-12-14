@@ -68,6 +68,7 @@ import {
   type OrderWorksheetLine,
   type OrderWorksheetSummary,
 } from "@/features/orders/types/order-analytics";
+import { SAP_LINE_PO_NUMBER_MAX } from "@/features/sap/constants/sap-line-fields";
 import {
   type DataTableColumn,
   type DataTableColumnMeta,
@@ -99,6 +100,8 @@ const WORKSHEET_COLUMN_HELP = {
   note: "Remark from the person who created the order.",
   spNote:
     "Remark from Supply Planning for this line. Only filled while Supply Planning is reviewing.",
+  poNumber:
+    "The purchase order number for this model, sent on the SAP transfer or sales order. Leave it blank if there is none.",
   details:
     "Opens the rest of the stock picture, such as incoming, open orders, defective, and pull-out.",
   skuCode: "Model code on this order.",
@@ -137,6 +140,7 @@ export interface OrderWorksheetProps {
   onRemarksChange?: (modelId: string, remarks: string) => void;
   onApprovedQtyChange?: (modelId: string, quantity: number) => void;
   onSpRemarksChange?: (modelId: string, remarks: string) => void;
+  onPoNumberChange?: (modelId: string, poNumber: string) => void;
   onRemoveAdditional?: (modelId: string) => void;
   /** Create-mode control on the right of the filter row. Hidden on view and review. */
   filterAction?: ReactNode;
@@ -181,6 +185,7 @@ export function OrderWorksheet({
   onRemarksChange,
   onApprovedQtyChange,
   onSpRemarksChange,
+  onPoNumberChange,
   onRemoveAdditional,
   filterAction,
   footer,
@@ -241,6 +246,7 @@ export function OrderWorksheet({
       onRemarksChange,
       onApprovedQtyChange,
       onSpRemarksChange,
+      onPoNumberChange,
       onRemoveAdditional,
       columnSet,
       brandSalesQty,
@@ -251,6 +257,7 @@ export function OrderWorksheet({
       columnSet,
       mode,
       onApprovedQtyChange,
+      onPoNumberChange,
       onRemarksChange,
       onRemoveAdditional,
       onRequestedQtyChange,
@@ -359,7 +366,7 @@ export function OrderWorksheet({
               rows={pageSlice.rows}
               columns={columns}
               sections={sections}
-              minWidth={columnSet === "supply-planning" ? "72rem" : undefined}
+              minWidth={columnSet === "supply-planning" ? "79rem" : undefined}
             />
             <div className="shrink-0">
               <TablePagination
@@ -1092,6 +1099,7 @@ interface WorksheetGridContextValue {
   onRemarksChange?: OrderWorksheetProps["onRemarksChange"];
   onApprovedQtyChange?: OrderWorksheetProps["onApprovedQtyChange"];
   onSpRemarksChange?: OrderWorksheetProps["onSpRemarksChange"];
+  onPoNumberChange?: OrderWorksheetProps["onPoNumberChange"];
   onRemoveAdditional?: OrderWorksheetProps["onRemoveAdditional"];
 }
 
@@ -1267,6 +1275,12 @@ function supplyPlanningColumns(
       header: () => <WorksheetHeader label="Remarks" help={WORKSHEET_COLUMN_HELP.note} />,
       meta: fitColumn("7rem", undefined, "top"),
       cell: ReadOnlyRemarksColumnCell,
+    },
+    {
+      id: "poNumber",
+      header: () => <WorksheetHeader label="PO#" help={WORKSHEET_COLUMN_HELP.poNumber} />,
+      meta: fitColumn("6.75rem", undefined, "top"),
+      cell: PoNumberColumnCell,
     },
     {
       id: "cbm",
@@ -1535,6 +1549,17 @@ function SuggestedQtyColumnCell({ row }: WorksheetBodyCellProps) {
 
 function ReadOnlyRemarksColumnCell({ row }: WorksheetBodyCellProps) {
   return <RemarkText value={row.original.remarks} />;
+}
+
+function PoNumberColumnCell({ row }: WorksheetBodyCellProps) {
+  const { spRemarksEditable, onPoNumberChange } = useWorksheetGrid();
+  return (
+    <PoNumberCell
+      row={row.original}
+      editable={spRemarksEditable}
+      onPoNumberChange={onPoNumberChange}
+    />
+  );
 }
 
 /** Stays on the request; only Total CBM follows the approved qty. */
@@ -2100,6 +2125,38 @@ function RemarksCell({
   }
 }
 
+function PoNumberCell({
+  row,
+  editable,
+  onPoNumberChange,
+}: {
+  row: ProjectedWorksheetLine;
+  editable: boolean;
+  onPoNumberChange?: OrderWorksheetProps["onPoNumberChange"];
+}) {
+  const value = row.poNumber;
+  const tooLong = value.trim().length > SAP_LINE_PO_NUMBER_MAX;
+  if (!editable) return <RemarkText value={value} />;
+  return (
+    <div className="space-y-1">
+      <Input
+        value={value}
+        maxLength={SAP_LINE_PO_NUMBER_MAX}
+        placeholder="Optional"
+        aria-label={`PO number for ${row.skuCode}`}
+        aria-invalid={tooLong || undefined}
+        className="h-8 w-full min-w-0 px-2 text-sm"
+        onChange={(event) => onPoNumberChange?.(row.modelId, event.target.value)}
+      />
+      {tooLong ? (
+        <p className="text-xs text-destructive">
+          PO# can be at most {SAP_LINE_PO_NUMBER_MAX} characters.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function SpRemarksCell({
   row,
   editable,
@@ -2201,7 +2258,6 @@ export function SupplyPlanningFigures({
       hint: "This month",
     },
     { label: "Computed DII", value: dii.value, hint: dii.hint },
-    { label: "Target DII", value: formatTargetDii(figures.targetDiiDays), hint: "Branch quota" },
     {
       label: "Inventory amount",
       value: formatPeso(figures.inventoryAmount),

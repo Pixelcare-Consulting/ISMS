@@ -6,6 +6,7 @@ interface PcountReportPageProps {
   searchParams: Promise<{
     page?: string;
     branchId?: string;
+    dealerId?: string;
     from?: string;
     to?: string;
     sort?: string;
@@ -24,6 +25,7 @@ export default async function PcountReportPage({
   const sessions = await listPcountReportAction({
     page,
     branchId: params.branchId,
+    dealerId: params.dealerId,
     from: params.from,
     to: params.to,
     sort: params.sort,
@@ -34,6 +36,7 @@ export default async function PcountReportPage({
     <PcountReportPanel
       sessions={sessions}
       currentBranchId={params.branchId}
+      currentDealerId={params.dealerId}
       currentFrom={params.from}
       currentTo={params.to}
       currentSort={params.sort}

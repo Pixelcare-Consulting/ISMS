@@ -22,6 +22,7 @@ describe("toClientOrderListItem", () => {
           approvedQty: 1,
           remarks: null,
           spRemarks: "Line note from SP",
+          poNumber: " PO-100 ",
           amount: new Decimal("180000.00"),
           model: {
             id: "model-1",
@@ -49,6 +50,7 @@ describe("toClientOrderListItem", () => {
         approvedQty: 1,
         remarks: null,
         spRemarks: "Line note from SP",
+        poNumber: "PO-100",
         model: {
           id: "model-1",
           skuCode: "SKU-1",
@@ -86,5 +88,6 @@ describe("toClientOrderListItem", () => {
     });
 
     expect(client.details[0]?.onPlanogram).toBe(false);
+    expect(client.details[0]?.poNumber).toBeNull();
   });
 });

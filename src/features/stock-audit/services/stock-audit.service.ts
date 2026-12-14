@@ -791,6 +791,7 @@ export const stockAuditService = {
     isUnrestricted: boolean,
     filters?: {
       branchId?: string;
+      dealerId?: string;
       from?: Date;
       to?: Date;
       page?: number;
@@ -819,6 +820,7 @@ export const stockAuditService = {
       {
         branchIds,
         branchId: filters?.branchId,
+        dealerId: filters?.dealerId,
         from: filters?.from,
         to: filters?.to,
       },

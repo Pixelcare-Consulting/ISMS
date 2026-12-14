@@ -293,13 +293,20 @@ export function ReplacementFlowDialogs({
           toast.error(sale.error);
           return;
         }
-        setSaleLineHint(saleLineHintFromDetails(sale));
+        // The request being replaced, not the sale's latest one (lines can be open in parallel).
+        const source: ReplacementSaleSource = {
+          returnRequest:
+            sale.openReturnRequests.find((row) => row.id === target.returnRequestId) ??
+            sale.returnRequest,
+          lines: sale.lines,
+        };
+        setSaleLineHint(saleLineHintFromDetails(source));
         const nextModels = lookups.models.map((model) => ({
           id: model.id,
           label: model.name,
         }));
         setModels(nextModels);
-        const requested = requestedReplacementModel(sale);
+        const requested = requestedReplacementModel(source);
         const requestedInStock =
           requested != null && nextModels.some((model) => model.id === requested.id);
         setModelId(requestedInStock ? requested.id : "");

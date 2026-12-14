@@ -41,6 +41,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { LoadingModal } from "@/components/ui/loading-modal";
 import { matchesTableSearch } from "@/utils/match-table-search";
+import { orderSapDocNumberText } from "@/features/orders/constants/order-sap-doc-type";
 
 type OrderRow = Awaited<ReturnType<typeof listScOrdersAction>>["items"][number];
 type CenterOption = Awaited<ReturnType<typeof listScCentersForOpsAction>>[number];
@@ -138,7 +139,7 @@ export function ScOrdersPanel({
           row.serviceCenter.name,
           BRANCH_ORDER_STATUS_LABELS[row.status],
           row.poNumber ?? "",
-          row.sapDocNum != null ? String(row.sapDocNum) : "",
+          orderSapDocNumberText(row) ?? "",
           ...row.deliveries.map((delivery) => delivery.sapDocNo ?? ""),
         ]),
       ),
@@ -177,8 +178,8 @@ export function ScOrdersPanel({
             return;
           }
           toast.success(
-            result.sapDocNum != null
-              ? `Approved. SO ${result.sapDocNum} created in SAP`
+            result.sapSoNum != null
+              ? `Approved. SO ${result.sapSoNum} created in SAP`
               : "Order approved and posted to SAP",
           );
         } else if (decision.action === "cancel") {
@@ -240,7 +241,7 @@ export function ScOrdersPanel({
         id: "so",
         header: "SO no.",
         enableSorting: false,
-        cell: ({ row }) => row.original.sapDocNum ?? "—",
+        cell: ({ row }) => orderSapDocNumberText(row.original) ?? "—",
         meta: { className: "tabular-nums" },
       }),
       orderColumn.display({

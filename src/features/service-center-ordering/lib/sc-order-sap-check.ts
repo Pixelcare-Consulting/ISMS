@@ -16,6 +16,18 @@ export const SC_SAP_CHECK_ORDERS_PER_RUN = 100;
 /** SOs whose DRs are looked up in one SAP call. */
 export const SC_SAP_CHECK_BATCH = 20;
 
+/** DRs copied from any of the order's SOs. One DR can be copied from two of them. */
+export function drEntriesOfOrder(soEntries: readonly number[], drsBySo: ReadonlyMap<number, number[]>): number[] {
+  return [...new Set(soEntries.flatMap((entry) => drsBySo.get(entry) ?? []))];
+}
+
+export function isEverySalesOrderClosed(
+  soEntries: readonly number[],
+  states: ReadonlyMap<number, { closed: boolean }>,
+): boolean {
+  return soEntries.every((entry) => states.get(entry)?.closed === true);
+}
+
 /** The ISMS delivery number for a DR: DocEntry is unique per DR, so the number is too. */
 export function scDeliveryNoForDr(docEntry: number): string {
   return `SCD-DR${docEntry}`;

@@ -301,6 +301,13 @@ export const appNavigation: NavEntry[] = [
             // Branch tab, and the Service Center tab for SC users.
             anyPermissions: ["sales.view", "sales.create", "sales.update", ...SC_SALES_ACCESS],
           },
+          {
+            href: "/sales/my-sales",
+            label: "My sales",
+            icon: ClipboardList,
+            // Its own Roles checkbox (MY_SALES_ACCESS), same as the page and the PDF.
+            anyPermissions: ["sales.my_sales.view"],
+          },
         ],
       },
       {
@@ -369,6 +376,13 @@ export const appNavigation: NavEntry[] = [
             icon: ClipboardCheck,
             permission: "inventory.view",
             countBadgeKey: "branchInventoryV2Updates",
+          },
+          {
+            href: "/inventory/defect-approvals",
+            label: "Defect approvals",
+            icon: ClipboardList,
+            permission: "inventory.defect.approve",
+            badge: "new",
           },
           {
             href: "/inventory/monthly-sir",

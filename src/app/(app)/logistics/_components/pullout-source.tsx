@@ -79,7 +79,7 @@ export interface PulloutSource {
     }) => Promise<{ error?: string; id?: string; pulloutNo?: string }>;
     uploadAttachment: (formData: FormData) => Promise<ActionResult>;
     approveLine: (pulloutId: string, serialNumberId: string) => Promise<ActionResult>;
-    deleteLine: (pulloutId: string, serialNumberId: string) => Promise<ActionResult>;
+    deleteLine: (pulloutId: string, serialNumberId: string, remarks: string) => Promise<ActionResult>;
     approve: (pulloutId: string) => Promise<ActionResult>;
     reject: (pulloutId: string) => Promise<ActionResult>;
     updateList: (pulloutId: string, input: unknown) => Promise<ActionResult>;
@@ -124,7 +124,8 @@ export const BRANCH_PULLOUT_SOURCE: PulloutSource = {
     create: ({ placeId, ...rest }) => createPulloutAction({ ...rest, branchId: placeId }),
     uploadAttachment: (formData) => uploadPulloutAttachmentAction(formData),
     approveLine: (pulloutId, serialNumberId) => approvePulloutLineAction(pulloutId, serialNumberId),
-    deleteLine: (pulloutId, serialNumberId) => deletePulloutLineAction(pulloutId, serialNumberId),
+    deleteLine: (pulloutId, serialNumberId, remarks) =>
+      deletePulloutLineAction(pulloutId, serialNumberId, remarks),
     approve: (pulloutId) => approvePulloutTlAction(pulloutId),
     reject: (pulloutId) => rejectPulloutAction(pulloutId),
     updateList: (pulloutId, input) => updatePulloutListAction(pulloutId, input),

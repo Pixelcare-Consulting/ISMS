@@ -57,9 +57,9 @@ export function SalesReportPanel() {
     <div className="space-y-4">
       <div className="max-w-xl space-y-4 rounded-xl border bg-card p-4 shadow-sm sm:p-6">
         <p className="text-sm text-muted-foreground">
-          One row per sale line, including the sales that used to be under My sales. Leave the branch
-          on all of your branches, or pick one. The preview and the CSV use the same sale columns.
-          The CSV also includes dealer, delivery, and area details.
+          One row per sale line. Leave the branch on all of your branches, or pick one. The preview
+          and the CSV use the same sale columns. The CSV also includes dealer, delivery, and area
+          details.
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">

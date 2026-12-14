@@ -112,12 +112,22 @@ describe("pull-out approvals", () => {
   it("keeps a declined unit in the trail after its line is deleted", async () => {
     setUp("pending_tl", "RSV", [{ id: "s1" }, { id: "s2" }]);
 
-    await pulloutPostingService.deleteLine(actor, "p1", "s1");
+    await pulloutPostingService.deleteLine(actor, "p1", "s1", "  Wrong unit picked  ");
 
     expect(mockTx.branchPulloutLine.deleteMany).toHaveBeenCalled();
     expect(decisions()).toEqual([
       { step: "TL_APPROVAL", serialNumberIds: ["s1"], status: "REJECTED" },
     ]);
+    expect(mockTx.inventoryApproval.updateMany.mock.calls[0][0].data.remarks).toBe("Wrong unit picked");
+  });
+
+  it("refuses to reject a unit without a reason", async () => {
+    setUp("pending_tl", "RSV", [{ id: "s1" }, { id: "s2" }]);
+
+    await expect(pulloutPostingService.deleteLine(actor, "p1", "s1", "   ")).rejects.toThrow(
+      "Enter the reason",
+    );
+    expect(mockTx.branchPulloutLine.deleteMany).not.toHaveBeenCalled();
   });
 
   it("rejects every unit when the Team Leader rejects the pull-out", async () => {

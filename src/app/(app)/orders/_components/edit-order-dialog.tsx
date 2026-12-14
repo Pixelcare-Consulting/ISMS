@@ -43,6 +43,8 @@ export interface EditableOrder {
   orderNumber: string;
   branchId: string;
   branchName: string;
+  /** The one brand the order is for. Only its SKUs can be added. Null for older mixed orders. */
+  brandId: string | null;
   orderType: BranchOrderType;
   /** Draft saves move into review; Pending SP saves stay with Supply Planning. */
   status: BranchOrderStatus;
@@ -73,7 +75,7 @@ export function EditOrderDialog({
     let cancelled = false;
     void (async () => {
       const [modelRows, windowRes] = await Promise.all([
-        listModelsForOrderAction(order.branchId, order.orderType, order.status),
+        listModelsForOrderAction(order.branchId, order.orderType, order.status, order.brandId),
         checkOrderWindowAction(order.branchId, order.orderType, order.status),
       ]);
       if (cancelled) return;
@@ -84,7 +86,7 @@ export function EditOrderDialog({
     return () => {
       cancelled = true;
     };
-  }, [order.branchId, order.orderType, order.status]);
+  }, [order.branchId, order.brandId, order.orderType, order.status]);
 
   function setQty(modelId: string, quantity: number) {
     setLines((prev) => prev.map((l) => (l.modelId === modelId ? { ...l, quantity } : l)));

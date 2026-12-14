@@ -44,6 +44,7 @@ export interface OrderDetailsLine {
   approvedQty?: number | null;
   remarks?: string | null;
   spRemarks?: string | null;
+  poNumber?: string | null;
 }
 
 export interface OrderDetailsApproval {
@@ -61,6 +62,8 @@ interface OrderDetailsDialogProps {
   orderType: BranchOrderType;
   branchId: string;
   branchName: string;
+  /** The one brand the order is for. Edit offers only its SKUs. */
+  brandId?: string | null;
   status: BranchOrderStatus;
   notes?: string | null;
   attachments?: string[];
@@ -70,6 +73,7 @@ interface OrderDetailsDialogProps {
   reviewSnapshotAt?: string | Date | null;
   sapDocType?: OrderSapDocType | null;
   sapDocNum?: number | null;
+  sapDocNums?: number[];
   /** Shown as given; build it with formatOrderModeOfPayment. */
   modeOfPaymentLabel?: string | null;
   lines: OrderDetailsLine[];
@@ -86,6 +90,21 @@ function submittedOrderHref(orderType: BranchOrderType, orderId: string): string
     case "manual":
     case "special":
       return `/orders/manual/submitted/${orderId}`;
+    case "auto_replenish":
+      return null;
+    default: {
+      const unreachable: never = orderType;
+      return unreachable;
+    }
+  }
+}
+
+/** Manual and Special orders are edited on the Create Order layout. Others use the popup. */
+function editOrderPageHref(orderType: BranchOrderType, orderId: string): string | null {
+  switch (orderType) {
+    case "manual":
+    case "special":
+      return `/orders/manual/edit/${orderId}`;
     case "auto_replenish":
       return null;
     default: {
@@ -114,6 +133,7 @@ export function OrderDetailsDialog({
   orderType,
   branchId,
   branchName,
+  brandId = null,
   status,
   notes,
   attachments = [],
@@ -124,6 +144,7 @@ export function OrderDetailsDialog({
   sapDocType = null,
   modeOfPaymentLabel = null,
   sapDocNum = null,
+  sapDocNums,
   lines,
   approvalLevels = [],
   permissions = [],
@@ -134,7 +155,7 @@ export function OrderDetailsDialog({
   const [editing, setEditing] = useState(false);
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const modelIds = useMemo(() => lines.map((line) => line.modelId), [lines]);
-  const sapDocument = orderSapDocumentFields({ sapDocType, sapDocNum });
+  const sapDocument = orderSapDocumentFields({ sapDocType, sapDocNum, sapDocNums });
   const worksheet = useOrderWorksheet({
     enabled: open,
     branchId,
@@ -154,6 +175,7 @@ export function OrderDetailsDialog({
         quantity: line.quantity,
         remarks: line.remarks,
         spRemarks: line.spRemarks,
+        poNumber: line.poNumber,
         approvedQty: line.approvedQty,
       })),
     );
@@ -175,6 +197,7 @@ export function OrderDetailsDialog({
   const showApprovedQty =
     status === "approved" || lines.some((line) => line.approvedQty != null);
   const summaryHref = submittedOrderHref(orderType, orderId);
+  const editHref = editOrderPageHref(orderType, orderId);
   const showEdit = canEditOrderLines({
     status,
     orderType,
@@ -302,7 +325,11 @@ export function OrderDetailsDialog({
             </div>
           </div>
           <DialogFooter className="shrink-0 gap-2 border-t px-4 py-4 sm:justify-end sm:px-6">
-            {showEdit ? (
+            {showEdit && editHref ? (
+              <Button type="button" variant="outline" asChild>
+                <Link href={editHref}>Edit</Link>
+              </Button>
+            ) : showEdit ? (
               <Button type="button" variant="outline" onClick={() => setEditing(true)}>
                 Edit
               </Button>
@@ -321,7 +348,7 @@ export function OrderDetailsDialog({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      {showEdit && editing ? (
+      {showEdit && editing && !editHref ? (
         <EditOrderDialog
           stacked
           order={{
@@ -329,6 +356,7 @@ export function OrderDetailsDialog({
             orderNumber,
             branchId,
             branchName,
+            brandId,
             orderType,
             status,
             lines: lines.map((line) => ({

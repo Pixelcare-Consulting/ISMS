@@ -455,6 +455,17 @@ export const appModules: AppModule[] = [
     actions: permissionActions("view", "create", "update"),
   },
   {
+    id: "my_sales",
+    name: "My sales",
+    route: "/sales/my-sales",
+    slugPrefix: "sales.my_sales",
+    navPermission: "sales.my_sales.view",
+    area: "Sales & Returns",
+    description:
+      "Opens My sales: your branch's sales for a period, with each unit's status and a model total, as a PDF.",
+    actions: permissionActions("view"),
+  },
+  {
     id: "sales_return",
     name: "Branch returns",
     route: "/returns",

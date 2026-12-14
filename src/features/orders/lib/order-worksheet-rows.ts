@@ -1,5 +1,6 @@
 import type { BranchOrderType, SkuStatus } from "@prisma/client";
 
+import { linePoNumberDraft } from "@/features/orders/lib/line-po-number";
 import type { OrderWorksheetLine } from "@/features/orders/types/order-analytics";
 
 export interface WorksheetDraftInput {
@@ -7,6 +8,8 @@ export interface WorksheetDraftInput {
   remarks: string;
   approvedQty: number | null;
   spRemarks: string;
+  /** Purchase order number for this model. Empty when there is none. */
+  poNumber: string;
   additionalItem: boolean;
 }
 
@@ -15,6 +18,7 @@ export const EMPTY_WORKSHEET_DRAFT: WorksheetDraftInput = {
   remarks: "",
   approvedQty: null,
   spRemarks: "",
+  poNumber: "",
   additionalItem: false,
 };
 
@@ -23,6 +27,7 @@ export interface ProjectedWorksheetLine extends OrderWorksheetLine {
   remarks: string;
   approvedQty: number | null;
   spRemarks: string;
+  poNumber: string;
   additionalItem: boolean;
   /** Create mode may block a row. Review and view keep the saved quantity. */
   requestable: boolean;
@@ -38,6 +43,7 @@ export interface OrderLineDraftSource {
   quantity: number;
   remarks?: string | null;
   spRemarks?: string | null;
+  poNumber?: string | null;
   approvedQty?: number | null;
 }
 
@@ -120,6 +126,7 @@ export function projectWorksheetLines(
       remarks: draft.remarks,
       approvedQty: approvedQtyForRow(requestedQty, draft.approvedQty),
       spRemarks: draft.spRemarks,
+      poNumber: draft.poNumber ?? "",
       additionalItem: draft.additionalItem,
       requestable,
       sheetIndex: index + 1,
@@ -154,6 +161,7 @@ export function draftsForOrderLines(
       requestedQty,
       remarks: orderLine?.remarks ?? "",
       spRemarks: orderLine?.spRemarks ?? "",
+      poNumber: linePoNumberDraft(orderLine?.poNumber),
       approvedQty: orderLine?.approvedQty ?? (requestedQty >= 1 ? requestedQty : null),
       additionalItem: false,
     };

@@ -370,3 +370,108 @@ export function monthlySirNextStep(
     }
   }
 }
+
+export interface OpenPcountBlockerSummary {
+  blocked: boolean;
+  periodKey: string;
+  periodLabel: string;
+  pendingRequests: number;
+  incompleteCount: number;
+  sessionNos: string[];
+  message: string | null;
+}
+
+const MONTH_PERIOD_LABEL = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+export function formatMonthlySirPeriodLabel(monthKey: string): string {
+  const bounds = manilaMonthBounds(monthKey);
+  if (!bounds) return monthKey;
+  const [year, month] = bounds.monthKey.split("-").map(Number);
+  return MONTH_PERIOD_LABEL.format(new Date(Date.UTC(year, month - 1, 1)));
+}
+
+/**
+ * Resolve one or two Manila month windows to validate before creating a Monthly SIR request.
+ * When a filter month is selected, both that selected period and the current Manila month
+ * (which the new request belongs to) are checked. When blank ("All periods"), checks the
+ * current Manila month.
+ */
+export function resolveMonthlySirValidationPeriods(
+  month?: string | null,
+  at: Date = new Date(),
+): ManilaMonthBounds[] {
+  const currentKey = manilaMonthKey(at);
+  const currentBounds = manilaMonthBounds(currentKey)!;
+  const selectedKey = parseMonthlySirMonth(month);
+  if (!selectedKey || selectedKey === currentKey) {
+    return [currentBounds];
+  }
+  const selectedBounds = manilaMonthBounds(selectedKey);
+  return selectedBounds ? [selectedBounds, currentBounds] : [currentBounds];
+}
+
+export function buildOpenPcountBlockerSummary(input: {
+  periodKey: string;
+  pendingRequests: number;
+  incompleteSessions: readonly { sessionNo: string | null; status: string }[];
+}): OpenPcountBlockerSummary {
+  const periodLabel = formatMonthlySirPeriodLabel(input.periodKey);
+  const pendingRequests = Math.max(0, input.pendingRequests);
+  const incompleteCount = input.incompleteSessions.length;
+  const sessionNos = [
+    ...new Set(
+      input.incompleteSessions
+        .map((session) => session.sessionNo?.trim() ?? "")
+        .filter((sessionNo) => sessionNo.length > 0),
+    ),
+  ];
+
+  if (pendingRequests === 0 && incompleteCount === 0) {
+    return {
+      blocked: false,
+      periodKey: input.periodKey,
+      periodLabel,
+      pendingRequests: 0,
+      incompleteCount: 0,
+      sessionNos: [],
+      message: null,
+    };
+  }
+
+  const parts: string[] = [];
+  if (pendingRequests > 0) {
+    parts.push(
+      `${pendingRequests} pending Monthly SIR request${pendingRequests === 1 ? "" : "s"}`,
+    );
+  }
+  if (incompleteCount > 0) {
+    const previewNos = sessionNos.slice(0, 5);
+    const extraCount = sessionNos.length - previewNos.length;
+    const listLabel =
+      previewNos.length > 0
+        ? ` (${previewNos.join(", ")}${extraCount > 0 ? `, +${extraCount} more` : ""})`
+        : "";
+    parts.push(
+      `${incompleteCount} incomplete P-Count${incompleteCount === 1 ? "" : "s"}${listLabel}`,
+    );
+  }
+
+  const guidance =
+    incompleteCount > 0
+      ? "Close all incomplete P-Counts first to unfreeze serial numbers before creating a new request."
+      : "Review or close the pending request before creating a new one.";
+
+  return {
+    blocked: true,
+    periodKey: input.periodKey,
+    periodLabel,
+    pendingRequests,
+    incompleteCount,
+    sessionNos,
+    message: `Cannot create a new Monthly SIR request for ${periodLabel}: ${parts.join(" and ")} still open for this branch. ${guidance}`,
+  };
+}

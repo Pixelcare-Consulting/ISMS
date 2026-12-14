@@ -20,6 +20,7 @@ jest.mock("@/features/orders/repositories/order.repository", () => ({
   orderRepository: {
     listForTenant: jest.fn(),
     listTeamLeaderOptions: jest.fn(),
+    listTeamLeadersByBranch: jest.fn(),
   },
 }));
 jest.mock("@/features/audit/services/audit.service", () => ({
@@ -68,6 +69,7 @@ import { getUserBranchIds } from "@/lib/aor/scope";
 const listCoverage = aorRepository.listOrderCoverageBranchIds as jest.Mock;
 const listForTenant = orderRepository.listForTenant as jest.Mock;
 const listOptions = orderRepository.listTeamLeaderOptions as jest.Mock;
+const leadersByBranch = orderRepository.listTeamLeadersByBranch as jest.Mock;
 const viewerBranches = getUserBranchIds as jest.Mock;
 
 const emptyPage = { items: [], total: 0, page: 1, limit: 10, totalPages: 1 };
@@ -79,6 +81,29 @@ describe("orderService Team Leader coverage", () => {
     listOptions.mockReset();
     viewerBranches.mockReset();
     listForTenant.mockResolvedValue(emptyPage);
+    leadersByBranch.mockReset();
+    leadersByBranch.mockResolvedValue(new Map());
+  });
+
+  it("names only the picked Team Leader on each row when the TL filter is on", async () => {
+    listCoverage.mockResolvedValue(["branch-1"]);
+    listForTenant.mockResolvedValue({
+      ...emptyPage,
+      items: [{ id: "order-1", branchId: "branch-1" }],
+      total: 1,
+    });
+    const maria = { id: "tl-maria", name: "Maria Santos" };
+    const jose = { id: "tl-jose", name: "Jose Cruz" };
+    leadersByBranch.mockResolvedValue(new Map([["branch-1", [jose, maria]]]));
+
+    const filtered = await orderService.list("tenant-1", "viewer-1", true, {
+      teamLeaderId: "tl-maria",
+    });
+    expect(filtered.items[0]?.teamLeaders).toEqual([maria]);
+
+    const all = await orderService.list("tenant-1", "viewer-1", true, {});
+    expect(all.items[0]?.teamLeaders).toEqual([jose, maria]);
+    expect(leadersByBranch).toHaveBeenCalledWith("tenant-1", ["branch-1"]);
   });
 
   it("keeps the viewer's branches that the Team Leader covers directly or through a dealer", async () => {

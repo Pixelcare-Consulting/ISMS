@@ -10,6 +10,8 @@ export function useOrderWorksheet(input: {
   enabled: boolean;
   branchId: string;
   orderType: BranchOrderType;
+  /** Load only this brand's models (plus the ones already on the order). */
+  brandId?: string | null;
   existingModelIds: readonly string[];
   excludeOrderId?: string | null;
 }) {
@@ -21,6 +23,7 @@ export function useOrderWorksheet(input: {
     input.enabled ? "1" : "0",
     input.branchId,
     input.orderType,
+    input.brandId ?? "",
     idsKey,
     input.excludeOrderId ?? "",
   ].join("|");
@@ -34,6 +37,7 @@ export function useOrderWorksheet(input: {
       const result = await getOrderWorksheetAction({
         branchId: input.branchId,
         orderType: input.orderType,
+        brandId: input.brandId ?? null,
         existingModelIds: idsKey ? idsKey.split("\n") : [],
         excludeOrderId: input.excludeOrderId ?? null,
       });
@@ -50,7 +54,7 @@ export function useOrderWorksheet(input: {
     return () => {
       cancelled = true;
     };
-  }, [idsKey, input.branchId, input.enabled, input.excludeOrderId, input.orderType, requestKey]);
+  }, [idsKey, input.branchId, input.enabled, input.excludeOrderId, input.orderType, input.brandId, requestKey]);
 
   const active = input.enabled && input.branchId.length > 0;
   const ready = active && loadedKey === requestKey;

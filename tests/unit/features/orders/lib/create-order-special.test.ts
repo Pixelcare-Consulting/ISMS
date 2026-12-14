@@ -50,3 +50,19 @@ describe("create order special clears when off-plan lines are gone", () => {
     expect(special({ modelId: "other-brand", qty: 2 })).toBe(false);
   });
 });
+
+describe("a planogram model removed and put back through Additional item", () => {
+  it("keeps the order Special, so its quantity is not held to Max Qty", () => {
+    expect(
+      createOrderHasOffPlanQuantity({
+        activeBrandId: "brand-1",
+        removedIds: [],
+        // Put back on the sheet: it is a planogram line, so it is not in additionalIds.
+        sheetLines: [{ modelId: "on-plan", brandId: "brand-1" }],
+        additionalIds: [],
+        brandByModelId: brand,
+        drafts: { "on-plan": { requestedQty: 50, additionalItem: true } },
+      }),
+    ).toBe(true);
+  });
+});

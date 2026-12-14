@@ -59,7 +59,8 @@ const SC_PULLOUT_SOURCE: PulloutSource = {
     create: ({ placeId, ...rest }) => createScPulloutAction({ ...rest, serviceCenterId: placeId }),
     uploadAttachment: (formData) => uploadScPulloutAttachmentAction(formData),
     approveLine: (pulloutId, serialNumberId) => approveScPulloutLineAction(pulloutId, serialNumberId),
-    deleteLine: (pulloutId, serialNumberId) => deleteScPulloutLineAction(pulloutId, serialNumberId),
+    deleteLine: (pulloutId, serialNumberId, remarks) =>
+      deleteScPulloutLineAction(pulloutId, serialNumberId, remarks),
     approve: (pulloutId) => approveScPulloutAction(pulloutId),
     reject: (pulloutId) => rejectScPulloutAction(pulloutId),
     updateList: (pulloutId, input) => updateScPulloutListAction(pulloutId, input),

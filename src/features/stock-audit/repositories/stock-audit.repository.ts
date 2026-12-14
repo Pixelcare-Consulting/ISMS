@@ -401,6 +401,8 @@ export const stockAuditRepository = {
       /** `undefined` = all branches; `[]` = no access (empty result). */
       branchIds?: string[];
       branchId?: string;
+      /** Only branches of this dealer. */
+      dealerId?: string;
       from?: Date;
       to?: Date;
     },
@@ -430,6 +432,7 @@ export const stockAuditRepository = {
         : filters.branchIds
           ? { branchId: { in: filters.branchIds } }
           : {}),
+      ...(filters.dealerId ? { branch: { dealerId: filters.dealerId } } : {}),
       ...(filters.from || filters.to
         ? {
             closedAt: {

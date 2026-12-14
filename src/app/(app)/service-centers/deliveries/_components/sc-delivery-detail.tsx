@@ -122,10 +122,12 @@ export function ScDeliveryDetailView({
   const router = useRouter();
   const [receiveTarget, setReceiveTarget] = useState<ReceiveTarget | null>(null);
   const [reviewTarget, setReviewTarget] = useState<ReturnTarget | null>(null);
-  // A delivery from an order without a location: the center's only one, or the one picked here.
-  const onlyLocationId = detail.locations.length === 1 ? detail.locations[0].id : "";
-  const [pickedLocationId, setPickedLocationId] = useState(onlyLocationId);
-  const receivingLocationId = detail.location?.id ?? pickedLocationId;
+  // Receiving location: the order's (or last receipt's) location, else the center's only one.
+  // A center with several locations lets the user change it before receiving.
+  const defaultLocationId =
+    detail.location?.id ?? (detail.locations.length === 1 ? detail.locations[0].id : "");
+  const [pickedLocationId, setPickedLocationId] = useState(defaultLocationId);
+  const receivingLocationId = pickedLocationId;
 
   const code = detail.status.code;
   const hasOpenUnits = detail.units.some(
@@ -138,7 +140,7 @@ export function ScDeliveryDetailView({
     (code === DELIVERY_WORKFLOW_CODE.pending || code === DELIVERY_WORKFLOW_CODE.partial);
   // Rejecting needs no location; receiving does.
   const blockedOnLocation = !receivingLocationId && !canReject;
-  const needsLocation = !detail.location && detail.locations.length > 1;
+  const needsLocation = canReceive && detail.locations.length > 1;
 
   return (
     <div className="space-y-6">

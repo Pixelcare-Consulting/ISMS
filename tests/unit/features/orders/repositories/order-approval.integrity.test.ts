@@ -24,6 +24,7 @@ const tx = {
     update: jest.fn(),
     updateMany: jest.fn(),
     create: jest.fn(),
+    createMany: jest.fn(),
   },
   branchOrderApprovalLevel: {
     deleteMany: jest.fn(),
@@ -167,6 +168,7 @@ describe("order line and final approval persistence", () => {
         }),
       }),
     );
+    expect(tx.branchOrderDetail.createMany).not.toHaveBeenCalled();
     expect(tx.branchOrderApprovalLevel.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { orderId_level: { orderId: "order-1", level: 1 } },
@@ -176,6 +178,38 @@ describe("order line and final approval persistence", () => {
         }),
       }),
     );
+  });
+
+  it("writes a PO number on an existing line and on a line added at approval", async () => {
+    tx.branchOrder.updateMany.mockResolvedValue({ count: 1 });
+    tx.branchOrderDetail.updateMany.mockResolvedValue({ count: 1 });
+    tx.branchOrderDetail.createMany.mockResolvedValue({ count: 1 });
+    tx.branchOrderApprovalLevel.update.mockResolvedValue({});
+
+    await orderRepository.finalizeApproved("tenant-1", "order-1", {
+      fromStatus: "pending_sp",
+      level: 1,
+      approvedById: "user-1",
+      lines: [{ detailId: "detail-1", approvedQty: 2, poNumber: "PO-100" }],
+      addedLines: [{ modelId: "model-2", approvedQty: 3, poNumber: null }],
+    });
+
+    expect(tx.branchOrderDetail.updateMany).toHaveBeenCalledWith({
+      where: { id: "detail-1", orderId: "order-1" },
+      data: { approvedQty: 2, poNumber: "PO-100" },
+    });
+    expect(tx.branchOrderDetail.createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          orderId: "order-1",
+          modelId: "model-2",
+          quantity: 0,
+          approvedQty: 3,
+          spRemarks: null,
+          poNumber: null,
+        },
+      ],
+    });
   });
 
   it("keeps approver and brand off updateMany and writes them with update", async () => {

@@ -71,6 +71,11 @@ import {
   transferListWhere,
 } from "@/features/logistics/lib/transfer-visibility";
 import {
+  deliveryListWhere,
+  pulloutListWhere,
+  resolveDeliveryListScope,
+} from "@/features/logistics/lib/logistics-list-scope";
+import {
   parsePulloutDeliveryForm,
   PULLOUT_CREATE_INPUT_ERROR,
   PULLOUT_DELIVERY_DATE_ERROR,
@@ -234,6 +239,30 @@ async function buildLogisticsKpis(
   };
 }
 
+type ListSession = { user: { tenantId: string; id: string; permissions?: string[] } };
+
+/** AOR filter for the Deliveries list and its counts. */
+async function sessionDeliveryScope(session: ListSession) {
+  return deliveryListWhere(
+    await resolveDeliveryListScope({
+      tenantId: session.user.tenantId,
+      userId: session.user.id,
+      permissions: session.user.permissions,
+    }),
+  );
+}
+
+/** AOR filter for the Pull-outs list and its counts. */
+async function sessionPulloutScope(session: ListSession) {
+  return pulloutListWhere(
+    await resolveLogisticsBranchScope({
+      tenantId: session.user.tenantId,
+      userId: session.user.id,
+      permissions: session.user.permissions,
+    }),
+  );
+}
+
 /** Status card counts; an SP approval date range (`?from=&to=`) narrows them like the list. */
 export async function getDeliveryKpisAction(input?: {
   from?: string;
@@ -242,11 +271,12 @@ export async function getDeliveryKpisAction(input?: {
   const session = await requireAnyPermission([...LOGISTICS_PAGE_PERMISSIONS]);
   const tid = session.user.tenantId;
   const spApproved = parseDateRangeFilter({ from: input?.from, to: input?.to });
+  const scope = await sessionDeliveryScope(session);
   return buildLogisticsKpis(
     tid,
     "delivery_workflow",
-    () => logisticsRepository.countDeliveriesByStatus(tid, spApproved),
-    () => logisticsRepository.countAllDeliveries(tid, spApproved),
+    () => logisticsRepository.countDeliveriesByStatus(tid, spApproved, scope),
+    () => logisticsRepository.countAllDeliveries(tid, spApproved, scope),
   );
 }
 
@@ -278,11 +308,12 @@ export async function getTransferKpisAction(): Promise<LogisticsKpis> {
 export async function getPulloutKpisAction(): Promise<LogisticsKpis> {
   const session = await requirePermission(PULLOUTS_VIEW);
   const tid = session.user.tenantId;
+  const scope = await sessionPulloutScope(session);
   return buildLogisticsKpis(
     tid,
     "pullout_workflow",
-    () => logisticsRepository.countPulloutsByStatus(tid),
-    () => logisticsRepository.countAllPullouts(tid),
+    () => logisticsRepository.countPulloutsByStatus(tid, scope),
+    () => logisticsRepository.countAllPullouts(tid, scope),
   );
 }
 
@@ -297,6 +328,7 @@ export async function listDeliveriesAction(input?: {
   to?: string;
 }) {
   const session = await requireAnyPermission([...LOGISTICS_PAGE_PERMISSIONS]);
+  const scope = await sessionDeliveryScope(session);
   return logisticsRepository.listDeliveries(
     session.user.tenantId,
     {
@@ -306,6 +338,7 @@ export async function listDeliveriesAction(input?: {
     { field: parseDeliverySort(input?.sort), dir: parseSortDir(input?.sortDir) },
     parseKpiStatusParam(input?.status),
     parseDateRangeFilter({ from: input?.from, to: input?.to }),
+    scope,
   );
 }
 
@@ -622,6 +655,7 @@ export async function listPulloutsAction(input?: {
   to?: string;
 }) {
   const session = await requirePermission(PULLOUTS_VIEW);
+  const scope = await sessionPulloutScope(session);
   return logisticsRepository.listPullouts(
     session.user.tenantId,
     {
@@ -632,6 +666,7 @@ export async function listPulloutsAction(input?: {
     parseListSearch(input?.q),
     parseKpiStatusParam(input?.status),
     parseDateRangeFilter({ from: input?.from, to: input?.to }),
+    scope,
   );
 }
 
@@ -711,10 +746,10 @@ export async function approvePulloutLineAction(id: string, serialNumberId: strin
   }
 }
 
-export async function deletePulloutLineAction(id: string, serialNumberId: string) {
+export async function deletePulloutLineAction(id: string, serialNumberId: string, remarks: string) {
   const session = await requireAnyPermission([...PULLOUT_APPROVE_PERMISSIONS]);
   try {
-    await pulloutPostingService.deleteLine(postingActor(session), id, serialNumberId);
+    await pulloutPostingService.deleteLine(postingActor(session), id, serialNumberId, remarks);
     revalidatePullout(id);
     return { success: true as const };
   } catch (error) {

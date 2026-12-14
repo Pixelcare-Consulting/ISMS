@@ -9,6 +9,8 @@ export interface OrderTypeScope {
   orderType: BranchOrderType;
   statuses?: BranchOrderStatus[];
   createdById?: string;
+  /** Only orders whose type changed from this one (a Manual order saved as Special). */
+  convertedFromType?: BranchOrderType;
 }
 
 export function hasQueryableTypeScopes(typeScopes: readonly OrderTypeScope[]): boolean {
@@ -40,6 +42,7 @@ export function orderScopeWhere(
         orderType: entry.orderType,
         ...(entry.statuses ? { status: { in: entry.statuses } } : {}),
         ...(entry.createdById ? { createdById: entry.createdById } : {}),
+        ...(entry.convertedFromType ? { convertedFromType: entry.convertedFromType } : {}),
       };
       return [branch];
     });

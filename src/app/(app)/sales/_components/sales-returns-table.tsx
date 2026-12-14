@@ -325,6 +325,7 @@ export function SalesReturnsTable({
   function handleDetailsReturnAction(
     action: SaleReturnConfirmAction,
     detailId?: string,
+    returnRequestId?: string,
   ) {
     if (!saleDetails) return;
     if (action === "request") {
@@ -336,9 +337,9 @@ export function SalesReturnsTable({
       return;
     }
     if (action === "complete_replacement") {
-      if (!saleDetails.returnRequest?.id) return;
+      if (!returnRequestId) return;
       setReplacementTarget({
-        returnRequestId: saleDetails.returnRequest.id,
+        returnRequestId,
         saleId: saleDetails.id,
         transactionNo: saleDetails.transactionNo,
         transactionDate: saleDetails.transactionDate,
@@ -349,7 +350,7 @@ export function SalesReturnsTable({
     }
     setPendingConfirm({
       saleId: saleDetails.id,
-      returnRequestId: saleDetails.returnRequest?.id,
+      returnRequestId,
       transactionNo: saleDetails.transactionNo,
       branchName: saleDetails.branch.name,
       action,
@@ -721,9 +722,7 @@ export function SalesReturnsTable({
           onEditLine={handleEditLine}
           onEditHeader={() => setHeaderEditSale(saleDetails)}
           onReturnAction={handleDetailsReturnAction}
-          onCancelReturn={() => {
-            const request = saleDetails.returnRequest;
-            if (!request) return;
+          onCancelReturn={(request) => {
             setCancelTarget({
               returnRequestId: request.id,
               transactionNo: saleDetails.transactionNo,

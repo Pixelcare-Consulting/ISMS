@@ -1,4 +1,4 @@
-import type { BranchOrderStatus } from "@prisma/client";
+import type { BranchOrderStatus, BranchOrderType } from "@prisma/client";
 
 import {
   canAccessOrderType,
@@ -7,6 +7,7 @@ import {
 import {
   getOrderQueueStatuses,
   isOwnOrdersOnly,
+  mayViewOrder,
 } from "@/features/orders/constants/order-workflow";
 import type { OrderTypeScope } from "@/features/orders/lib/order-scope-where";
 
@@ -78,7 +79,63 @@ export function manualSpecialQueueScopes(
   }));
 
   const withCreatorSpecial = appendCreatorSpecialPendingSp(scopes, viewerUserId);
-  return withOwnOrdersLimit(withCreatorSpecial, permissions, viewerUserId);
+  return [
+    ...withOwnOrdersLimit(withCreatorSpecial, permissions, viewerUserId),
+    ...convertedManualQueueScopes(permissions, filter, viewerUserId),
+  ];
+}
+
+/**
+ * A Manual order a Team Leader edited at Pending SP is saved as Special. Whoever saw it on
+ * the Manual list (Edit while Pending SP, Supply Planning, the creating PS) keeps seeing it,
+ * even without Special access. The "Manual" filter leaves it out when the viewer can open
+ * Special orders, since it is listed under Special for them.
+ */
+function includesConvertedManual(
+  permissions: string[] | undefined,
+  filter: ManualSpecialTypeFilter,
+): boolean {
+  if (!canAccessOrderType(permissions, "manual")) return false;
+  return filter !== "manual" || !canAccessOrderType(permissions, "special");
+}
+
+/** Manual's own creator limit, applied to Manual orders saved as Special. */
+function convertedManualScope(
+  statuses: BranchOrderStatus[] | undefined,
+  permissions: string[] | undefined,
+  viewerUserId?: string,
+): OrderTypeScope {
+  const ownOnly = viewerUserId && isOwnOrdersOnly("manual", permissions);
+  return {
+    orderType: "special",
+    convertedFromType: "manual",
+    ...(statuses ? { statuses } : {}),
+    ...(ownOnly ? { createdById: viewerUserId } : {}),
+  };
+}
+
+function convertedManualQueueScopes(
+  permissions: string[] | undefined,
+  filter: ManualSpecialTypeFilter,
+  viewerUserId?: string,
+): OrderTypeScope[] {
+  if (!includesConvertedManual(permissions, filter)) return [];
+  // The conversion happens at Pending SP, so drafts never apply.
+  const statuses = getOrderQueueStatuses("manual", permissions).filter(
+    (status) => status !== "draft",
+  );
+  const scopes =
+    statuses.length > 0 ? [convertedManualScope(statuses, permissions, viewerUserId)] : [];
+  // The Product Specialist who created it still sees it while Supply Planning decides.
+  if (viewerUserId && !statuses.includes("pending_sp")) {
+    scopes.push({
+      orderType: "special",
+      convertedFromType: "manual",
+      statuses: ["pending_sp"],
+      createdById: viewerUserId,
+    });
+  }
+  return scopes;
 }
 
 function appendCreatorSpecialPendingSp(
@@ -111,7 +168,40 @@ export function manualSpecialHistoryScopes(
   const scopes = permittedManualSpecialTypes(permissions, filter).map((orderType) => ({
     orderType,
   }));
-  return withOwnOrdersLimit(scopes, permissions, viewerUserId);
+  return [
+    ...withOwnOrdersLimit(scopes, permissions, viewerUserId),
+    ...(includesConvertedManual(permissions, filter)
+      ? [convertedManualScope(undefined, permissions, viewerUserId)]
+      : []),
+  ];
+}
+
+/**
+ * Whether the viewer may open this order: its type's access and creator limit. A Manual
+ * order saved as Special may be opened as either type, so its creator and the Manual
+ * list's viewers still can.
+ */
+export function mayOpenOrder(input: {
+  orderType: BranchOrderType;
+  convertedFromType: BranchOrderType | null;
+  permissions: string[] | undefined;
+  viewerUserId: string;
+  createdById: string;
+}): boolean {
+  const types: BranchOrderType[] =
+    input.orderType === "special" && input.convertedFromType === "manual"
+      ? ["special", "manual"]
+      : [input.orderType];
+  return types.some(
+    (orderType) =>
+      canAccessOrderType(input.permissions, orderType) &&
+      mayViewOrder({
+        orderType,
+        permissions: input.permissions,
+        viewerUserId: input.viewerUserId,
+        createdById: input.createdById,
+      }),
+  );
 }
 
 /** KPI cards follow the queue status set, in the existing status order. */

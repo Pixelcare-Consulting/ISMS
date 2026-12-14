@@ -1,0 +1,80 @@
+/** Text rules for the ATR / ODRF print-out, kept apart from the PDF layout so they can be tested. */
+
+const MANILA_TZ = "Asia/Manila";
+
+/** The ATR is valid this many days from the day it is issued (return instruction no. 1). */
+export const ATR_VALID_DAYS = 15;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Manila calendar date as MM/DD/YYYY, the ATR's date style. */
+export function formatAtrDate(value: Date | null | undefined): string {
+  if (!value) return "";
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: MANILA_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(value);
+}
+
+/** Manila calendar date as "December 02, 2026", the ODRF's date style. */
+export function formatOdrfDate(value: Date | null | undefined): string {
+  if (!value) return "";
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: MANILA_TZ,
+    year: "numeric",
+    month: "long",
+    day: "2-digit",
+  }).format(value);
+}
+
+/** Last day the ATR can be used: {@link ATR_VALID_DAYS} days after it is issued. */
+export function atrValidUntil(issuedAt: Date): Date {
+  return new Date(issuedAt.getTime() + ATR_VALID_DAYS * DAY_MS);
+}
+
+/** Control number shared by the ATR and the ODRF of one request: `<sale no.>-<00001>`. */
+export function atrOdrfControlNo(transactionNo: string, sequence: number): string {
+  const serial = String(Math.max(1, Math.trunc(sequence))).padStart(5, "0");
+  return `${transactionNo.trim()}-${serial}`;
+}
+
+/** Inventory type the returned unit goes back as: good stock is Class A. */
+export function atrOdrfInventoryType(stockStatusCode: string | null | undefined): string {
+  return stockStatusCode === "DEF" ? "DEFECTIVE" : "CLASS A";
+}
+
+export interface AtrOdrfModelRef {
+  skuCode: string | null;
+  name: string | null;
+}
+
+/** The model as the ATR names it: its name, else its SKU. */
+export function atrModelName(model: AtrOdrfModelRef | null | undefined): string {
+  return model?.name?.trim() || model?.skuCode?.trim() || "";
+}
+
+/** The model as the ODRF lists it: its SKU, else its name. */
+export function odrfModelCode(model: AtrOdrfModelRef | null | undefined): string {
+  return model?.skuCode?.trim() || model?.name?.trim() || "";
+}
+
+/** "Name (email)", or whichever of the two is known. */
+export function personWithEmail(name: string | null | undefined, email: string | null | undefined): string {
+  const who = name?.trim() ?? "";
+  const mail = email?.trim() ?? "";
+  if (who && mail && who !== mail) return `${who} (${mail})`;
+  return who || mail;
+}
+
+const HOTLINE_PATTERN = /hotline[^0-9(+]*([+(0-9][0-9()+\s-]{5,}[0-9])/i;
+
+/** The customer service hotline from the Company Settings header lines, when one is listed. */
+export function hotlineFromLetterhead(lines: readonly string[]): string | null {
+  for (const line of lines) {
+    const match = HOTLINE_PATTERN.exec(line);
+    if (match?.[1]) return match[1].trim();
+  }
+  return null;
+}

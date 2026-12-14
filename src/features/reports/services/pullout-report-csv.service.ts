@@ -220,6 +220,7 @@ function workbookRow(row: PulloutReportRow, context: PulloutCsvContext): string[
     row.pulloutNo,
     reportModelName({ name: row.model, skuCode: row.skuCode }),
     row.serialNo,
+    row.condition,
     row.remarks,
     row.problemDescription,
     row.classification,

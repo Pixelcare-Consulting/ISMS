@@ -25,6 +25,7 @@ export function SupplyPlanningRail({
   brands,
   brandId,
   onBrandIdChange,
+  brandLocked = false,
   frequencyCode,
   targetDiiDays,
 }: {
@@ -35,6 +36,8 @@ export function SupplyPlanningRail({
   brands: OrderAnalyticsBrand[];
   brandId: string;
   onBrandIdChange: (brandId: string) => void;
+  /** The order is for one brand: it cannot be cleared or switched. */
+  brandLocked?: boolean;
   frequencyCode: string | null;
   targetDiiDays: number | null;
 }) {
@@ -53,8 +56,8 @@ export function SupplyPlanningRail({
           options={brands.map((brand) => ({ id: brand.id, label: brand.name }))}
           value={brandId}
           onChange={onBrandIdChange}
-          allowClear
-          disabled={brands.length === 0}
+          allowClear={!brandLocked}
+          disabled={brands.length === 0 || brandLocked}
           placeholder="All brands"
           searchPlaceholder="Search brands…"
           emptyMessage="No brands on this order."

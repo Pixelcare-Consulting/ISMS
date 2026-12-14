@@ -287,6 +287,59 @@ describe("resolveListedLineStatus with several requests on the sale", () => {
   });
 });
 
+describe("resolveListedLineStatus after a same-invoice replacement", () => {
+  const sale = {
+    atrStatus: "open",
+    returnRequest: {
+      status: "completed",
+      saleDetailId: "line-1",
+      returnedSerialNumberId: "serial-1",
+      actionType: "replacement" as const,
+    },
+    returnRequests: [
+      {
+        status: "completed",
+        saleDetailId: "line-1",
+        returnedSerialNumberId: "serial-1",
+        actionType: "replacement" as const,
+      },
+    ],
+  };
+
+  it("shows the new unit on the line as Sold, not Replaced", () => {
+    expect(
+      resolveListedLineStatus(
+        { id: "line-1", serialNumberId: "serial-new", statusCode: sold },
+        sale,
+        toFollow,
+        settings,
+      ),
+    ).toEqual(sold);
+  });
+
+  it("keeps Official Sold on the new unit even when an older sale header is closed", () => {
+    expect(
+      resolveListedLineStatus(
+        { id: "line-1", serialNumberId: "serial-new", statusCode: officialSold },
+        { ...sale, atrStatus: "closed" },
+        toFollow,
+        settings,
+      ),
+    ).toEqual(officialSold);
+  });
+
+  it("still shows Replaced while the returned unit is on the line", () => {
+    expect(
+      resolveListedLineStatus(
+        { id: "line-1", serialNumberId: "serial-1", statusCode: sold },
+        sale,
+        toFollow,
+        settings,
+      ),
+    ).toMatchObject({ code: "REPLACED" });
+  });
+});
+
 describe("sales status cards and ?status=", () => {
   it("counts the same resolved statuses the table shows, including ATR steps with rows", () => {
     const statuses = assembleSalesKpiStatuses(inventoryCodes, [

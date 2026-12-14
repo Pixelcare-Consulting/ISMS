@@ -6,6 +6,10 @@ import {
   MONTHLY_SIR_VIEW_SLUG,
 } from "@/features/monthly-sir/constants/monthly-sir-permissions";
 import {
+  MY_SALES_PERMISSION_CATALOG,
+  MY_SALES_VIEW_SLUG,
+} from "@/features/sales/constants/my-sales-permissions";
+import {
   WORKFLOW_STEP_PERMISSION_CATALOG,
   WORKFLOW_STEP_SEED_GRANTS,
 } from "@/features/roles/constants/workflow-step-permissions";
@@ -140,6 +144,7 @@ export const PERMISSIONS = [
   { slug: "sales.view", name: "View sales and ATR" },
   { slug: "sales.create", name: "Create sales transactions" },
   { slug: "sales.update", name: "Edit sales transaction headers" },
+  ...MY_SALES_PERMISSION_CATALOG,
   { slug: "sales.return.view", name: "View sales returns (ATR ledger)" },
   { slug: "sales.return.request", name: "Request sales return (ATR)" },
   { slug: "sales.return.evaluate", name: "Evaluate sales return (CS)" },
@@ -736,10 +741,20 @@ const BASE_ROLES = [
   },
 ] as const;
 
+/** Same rule as the My sales migration: roles that could open it before keep it. */
+function mySalesSeedGrant(permissions: readonly string[]): string[] {
+  const couldOpen = permissions.includes("reports.view") || permissions.includes("sales.create");
+  return couldOpen && !permissions.includes(MY_SALES_VIEW_SLUG) ? [MY_SALES_VIEW_SLUG] : [];
+}
+
 /** Seeded roles plus their workflow-step checkboxes (Super Admin already has the catalog). */
 export const ROLES = BASE_ROLES.map((role) => ({
   ...role,
-  permissions: [...role.permissions, ...(WORKFLOW_STEP_SEED_GRANTS[role.slug] ?? [])],
+  permissions: [
+    ...role.permissions,
+    ...(WORKFLOW_STEP_SEED_GRANTS[role.slug] ?? []),
+    ...mySalesSeedGrant(role.permissions),
+  ],
 }));
 
 export const DEPARTMENTS = ["Compliance", "Engineering", "Human Resources", "Operations"] as const;

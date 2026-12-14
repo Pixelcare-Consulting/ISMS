@@ -1,5 +1,6 @@
 import type { MonthlySirNextStepCapabilities } from "@/features/monthly-sir/lib/monthly-sir-workflow";
 import {
+  buildOpenPcountBlockerSummary,
   expectedLineTotalsBySession,
   manilaMonthBounds,
   manilaMonthKey,
@@ -13,6 +14,7 @@ import {
   monthlySirWorkflowStage,
   parseMonthlySirMonth,
   parseMonthlySirStage,
+  resolveMonthlySirValidationPeriods,
 } from "@/features/monthly-sir/lib/monthly-sir-workflow";
 
 const noneCapabilities: MonthlySirNextStepCapabilities = {
@@ -288,5 +290,55 @@ describe("monthlySirNextStep", () => {
         capabilities: noneCapabilities,
       }).kind,
     ).toBe("none");
+  });
+});
+
+describe("open P-Count validation helpers", () => {
+  it("resolves validation periods from selected month and current Manila month", () => {
+    const now = new Date("2026-12-14T02:00:00.000Z");
+    expect(resolveMonthlySirValidationPeriods("", now).map((p) => p.monthKey)).toEqual(["2026-12"]);
+    expect(resolveMonthlySirValidationPeriods("2026-12", now).map((p) => p.monthKey)).toEqual([
+      "2026-12",
+    ]);
+    expect(resolveMonthlySirValidationPeriods("2026-11", now).map((p) => p.monthKey)).toEqual([
+      "2026-11",
+      "2026-12",
+    ]);
+  });
+
+  it("summarizes open P-Counts and formats session previews", () => {
+    expect(
+      buildOpenPcountBlockerSummary({
+        periodKey: "2026-12",
+        pendingRequests: 0,
+        incompleteSessions: [],
+      }),
+    ).toEqual({
+      blocked: false,
+      periodKey: "2026-12",
+      periodLabel: "Dec 2026",
+      pendingRequests: 0,
+      incompleteCount: 0,
+      sessionNos: [],
+      message: null,
+    });
+
+    const blocker = buildOpenPcountBlockerSummary({
+      periodKey: "2026-12",
+      pendingRequests: 1,
+      incompleteSessions: [
+        { sessionNo: "CNT-1", status: "in_progress" },
+        { sessionNo: "CNT-2", status: "counting_complete" },
+        { sessionNo: "CNT-3", status: "in_progress" },
+        { sessionNo: "CNT-4", status: "in_progress" },
+        { sessionNo: "CNT-5", status: "in_progress" },
+        { sessionNo: "CNT-6", status: "in_progress" },
+      ],
+    });
+    expect(blocker.blocked).toBe(true);
+    expect(blocker.incompleteCount).toBe(6);
+    expect(blocker.message).toContain("Dec 2026");
+    expect(blocker.message).toContain("CNT-1, CNT-2, CNT-3, CNT-4, CNT-5, +1 more");
+    expect(blocker.message).toContain("unfreeze serial numbers");
   });
 });

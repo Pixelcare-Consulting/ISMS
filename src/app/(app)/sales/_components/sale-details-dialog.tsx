@@ -49,6 +49,19 @@ export interface SaleDetailsLine {
   canRequestReturn: boolean;
 }
 
+export interface SaleReturnRequestRef {
+  id: string;
+  status: string;
+  saleDetailId: string | null;
+  actionType: "return" | "replacement";
+  stockStatusCode: "STK" | "DEF";
+  hasAtrOdrfPdf: boolean;
+  documentTypeName: string | null;
+  /** Model picked in Process Return; the Replace Stock dialog preselects it. */
+  replacementModelId: string | null;
+  replacementModelLabel: string | null;
+}
+
 export interface SaleDetailsPayload {
   id: string;
   transactionNo: string;
@@ -78,18 +91,10 @@ export interface SaleDetailsPayload {
   paymentType: { id: string; name: string } | null;
   saleType: { id: string; name: string } | null;
   customerDeliveryMethod: { id: string; name: string } | null;
-  returnRequest: {
-    id: string;
-    status: string;
-    saleDetailId: string | null;
-    actionType: "return" | "replacement";
-    stockStatusCode: "STK" | "DEF";
-    hasAtrOdrfPdf: boolean;
-    documentTypeName: string | null;
-    /** Model picked in Process Return; the Replace Stock dialog preselects it. */
-    replacementModelId: string | null;
-    replacementModelLabel: string | null;
-  } | null;
+  /** The sale's latest request: drives the Return badge. */
+  returnRequest: SaleReturnRequestRef | null;
+  /** Every request still in progress, each with its own step actions. */
+  openReturnRequests: SaleReturnRequestRef[];
   returnStatusCode: SaleStatusCodeRef | null;
   createdByName: string | null;
   /** Original and new units from the replacement record. The sale line stays the current unit. */
@@ -122,12 +127,14 @@ interface SaleDetailsDialogProps {
   pending?: boolean;
   onEditLine: (line: SaleDetailsLine) => void;
   onEditHeader?: () => void;
+  /** `returnRequestId` names the open request a step action works on. */
   onReturnAction: (
     action: SaleReturnConfirmAction,
     detailId?: string,
+    returnRequestId?: string,
   ) => void;
   /** Opens the cancel confirm; the button shows while the request is open. */
-  onCancelReturn?: () => void;
+  onCancelReturn?: (request: SaleReturnRequestRef) => void;
 }
 
 /** Line Edit is only for exact TO-FOLLOW placeholders (pending real serial). */
@@ -135,7 +142,7 @@ function canEditSaleLine(line: SaleDetailsLine): boolean {
   return !line.serialNumberId && line.serialNo === TO_FOLLOW_SERIAL_LABEL;
 }
 
-/** Request return is per serial line while the package ATR is still open. */
+/** Request return is per serial line: it reads the unit on the line, not the sale's ATR. */
 function canRequestReturnOnLine(
   line: SaleDetailsLine,
   showRequestReturn: boolean,
@@ -328,32 +335,36 @@ export function SaleDetailsDialog({
     pricedLines.length > 0
       ? pricedLines.reduce((sum, line) => sum + Number(line.modelPrice), 0)
       : null;
-  const returnStatus = sale.returnRequest?.status;
   const showRequestReturn = capabilities.canRequestReturn;
-  const showCsActions =
-    returnStatus === "pending_cs" && capabilities.canEvaluateReturn;
-  const showTlActions =
-    returnStatus === "pending_tl" &&
-    capabilities.canApproveReturn &&
-    isDealerInitiatedDocumentTypeName(sale.returnRequest?.documentTypeName);
-  const showRestore =
-    returnStatus === "approved" &&
-    capabilities.canCompleteReturn &&
-    (sale.returnRequest?.actionType ?? "return") !== "replacement";
-  const showCompleteReplacement =
-    returnStatus === "approved" &&
-    capabilities.canCompleteReturn &&
-    (sale.returnRequest?.actionType ?? "return") === "replacement";
-  const showCancelReturn =
-    Boolean(onCancelReturn) &&
-    capabilities.canCancelReturn &&
-    isCancellableReturnStatus(returnStatus);
-  const hasAtrActions =
-    showCsActions ||
-    showTlActions ||
-    showRestore ||
-    showCompleteReplacement ||
-    showCancelReturn;
+  const requestActions = sale.openReturnRequests.map((request) => {
+    const replacement = request.actionType === "replacement";
+    return {
+      request,
+      showCs: request.status === "pending_cs" && capabilities.canEvaluateReturn,
+      showTl:
+        request.status === "pending_tl" &&
+        capabilities.canApproveReturn &&
+        isDealerInitiatedDocumentTypeName(request.documentTypeName),
+      showRestore:
+        request.status === "approved" && capabilities.canCompleteReturn && !replacement,
+      showCompleteReplacement:
+        request.status === "approved" && capabilities.canCompleteReturn && replacement,
+      showCancel:
+        Boolean(onCancelReturn) &&
+        capabilities.canCancelReturn &&
+        isCancellableReturnStatus(request.status),
+    };
+  });
+  const actionableRequests = requestActions.filter(
+    (row) =>
+      row.showCs || row.showTl || row.showRestore || row.showCompleteReplacement || row.showCancel,
+  );
+  // With several open requests, each action group names its line.
+  const requestLineLabel = (request: SaleReturnRequestRef) => {
+    const index = sale.lines.findIndex((line) => line.detailId === request.saleDetailId);
+    if (index < 0) return null;
+    return `Line ${index + 1} · ${sale.lines[index]!.serialNo}`;
+  };
   const showHeaderEdit =
     Boolean(onEditHeader) &&
     capabilities.canUpdateSaleHeader &&
@@ -759,78 +770,92 @@ export function SaleDetailsDialog({
             </div>
         </div>
 
-        {hasAtrActions ? (
-          <DialogFooter className="mt-1 shrink-0 border-t pt-3 sm:justify-end">
-            {showCsActions ? (
-              <>
-                <Button
-                  size="sm"
-                  disabled={pending}
-                  onClick={() => onReturnAction("evaluate")}
+        {actionableRequests.length > 0 ? (
+          <DialogFooter className="mt-1 shrink-0 flex-col gap-2 border-t pt-3 sm:flex-col sm:space-x-0">
+            {actionableRequests.map((row) => {
+              const { request } = row;
+              const label = requestLineLabel(request);
+              return (
+                <div
+                  key={request.id}
+                  className="flex flex-wrap items-center justify-end gap-2"
                 >
-                  CS evaluate
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={pending}
-                  onClick={() => onReturnAction("reject")}
-                >
-                  Reject
-                </Button>
-              </>
-            ) : null}
-            {showTlActions ? (
-              <>
-                <Button
-                  size="sm"
-                  className="bg-amber-600 text-white hover:bg-amber-700"
-                  disabled={pending}
-                  onClick={() => onReturnAction("approve")}
-                >
-                  TL approve
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={pending}
-                  onClick={() => onReturnAction("reject")}
-                >
-                  Reject
-                </Button>
-              </>
-            ) : null}
-            {showRestore ? (
-              <Button
-                size="sm"
-                className="bg-emerald-600 text-white hover:bg-emerald-700"
-                disabled={pending}
-                onClick={() => onReturnAction("restore")}
-              >
-                Return Stock
-              </Button>
-            ) : null}
-            {showCompleteReplacement ? (
-              <Button
-                size="sm"
-                className="bg-emerald-600 text-white hover:bg-emerald-700"
-                disabled={pending}
-                onClick={() => onReturnAction("complete_replacement")}
-              >
-                Replace Stock
-              </Button>
-            ) : null}
-            {showCancelReturn ? (
-              <Button
-                size="sm"
-                variant="outline"
-                className="border-destructive/50 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                disabled={pending}
-                onClick={onCancelReturn}
-              >
-                Cancel Request
-              </Button>
-            ) : null}
+                  {actionableRequests.length > 1 && label ? (
+                    <span className="mr-auto text-xs text-muted-foreground">{label}</span>
+                  ) : null}
+                  {row.showCs ? (
+                    <>
+                      <Button
+                        size="sm"
+                        disabled={pending}
+                        onClick={() => onReturnAction("evaluate", undefined, request.id)}
+                      >
+                        CS evaluate
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={pending}
+                        onClick={() => onReturnAction("reject", undefined, request.id)}
+                      >
+                        Reject
+                      </Button>
+                    </>
+                  ) : null}
+                  {row.showTl ? (
+                    <>
+                      <Button
+                        size="sm"
+                        className="bg-amber-600 text-white hover:bg-amber-700"
+                        disabled={pending}
+                        onClick={() => onReturnAction("approve", undefined, request.id)}
+                      >
+                        TL approve
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={pending}
+                        onClick={() => onReturnAction("reject", undefined, request.id)}
+                      >
+                        Reject
+                      </Button>
+                    </>
+                  ) : null}
+                  {row.showRestore ? (
+                    <Button
+                      size="sm"
+                      className="bg-emerald-600 text-white hover:bg-emerald-700"
+                      disabled={pending}
+                      onClick={() => onReturnAction("restore", undefined, request.id)}
+                    >
+                      Return Stock
+                    </Button>
+                  ) : null}
+                  {row.showCompleteReplacement ? (
+                    <Button
+                      size="sm"
+                      className="bg-emerald-600 text-white hover:bg-emerald-700"
+                      disabled={pending}
+                      onClick={() => onReturnAction("complete_replacement", undefined, request.id)}
+                    >
+                      Replace Stock
+                    </Button>
+                  ) : null}
+                  {row.showCancel ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="border-destructive/50 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      disabled={pending}
+                      onClick={() => onCancelReturn?.(request)}
+                    >
+                      Cancel Request
+                    </Button>
+                  ) : null}
+                </div>
+              );
+            })}
           </DialogFooter>
         ) : null}
       </DialogContent>

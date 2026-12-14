@@ -95,7 +95,7 @@ export function returnRequestAppliesToLine(
   return saleDetailId == null || saleDetailId === lineId;
 }
 
-/** The request is still in progress, so the sale cannot take another one yet. */
+/** The request is still in progress (not completed, rejected or cancelled). */
 export function isOpenReturnRequestStatus(status: string | null | undefined): boolean {
   return isCancellableReturnStatus(status);
 }
@@ -103,43 +103,60 @@ export function isOpenReturnRequestStatus(status: string | null | undefined): bo
 export interface SaleLineReturnRef {
   status: string;
   saleDetailId: string | null;
+  /**
+   * The unit the line held when the request was made. A same-invoice replacement puts the new
+   * unit on the line, so the finished request then no longer belongs to the line. Null on
+   * requests made before this was recorded: they keep covering their line.
+   */
+  returnedSerialNumberId?: string | null;
+}
+
+/** A sale line: its id alone, or with its current serial to tell a replaced unit from the new one. */
+export type SaleLineRef = string | { id: string; serialNumberId?: string | null };
+
+function saleLineId(line: SaleLineRef): string {
+  return typeof line === "string" ? line : line.id;
+}
+
+/**
+ * The request is about the unit the line holds now. False once a same-invoice replacement
+ * swapped the unit: the new unit is Sold on the line and can be returned or replaced again.
+ */
+export function requestCoversLine(
+  request: Pick<SaleLineReturnRef, "saleDetailId" | "returnedSerialNumberId">,
+  line: SaleLineRef,
+): boolean {
+  if (!returnRequestAppliesToLine(request.saleDetailId, saleLineId(line))) return false;
+  if (typeof line === "string" || line.serialNumberId === undefined) return true;
+  const returnedSerialId = request.returnedSerialNumberId;
+  return returnedSerialId == null || returnedSerialId === line.serialNumberId;
 }
 
 /**
  * The request that gives a sale line its lasting status: the open or completed one covering
- * it. A sale returns its lines one at a time, so a line has at most one; rejected and
- * cancelled requests leave the line as it was.
+ * it. A line has at most one; rejected and cancelled requests leave the line as it was, and a
+ * finished replacement that swapped the unit leaves the new unit as sold.
  */
 export function lineReturnRequest<T extends SaleLineReturnRef>(
   requests: readonly T[],
-  lineId: string,
+  line: SaleLineRef,
 ): T | null {
   return (
     requests.find(
-      (request) =>
-        isReturnHistoryStatus(request.status) &&
-        returnRequestAppliesToLine(request.saleDetailId, lineId),
+      (request) => isReturnHistoryStatus(request.status) && requestCoversLine(request, line),
     ) ?? null
   );
 }
 
 /**
- * The sale can take a new Return / Replacement: no request is in progress. ATR Reserve means
- * a return is still running. A Closed ATR is fine: older sales closed after their first return.
+ * This line can be returned / replaced: it has a serial and no open or finished return on the
+ * unit it holds now. Only the line's own unit counts, never the sale's ATR or another line.
  */
-export function saleAcceptsReturnRequest(sale: {
-  atrStatus: string;
-  returnRequest?: { status: string } | null;
-}): boolean {
-  return sale.atrStatus !== "reserve" && !isOpenReturnRequestStatus(sale.returnRequest?.status);
-}
-
-/** This line can be returned / replaced: it has a serial and no open or finished return. */
 export function canRequestLineReturn(
   requests: readonly SaleLineReturnRef[],
   line: { id: string; serialNumberId: string | null },
 ): boolean {
-  return Boolean(line.serialNumberId) && lineReturnRequest(requests, line.id) == null;
+  return Boolean(line.serialNumberId) && lineReturnRequest(requests, line) == null;
 }
 
 /**
@@ -149,16 +166,20 @@ export function canRequestLineReturn(
  * Null when no line is finished.
  */
 export function saleReturnSummaryRef(
-  lineIds: readonly string[],
+  lines: readonly SaleLineRef[],
   requests: readonly (SaleLineReturnRef & {
     actionType?: ReturnHistoryAction | null;
     documentType?: { name: string } | null;
   })[],
 ): ReturnHistoryStatusRef | null {
-  const finished = requests.filter((request) => request.status === "completed");
+  // A replacement that put a new unit on its line covers no line any more: that line is sold again.
+  const finished = requests.filter(
+    (request) =>
+      request.status === "completed" && lines.some((line) => requestCoversLine(request, line)),
+  );
   if (finished.length === 0) return null;
-  const allLinesDone = lineIds.every((lineId) =>
-    finished.some((request) => returnRequestAppliesToLine(request.saleDetailId, lineId)),
+  const allLinesDone = lines.every((line) =>
+    finished.some((request) => requestCoversLine(request, line)),
   );
   const actions = new Set(
     finished.map((request) => (request.actionType === "replacement" ? "replacement" : "return")),
@@ -175,18 +196,17 @@ export function saleReturnSummaryRef(
   };
 }
 
-/** ATR after a request ends: Closed once every line is returned or replaced, else Open. */
+/** ATR from the sale's requests: Reserve while any is open, Closed once every line is returned or replaced, else Open. */
 export function atrStatusAfterReturn(
-  lineIds: readonly string[],
+  lines: readonly SaleLineRef[],
   requests: readonly SaleLineReturnRef[],
-): "open" | "closed" {
-  const done = lineIds.every((lineId) =>
-    requests.some(
-      (request) =>
-        request.status === "completed" && returnRequestAppliesToLine(request.saleDetailId, lineId),
-    ),
+): "open" | "closed" | "reserve" {
+  if (requests.some((request) => isOpenReturnRequestStatus(request.status))) return "reserve";
+  // A line whose replacement put a new unit on it is sold again, not done.
+  const done = lines.every((line) =>
+    requests.some((request) => request.status === "completed" && requestCoversLine(request, line)),
   );
-  return lineIds.length > 0 && done ? "closed" : "open";
+  return lines.length > 0 && done ? "closed" : "open";
 }
 
 export function returnHistoryStatusLabel(

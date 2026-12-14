@@ -3,6 +3,8 @@
  * history totals. Those Prisma values must not cross into a Client Component.
  */
 
+import { readLinePoNumber } from "@/features/orders/lib/line-po-number";
+
 export interface ClientOrderListModel {
   id: string;
   skuCode: string;
@@ -17,6 +19,7 @@ export interface ClientOrderListDetail {
   approvedQty: number | null;
   remarks: string | null;
   spRemarks: string | null;
+  poNumber: string | null;
   /** False when this SKU is not on the branch shelf plan. Omitted when unknown. */
   onPlanogram?: boolean;
   model: ClientOrderListModel;
@@ -28,6 +31,7 @@ type OrderListDetailSource = {
   approvedQty: number | null;
   remarks: string | null;
   spRemarks?: string | null;
+  poNumber?: string | null;
   onPlanogram?: boolean;
   model: {
     id: string;
@@ -44,6 +48,7 @@ export function toClientOrderListDetail(detail: OrderListDetailSource): ClientOr
     approvedQty: detail.approvedQty,
     remarks: detail.remarks,
     spRemarks: detail.spRemarks ?? null,
+    poNumber: readLinePoNumber(detail),
     ...(typeof detail.onPlanogram === "boolean" ? { onPlanogram: detail.onPlanogram } : {}),
     model: {
       id: detail.model.id,

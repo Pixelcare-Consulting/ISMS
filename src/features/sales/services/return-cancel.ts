@@ -20,6 +20,7 @@ import {
   scServiceReturnService,
   type ScSpecialOrderCancel,
 } from "@/features/service-center-ops/services/sc-service-return.service";
+import { settleSaleAtrAfterReturn } from "@/features/sales/services/sale-return-requests";
 import { prisma } from "@/lib/database/client";
 
 /**
@@ -132,10 +133,7 @@ export async function cancelBranchReturn(
       data: { status: "cancelled", cancelledAt: now, cancelledById: actor.userId, cancelReason: reason },
     });
     if (claimed.count !== 1) throw new Error(STALE_REQUEST);
-    await tx.branchSalesTransaction.update({
-      where: { id: row.saleId },
-      data: { atrStatus: "open" },
-    });
+    await settleSaleAtrAfterReturn(tx, row.saleId);
     const unit = reserveCodes
       ? await restoreSerialAfterReturnReject(tx, {
           tenantId: actor.tenantId,

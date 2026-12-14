@@ -7,6 +7,7 @@ import {
 } from "@/features/reports/lib/report-org-columns";
 import { prisma } from "@/lib/database/client";
 import { buildCsvContent } from "@/lib/shared/csv";
+import { orderSapDocNumberText } from "@/features/orders/constants/order-sap-doc-type";
 
 export interface ProcessedOrdersReportFilters {
   processedFrom?: Date;
@@ -39,17 +40,19 @@ function totalCbmText(cbm: { toString(): string } | number | null | undefined, q
   return (perUnit * qty).toFixed(4);
 }
 
-const SAP_DOC_REF = /^(ITR|SO)-(\d+)$/;
+/** `SO-97580`, or `SO-101, 102` for an order split at 30 units. */
+const SAP_DOC_REF = /^(ITR|SO)-(\d+(?:, \d+)*)$/;
 
 /** `ITR 12345` or `SO 97580`. Blank when SAP has no document. */
 export function processedOrderSapDocument(order: {
   sapDocType?: string | null;
   sapDocNum?: number | null;
+  sapDocNums?: number[];
   sapDocRef?: string | null;
 }): string {
   const type = order.sapDocType?.trim() ?? "";
   if (type.length > 0 && order.sapDocNum != null) {
-    return `${type} ${order.sapDocNum}`;
+    return `${type} ${orderSapDocNumberText({ sapDocNum: order.sapDocNum, sapDocNums: order.sapDocNums })}`;
   }
   const match = SAP_DOC_REF.exec(order.sapDocRef?.trim() ?? "");
   if (!match?.[1] || !match[2]) return "";
@@ -195,6 +198,7 @@ export type ProcessedOrdersWorkbookSource = {
   orderNumber: string;
   sapDocType: string | null;
   sapDocNum: number | null;
+  sapDocNums?: number[];
   sapDocRef: string | null;
   skuCode: string;
   quantity: number;
@@ -367,6 +371,7 @@ export const processedOrdersReportService = {
             orderNumber: order.orderNumber,
             sapDocType: order.sapDocType,
             sapDocNum: order.sapDocNum,
+            sapDocNums: order.sapDocNums,
             sapDocRef: order.sapDocRef,
             skuCode: detail.model.skuCode,
             quantity: detail.quantity,

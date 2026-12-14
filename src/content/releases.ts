@@ -68,6 +68,342 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.119.0",
+    date: "2026-12-14",
+    releasedAt: "2026-12-14T16:30:00+08:00",
+    title: "Large orders post as several SAP documents",
+    highlights: [
+      "An approved order of more than 30 units now creates several ITRs or Sales Orders in SAP, so each one fits the pre-printed DR.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Each SAP document holds at most 30 units. The order and its delivery stay as one in ISMS.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Orders, deliveries, reports and the SAP integration details list every ITR or SO number, separated by commas.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The SAP integration details also show the ITs or DRs found for the order, with their units, and the latest audit entries.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Cancelling an approved order closes all of its SAP documents. If any of them was already copied in SAP, the cancel is refused and nothing is closed.",
+      },
+      {
+        type: "fix",
+        description:
+          "Check SAP follows every document of a split order, and a delivery rejected in full is reopened when more units are still coming on another document.",
+      },
+      {
+        type: "fix",
+        description:
+          "Deliveries, pull-outs, their counts and the pull-out detail now show only the branches and warehouses in your area of responsibility.",
+      },
+      {
+        type: "improvement",
+        description:
+          "When you receive a Service Center delivery, you choose the receiving location.",
+      },
+      {
+        type: "fix",
+        description:
+          "Add and delete are refused on sale lines that were already returned or replaced through service.",
+      },
+    ],
+  },
+  {
+    version: "0.118.1",
+    date: "2026-12-14",
+    title: "Replacement units can be returned again, and a new ATR/ODRF form",
+    highlights: [
+      "A unit given as a replacement on the same invoice now shows as Sold and can be returned or replaced again.",
+      "The ATR/ODRF prints in the new Authorization to Return and Order & Delivery Request Form layouts.",
+    ],
+    changes: [
+      {
+        type: "improvement",
+        description:
+          "Every return or replacement request prints the Authorization to Return letter. A replacement also prints the Order & Delivery Request Form, with the Demand Planning/Logistics and Accounting copies on one page.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The forms carry a shared control number, the original purchase details, the replacement model, and a valid-until date 15 days after the request.",
+      },
+      {
+        type: "fix",
+        description:
+          "After a same-invoice replacement, the new unit on the sale line shows Sold or Official Sold instead of Replaced, and Request return is available for it again.",
+      },
+      {
+        type: "fix",
+        description:
+          "Request return now looks only at the unit on that line, so other items in the same sale can still be returned after one line was replaced.",
+      },
+    ],
+  },
+  {
+    version: "0.118.0",
+    date: "2026-12-14",
+    title: "Downloadable P-Count report for all counts in a period",
+    highlights: [
+      "Download one Excel file with every closed P-Count for a period, across all your branches.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "The P-Count report has a Download Excel button. Narrow it by branch, dealer, and closed dates, or leave them blank for everything.",
+      },
+      {
+        type: "feature",
+        description:
+          "The file has a Summary sheet with one row per count and grand totals, plus a Details sheet listing every unit the same way as the Variance and Discrepancy report.",
+      },
+      {
+        type: "improvement",
+        description: "The P-Count report list can now be filtered by dealer.",
+      },
+      {
+        type: "improvement",
+        description:
+          "My sales moved from Reports to Sales & Returns, under Sales Transactions. Old links still open it.",
+      },
+      {
+        type: "improvement",
+        description:
+          "My sales has its own checkbox in Roles, under Sales & Returns. Everyone who could open it before still can, and admins can now turn it on or off per role.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The Variance and Discrepancy report has a Status upon count column showing the status from the count file, such as STK, DU, or DEF.",
+      },
+      {
+        type: "fix",
+        description:
+          "On Monthly SIR with All branches, the top right now always shows just Upload P-COUNT and View reports, whichever page of requests you are on. Pick a branch or open a request to see its count file buttons.",
+      },
+    ],
+  },
+  {
+    version: "0.117.0",
+    date: "2026-12-14",
+    title: "Market Survey: several brands in one entry, with quantity",
+    highlights: [
+      "Log several brands for the same competitor and branch in one Market Survey entry.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Add observations now lets you pick the competitor and branch once, then add as many brands as you saw, each with its own model, category, quantity, price, and promotion.",
+      },
+      {
+        type: "feature",
+        description:
+          "Every observation now asks for a quantity, a whole number of 1 or more.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The observations table and the downloaded report show the quantity, and the report still lists one observation per row.",
+      },
+      {
+        type: "improvement",
+        description:
+          "In the observation window, the title and the Cancel and Create buttons stay in place while you scroll through the brands.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Each brand can be hidden to a one-line summary and shown again, or all at once. Adding a brand tucks away the ones already filled in.",
+      },
+    ],
+  },
+  {
+    version: "0.116.0",
+    date: "2026-12-14",
+    releasedAt: "2026-12-14T13:30:00+08:00",
+    title: "Full-page Edit Order and Team Leader names on Orders",
+    highlights: [
+      "Editing a manual or special order now opens a full page that looks and works like Create Order.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "The Edit Order page shows the same models table as Create Order, with stock, Max Qty, suggestion, line notes, and Additional item. Branch, payment, and brand stay as saved.",
+      },
+      {
+        type: "feature",
+        description:
+          "The Orders list has a TL name column showing each branch's Team Leader. When you filter by a Team Leader, only that name shows.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The title bar with Back and Submit or Save stays at the top while you scroll Create Order and Edit Order.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The Manual and Auto replenish status cards now match the Inventory cards, with a colored status, the count, and the amount on one row.",
+      },
+      {
+        type: "improvement",
+        description:
+          "On the Orders list, View details stays pinned on the right, the Source column is gone, and the search and filter bar wraps neatly on smaller screens.",
+      },
+      {
+        type: "improvement",
+        description:
+          "A new Monthly SIR request cannot be made while a P-Count for that branch and month is still open. The page tells you which counts to close first.",
+      },
+      {
+        type: "improvement",
+        description:
+          "My sales is now in the Reports menu and shows the Official Delete status.",
+      },
+      {
+        type: "fix",
+        description:
+          "A manual order that a Team Leader edits into a special order stays on the Orders list and in the Product Specialist's order history.",
+      },
+      {
+        type: "fix",
+        description:
+          "Editing an order only offers models from that order's brand.",
+      },
+      {
+        type: "fix",
+        description:
+          "On Edit Order, a model added back through Additional item makes the order special and is no longer blocked by Max Qty.",
+      },
+      {
+        type: "fix",
+        description:
+          "The TL name filter now lists every Team Leader assigned to your branches.",
+      },
+    ],
+  },
+  {
+    version: "0.115.2",
+    date: "2026-12-13",
+    releasedAt: "2026-12-13T11:30:00+08:00",
+    title: "Order review brand and phone filters",
+    highlights: [],
+    changes: [
+      {
+        type: "fix",
+        description:
+          "Supply Planning approvers now see only the order's brand, and SKUs from other brands cannot be added.",
+      },
+      {
+        type: "fix",
+        description:
+          "Target DII shows once on the Supply Planning review, in the side panel.",
+      },
+      {
+        type: "fix",
+        description:
+          "On a phone, the Overview filters start closed so the announcements show first.",
+      },
+    ],
+  },
+  {
+    version: "0.115.1",
+    date: "2026-12-13",
+    releasedAt: "2026-12-13T11:20:00+08:00",
+    title: "Pull-out rejection remarks and report status",
+    highlights: [],
+    changes: [
+      {
+        type: "improvement",
+        description:
+          "Rejecting a unit on a pull-out now needs a remark.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The pull-out report has a serial status column, and the pull-out status column is now named PULLOUT STATUS.",
+      },
+    ],
+  },
+  {
+    version: "0.115.0",
+    date: "2026-12-13",
+    releasedAt: "2026-12-13T11:10:00+08:00",
+    title: "Returns and replacements on different lines of one sale",
+    highlights: [],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "A sale with several items can now have a return or replacement request open on each line at the same time.",
+      },
+    ],
+  },
+  {
+    version: "0.114.0",
+    date: "2026-12-11",
+    releasedAt: "2026-12-11T16:24:00+08:00",
+    title: "Defect reports in one list",
+    highlights: [],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Team leaders can approve or reject pending defect reports from one list, including the picture.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The list shows how many reports are pending, how many include a picture, and how many do not. Choose a card to see only those reports, or search by serial, branch, model, or the defect.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Approve or reject one report or several at once. Each choice asks you to confirm first, and a rejection needs a reason.",
+      },
+    ],
+  },
+  {
+    version: "0.113.1",
+    date: "2026-12-11",
+    releasedAt: "2026-12-11T15:45:00+08:00",
+    title: "Clearer Target DII on order review",
+    highlights: [],
+    changes: [
+      {
+        type: "improvement",
+        description:
+          "The order review no longer repeats Target DII, and the Target DII card no longer says Branch quota.",
+      },
+    ],
+  },
+  {
+    version: "0.113.0",
+    date: "2026-12-11",
+    releasedAt: "2026-12-11T13:52:00+08:00",
+    title: "PO number on each model",
+    highlights: [],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Supply Planning can enter a PO number on each model, and that number is sent on the SAP transfer or sales order.",
+      },
+    ],
+  },
+  {
     version: "0.112.0",
     date: "2026-12-11",
     releasedAt: "2026-12-11T13:00:00+08:00",

@@ -3,7 +3,7 @@ import {
   salesListDetailWhere,
   type SaleDateRange,
 } from "@/features/sales/constants/sales-list-status";
-import { saleLineReturnRequestsSelect } from "@/features/sales/services/sale-return-requests";
+import { saleDetailReturnRequestsSelect, saleLineReturnRequestsSelect } from "@/features/sales/services/sale-return-requests";
 import { prisma } from "@/lib/database/client";
 import {
   resolvePagination,
@@ -503,7 +503,7 @@ export const salesRepository = {
             documentType: { select: { name: true } },
           },
         },
-        returnRequests: saleLineReturnRequestsSelect,
+        returnRequests: saleDetailReturnRequestsSelect,
         createdBy: { select: { name: true, email: true } },
         replacements: {
           orderBy: { createdAt: "asc" as const },

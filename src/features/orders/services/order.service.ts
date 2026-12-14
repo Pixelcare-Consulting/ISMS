@@ -3,7 +3,7 @@ import type { BranchOrderStatus, BranchOrderType, Prisma } from "@prisma/client"
 import { aorRepository } from "@/features/aors/repositories/aor.repository";
 import { auditService } from "@/features/audit/services/audit.service";
 import { canForceCancelOrderType } from "@/features/orders/constants/order-permissions";
-import type { OrderSapDocType } from "@/features/orders/constants/order-sap-doc-type";
+import { orderSapDocEntries, type OrderSapDocType } from "@/features/orders/constants/order-sap-doc-type";
 import {
   BRANCH_ORDER_STATUS_LABELS,
   BRANCH_ORDER_TYPE_LABELS,
@@ -27,7 +27,9 @@ import {
   nextStatusAfterApprove,
 } from "@/features/orders/constants/order-workflow";
 import { listUserIdsWithPermission } from "@/lib/auth/permission-holders";
+import { linePoNumberOrNull } from "@/features/orders/lib/line-po-number";
 import { SapOrderPostRejectedError } from "@/features/orders/lib/sap-order-rejection";
+import { SAP_LINE_PO_NUMBER_MAX } from "@/features/sap/constants/sap-line-fields";
 import { notificationService } from "@/features/notifications/services/notification.service";
 import {
   ORDER_CHANGED_MESSAGE,
@@ -49,6 +51,7 @@ import { manualSpecialQueueStatusKeys } from "@/features/orders/lib/manual-speci
 import {
   MISSING_ORDER_BRAND_MESSAGE,
   MIXED_ORDER_BRAND_MESSAGE,
+  resolveOrderBrandId,
   openBranchBrandOrderMessage,
 } from "@/features/orders/lib/open-branch-brand-order";
 import {
@@ -96,12 +99,13 @@ export interface OrderKpis {
  * a model approved without a request by `modelId`, saved as a new line with requested 0.
  */
 export type OrderApprovalLineAdjustment =
-  | { detailId: string; approvedQty: number; spRemarks?: string | null }
-  | { modelId: string; approvedQty: number; spRemarks?: string | null };
+  | { detailId: string; approvedQty: number; spRemarks?: string | null; poNumber?: string | null }
+  | { modelId: string; approvedQty: number; spRemarks?: string | null; poNumber?: string | null };
 
 interface ApprovalLineChange {
   approvedQty: number;
   spRemarks?: string | null;
+  poNumber?: string | null;
 }
 
 interface IndexedApprovalLines {
@@ -115,6 +119,18 @@ const MAX_APPROVED_QTY = 100_000;
 
 function isWholeApprovedQuantity(qty: unknown): qty is number {
   return typeof qty === "number" && Number.isInteger(qty) && qty >= 0 && qty <= MAX_APPROVED_QTY;
+}
+
+/**
+ * A Supply Planning PO number is optional. Blank becomes null.
+ * Longer than the SAP line limit is rejected, not cut down.
+ */
+export function normalizeApprovalPoNumber(value: string | null | undefined): string | null {
+  const trimmed = linePoNumberOrNull(value);
+  if (trimmed && trimmed.length > SAP_LINE_PO_NUMBER_MAX) {
+    throw new Error(`PO number must be ${SAP_LINE_PO_NUMBER_MAX} characters or fewer.`);
+  }
+  return trimmed;
 }
 
 function parseExpectedUpdatedAt(value: Date | string | null | undefined): Date | undefined {
@@ -148,6 +164,11 @@ function indexApprovalLines(
         "Only Supply Planning can save line remarks while the order is pending Supply Planning.",
       );
     }
+    if (line.poNumber !== undefined && !opts.mayWriteSpRemarks) {
+      throw new Error(
+        "Only Supply Planning can save a PO number while the order is pending Supply Planning.",
+      );
+    }
     if (opts.validateApprovedQty && !isWholeApprovedQuantity(line.approvedQty)) {
       throw new Error(
         `Approved quantity must be a whole number from 0 through ${MAX_APPROVED_QTY.toLocaleString()}.`,
@@ -156,6 +177,7 @@ function indexApprovalLines(
     const change: ApprovalLineChange = {
       approvedQty: line.approvedQty,
       ...(line.spRemarks !== undefined ? { spRemarks: line.spRemarks } : {}),
+      ...(line.poNumber !== undefined ? { poNumber: normalizeApprovalPoNumber(line.poNumber) } : {}),
     };
     if ("detailId" in line && typeof line.detailId === "string") {
       if (!requestedById.has(line.detailId)) {
@@ -337,6 +359,38 @@ async function assertManualSpecialCreateBrand(
   if (open) throw new Error(openBranchBrandOrderMessage(open));
 }
 
+/**
+ * A Manual or Special order is for one brand. A line added by an edit must be that brand,
+ * so a Team Leader editing a Sonique order cannot add a Devant SKU. Lines already on the
+ * order are left alone. No check when the order has no single brand (older mixed orders).
+ */
+async function assertEditKeepsOrderBrand(
+  tenantId: string,
+  order: {
+    orderType: BranchOrderType;
+    brandId: string | null;
+    details: { modelId: string; model: { brandId: string | null } }[];
+  },
+  nextLines: readonly { modelId: string }[],
+): Promise<void> {
+  if (!isManualOrSpecialOrder(order.orderType)) return;
+  const orderBrandId = resolveOrderBrandId(
+    order.brandId,
+    order.details.map((detail) => detail.model.brandId),
+  );
+  if (!orderBrandId) return;
+
+  const savedModelIds = new Set(order.details.map((detail) => detail.modelId));
+  const addedModelIds = [
+    ...new Set(nextLines.map((line) => line.modelId).filter((id) => !savedModelIds.has(id))),
+  ];
+  for (const modelId of addedModelIds) {
+    const model = await masterDataRepository.findModel(tenantId, modelId);
+    if (!model) throw new Error(`Model not found: ${modelId}`);
+    if (model.brandId !== orderBrandId) throw new Error(MIXED_ORDER_BRAND_MESSAGE);
+  }
+}
+
 /** SKUs on the lines being saved that are not on this branch's shelf plan. */
 async function offPlanogramLines(
   tenantId: string,
@@ -394,13 +448,14 @@ async function priceOrderDetails<T extends { modelId: string; quantity: number }
 /** The ITR or SO a Supply Planning approval posted to SAP. */
 export interface ApprovedOrderSapDocument {
   type: OrderSapDocType;
-  docNum: number;
+  /** Several when the order was split at 30 units. */
+  docNums: number[];
 }
 
-/** "SO-97580" → SO 97580. Anything else (an older reference shape) shows no number. */
+/** Reads `SO-101` or, for a split order, `SO-101, 102`. */
 function parseOrderSapDocRef(sapDocRef: string): ApprovedOrderSapDocument | null {
-  const match = /^(ITR|SO)-(\d+)$/.exec(sapDocRef.trim());
-  return match ? { type: match[1] as OrderSapDocType, docNum: Number(match[2]) } : null;
+  const match = /^(ITR|SO)-(\d+(?:, \d+)*)$/.exec(sapDocRef.trim());
+  return match ? { type: match[1] as OrderSapDocType, docNums: match[2].split(", ").map(Number) } : null;
 }
 
 async function postSupplyPlanningOrder(
@@ -472,7 +527,30 @@ export const orderService = {
       return toPaginatedResult([], 0, page, limit);
     }
     const status = ORDER_STATUS_ORDER.find((code) => code === pagination?.status);
-    return orderRepository.listForTenant(tenantId, branchIds, { ...pagination, status }, sort);
+    const result = await orderRepository.listForTenant(
+      tenantId,
+      branchIds,
+      { ...pagination, status },
+      sort,
+    );
+    const leadersByBranch = await orderRepository.listTeamLeadersByBranch(
+      tenantId,
+      result.items.map((order) => order.branchId),
+    );
+    const selectedLeaderId = pagination?.teamLeaderId;
+    return {
+      ...result,
+      items: result.items.map((order) => {
+        const leaders = leadersByBranch.get(order.branchId) ?? [];
+        // With a TL picked, the row names only that TL, never the branch's other TLs.
+        return {
+          ...order,
+          teamLeaders: selectedLeaderId
+            ? leaders.filter((leader) => leader.id === selectedLeaderId)
+            : leaders,
+        };
+      }),
+    };
   },
 
   /** Team Leaders who cover a branch with an order in this queue. */
@@ -545,9 +623,12 @@ export const orderService = {
     tenantId: string,
     branchId: string,
     orderType: BranchOrderType,
+    /** The order's brand. Set, only that brand's models are offered. */
+    brandId?: string | null,
   ) {
+    const brand = brandId?.trim() || undefined;
     if (orderType === "special") {
-      const models = await masterDataRepository.listModels(tenantId);
+      const models = await masterDataRepository.listModels(tenantId, brand);
       return models
         .filter((m) => m.status === "active")
         .map((m) => ({
@@ -559,7 +640,11 @@ export const orderService = {
         }));
     }
 
-    const entries = await planogramRepository.listPlanogramModelsForOrder(tenantId, branchId);
+    const entries = await planogramRepository.listPlanogramModelsForOrder(
+      tenantId,
+      branchId,
+      brand,
+    );
     const stockCounts = await planogramRepository.countStockByBranchModels(
       tenantId,
       branchId,
@@ -728,7 +813,17 @@ export const orderService = {
     orderId: string,
     opts: {
       hasFullAccess: boolean;
-      details: { modelId: string; quantity: number }[];
+      /**
+       * `remarks` undefined leaves that line's note as it is. `additionalItem` marks a model
+       * added (or put back) through Additional item on this edit: the order is Special and
+       * Max Qty is not checked for it.
+       */
+      details: {
+        modelId: string;
+        quantity: number;
+        remarks?: string | null;
+        additionalItem?: boolean;
+      }[];
       /**
        * False when this person cannot create a Manual order.
        * They stay on Special when every saved line is on the shelf plan.
@@ -750,6 +845,8 @@ export const orderService = {
       }
     }
 
+    await assertEditKeepsOrderBrand(tenantId, order, opts.details);
+
     const reclassify =
       isManualOrSpecialOrder(order.orderType) && !isClosedOrderStatus(order.status);
     let orderType = order.orderType;
@@ -765,7 +862,9 @@ export const orderService = {
         status: order.status,
         hasSpecialLine:
           marked.hasOffPlanogramLine ||
-          opts.details.some((line) => additionalModelIds.has(line.modelId)),
+          opts.details.some(
+            (line) => line.additionalItem === true || additionalModelIds.has(line.modelId),
+          ),
         // Only edit_pending holders (the Team Leader step) can save at Pending SP.
         editedWhilePending:
           order.status === "pending_sp" && orderLinesChanged(order.details, opts.details),
@@ -800,6 +899,10 @@ export const orderService = {
         orderType,
         fromStatus: order.status,
         ...(reclassify ? { notes } : {}),
+        // Keep the first type it had, so the Manual list and its creator still find it.
+        ...(orderType !== order.orderType && !order.convertedFromType
+          ? { convertedFromType: order.orderType }
+          : {}),
         details,
       },
       {
@@ -1185,6 +1288,9 @@ export const orderService = {
           ...(adjustment && adjustment.spRemarks !== undefined
             ? { spRemarks: adjustment.spRemarks }
             : {}),
+          ...(adjustment && adjustment.poNumber !== undefined
+            ? { poNumber: adjustment.poNumber }
+            : {}),
         };
       });
 
@@ -1197,6 +1303,14 @@ export const orderService = {
           : [];
       if (addedModels.length !== approvalLines.added.length) {
         throw new Error("One or more approved models no longer exist. Refresh the order and try again.");
+      }
+      // An order is for one brand: Supply Planning may not add a model from another brand.
+      const orderBrandId = resolveOrderBrandId(
+        order.brandId,
+        order.details.map((d) => d.model.brandId),
+      );
+      if (orderBrandId && addedModels.some((model) => model.brandId !== orderBrandId)) {
+        throw new Error(MIXED_ORDER_BRAND_MESSAGE);
       }
       // Lines Supply Planning approved with no request, or dropped to 0, do not set the brand.
       const brandIds = [
@@ -1467,10 +1581,11 @@ export const orderService = {
 
     const sap = await closeOrderSapDocument(tenantId, {
       type: order.sapDocType,
-      docEntry: order.sapDocEntry,
+      docEntries: orderSapDocEntries(order),
       orderNumber: order.orderNumber,
     });
-    const sapLabel = `${order.sapDocType} ${sap.docNum}`;
+    const sapDocNumbers = sap.docNums.join(", ");
+    const sapLabel = `${order.sapDocType} ${sapDocNumbers}`;
     try {
       await orderRepository.cancelApproved(tenantId, orderId, {
         deliveryId: delivery?.id ?? null,
@@ -1483,7 +1598,7 @@ export const orderService = {
           from: "approved",
           to: "cancelled",
           sapDocType: order.sapDocType,
-          sapDocNum: sap.docNum,
+          sapDocNum: sapDocNumbers,
           sapClosedNow: sap.closedNow,
           deliveryNo: delivery?.deliveryNo ?? null,
         },
@@ -1507,7 +1622,7 @@ export const orderService = {
       audience: "USER",
       body: `Cancelled by Supply Planning after approval. ${sapLabel} is closed in SAP.`,
     });
-    return { sapDocument: { type: order.sapDocType, docNum: sap.docNum } satisfies ApprovedOrderSapDocument };
+    return { sapDocument: { type: order.sapDocType, docNums: sap.docNums } satisfies ApprovedOrderSapDocument };
   },
 
   countPendingApprovals(tenantId: string) {

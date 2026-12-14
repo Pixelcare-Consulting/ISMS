@@ -221,6 +221,7 @@ export const scOpsRepository = {
           select: {
             orderNumber: true,
             sapDocNum: true,
+            sapDocNums: true,
             approvalLevels: {
               where: { approvedAt: { not: null } },
               select: { approvedAt: true },

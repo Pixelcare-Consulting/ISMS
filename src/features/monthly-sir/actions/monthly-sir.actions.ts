@@ -115,14 +115,24 @@ export async function getPcountUploadAllowanceAction(input: unknown) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid branch" };
   }
   try {
-    const allowance = await monthlySirService.getUploadAllowance({
-      tenantId: session.user.tenantId,
-      userId: session.user.id,
-      branchId: parsed.data.branchId,
-      permissions: session.user.permissions,
-      unrestricted: isUnrestricted(session.user.permissions),
-    });
-    return { success: true as const, allowance };
+    const unrestricted = isUnrestricted(session.user.permissions);
+    const [allowance, openPcountBlocker] = await Promise.all([
+      monthlySirService.getUploadAllowance({
+        tenantId: session.user.tenantId,
+        userId: session.user.id,
+        branchId: parsed.data.branchId,
+        permissions: session.user.permissions,
+        unrestricted,
+      }),
+      monthlySirService.getOpenPcountBlocker({
+        tenantId: session.user.tenantId,
+        userId: session.user.id,
+        branchId: parsed.data.branchId,
+        unrestricted,
+        month: parsed.data.month,
+      }),
+    ]);
+    return { success: true as const, allowance, openPcountBlocker };
   } catch (error) {
     return actionError(error, "Failed to load P-COUNT upload allowance");
   }

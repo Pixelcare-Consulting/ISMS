@@ -28,6 +28,53 @@ export interface CompetitorListFilter {
   scopedBranchIds?: string[] | null;
 }
 
+export interface CompetitorObservationCreateData {
+  competitorId: string;
+  competitorName: string;
+  branchId: string;
+  competitorBrandId?: string | null;
+  competitorModelId?: string | null;
+  brandName?: string | null;
+  modelName?: string | null;
+  category?: string | null;
+  quantity?: number | null;
+  price?: number | null;
+  promotion?: string | null;
+  notes?: string | null;
+  batchId?: string | null;
+  observedAt: Date;
+  createdById: string;
+}
+
+export type CompetitorObservationUpdateData = Omit<
+  CompetitorObservationCreateData,
+  "createdById" | "batchId"
+>;
+
+function toCreateData(
+  tenantId: string,
+  data: CompetitorObservationCreateData,
+): Prisma.CompetitorObservationUncheckedCreateInput {
+  return {
+    tenantId,
+    competitorId: data.competitorId,
+    competitorName: data.competitorName,
+    branchId: data.branchId,
+    competitorBrandId: data.competitorBrandId ?? null,
+    competitorModelId: data.competitorModelId ?? null,
+    brandName: data.brandName ?? null,
+    modelName: data.modelName ?? null,
+    category: data.category ?? null,
+    quantity: data.quantity ?? null,
+    price: data.price ?? null,
+    promotion: data.promotion ?? null,
+    notes: data.notes ?? null,
+    batchId: data.batchId ?? null,
+    observedAt: data.observedAt,
+    createdById: data.createdById,
+  };
+}
+
 function buildWhere(
   tenantId: string,
   filter: CompetitorListFilter = {},
@@ -80,63 +127,26 @@ export const competitorRepository = {
     });
   },
 
-  create(
-    tenantId: string,
-    data: {
-      competitorId: string;
-      competitorName: string;
-      branchId: string;
-      competitorBrandId?: string | null;
-      competitorModelId?: string | null;
-      brandName?: string | null;
-      modelName?: string | null;
-      category?: string | null;
-      price?: number | null;
-      promotion?: string | null;
-      notes?: string | null;
-      observedAt: Date;
-      createdById: string;
-    },
-  ) {
+  create(tenantId: string, data: CompetitorObservationCreateData) {
     return prisma.competitorObservation.create({
-      data: {
-        tenantId,
-        competitorId: data.competitorId,
-        competitorName: data.competitorName,
-        branchId: data.branchId,
-        competitorBrandId: data.competitorBrandId ?? null,
-        competitorModelId: data.competitorModelId ?? null,
-        brandName: data.brandName ?? null,
-        modelName: data.modelName ?? null,
-        category: data.category ?? null,
-        price: data.price ?? null,
-        promotion: data.promotion ?? null,
-        notes: data.notes ?? null,
-        observedAt: data.observedAt,
-        createdById: data.createdById,
-      },
+      data: toCreateData(tenantId, data),
       include: observationInclude,
     });
   },
 
-  update(
-    tenantId: string,
-    id: string,
-    data: {
-      competitorId: string;
-      competitorName: string;
-      branchId: string;
-      competitorBrandId?: string | null;
-      competitorModelId?: string | null;
-      brandName?: string | null;
-      modelName?: string | null;
-      category?: string | null;
-      price?: number | null;
-      promotion?: string | null;
-      notes?: string | null;
-      observedAt: Date;
-    },
-  ) {
+  /** Saves every observation of one request together: all or none. */
+  createMany(tenantId: string, rows: CompetitorObservationCreateData[]) {
+    return prisma.$transaction(
+      rows.map((data) =>
+        prisma.competitorObservation.create({
+          data: toCreateData(tenantId, data),
+          include: observationInclude,
+        }),
+      ),
+    );
+  },
+
+  update(tenantId: string, id: string, data: CompetitorObservationUpdateData) {
     return prisma.competitorObservation.update({
       where: { id },
       data: {
@@ -148,6 +158,7 @@ export const competitorRepository = {
         brandName: data.brandName ?? null,
         modelName: data.modelName ?? null,
         category: data.category ?? null,
+        quantity: data.quantity ?? null,
         price: data.price ?? null,
         promotion: data.promotion ?? null,
         notes: data.notes ?? null,

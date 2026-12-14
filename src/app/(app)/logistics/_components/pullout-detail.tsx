@@ -59,6 +59,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import {
   PULLOUT_ATTACHMENT_ACCEPT,
   PULLOUT_ATTACHMENT_MAX_FILES,
@@ -80,7 +81,10 @@ import {
   type PulloutSapCheckResult,
 } from "@/features/logistics/lib/pullout-sap-document";
 import { isPulloutCancellable, pulloutCancelNeedsSap } from "@/features/logistics/lib/pullout-cancel";
-import { PULLOUT_LINE_DECISION } from "@/features/logistics/services/pullout-posting.planner";
+import {
+  PULLOUT_LINE_DECISION,
+  PULLOUT_REJECT_REMARKS_MAX,
+} from "@/features/logistics/services/pullout-posting.planner";
 import type { PulloutDetail } from "@/features/logistics/services/pullout-posting.service";
 
 import { PulloutConditionBadge } from "@/features/logistics/components/pullout-condition-badge";
@@ -827,6 +831,7 @@ export function PulloutDetailView({
   const [checklistOptions, setChecklistOptions] =
     useState<PulloutChecklistOptions>(EMPTY_CHECKLIST_OPTIONS);
   const [deleteTarget, setDeleteTarget] = useState<ItemRow | null>(null);
+  const [rejectRemarks, setRejectRemarks] = useState("");
   const [saveConfirm, setSaveConfirm] = useState<PulloutSaveConfirm | null>(null);
   useEffect(() => {
     if (!addOpen || !canEditList) return;
@@ -1094,11 +1099,18 @@ export function PulloutDetailView({
     run(() => actions.uploadAttachment(formData), "File attached");
   }
 
+  function closeRejectDialog() {
+    setDeleteTarget(null);
+    setRejectRemarks("");
+  }
+
   function confirmDelete() {
     if (!deleteTarget) return;
     const { serialNumberId } = deleteTarget;
-    setDeleteTarget(null);
-    run(() => actions.deleteLine(detail.id, serialNumberId), "Unit rejected from this pull-out");
+    const remarks = rejectRemarks.trim();
+    if (!remarks) return;
+    closeRejectDialog();
+    run(() => actions.deleteLine(detail.id, serialNumberId, remarks), "Unit rejected from this pull-out");
   }
 
   function checkSap() {
@@ -1142,7 +1154,10 @@ export function PulloutDetailView({
             disabled={pending || detail.lines.length === 1}
             title={detail.lines.length === 1 ? "Reject the pull-out instead" : undefined}
             aria-label={`Reject ${row.serialNo}`}
-            onClick={() => setDeleteTarget(row)}
+            onClick={() => {
+              setRejectRemarks("");
+              setDeleteTarget(row);
+            }}
           >
             Reject
           </Button>
@@ -1460,7 +1475,7 @@ export function PulloutDetailView({
       <AlertDialog
         open={deleteTarget !== null}
         onOpenChange={(open) => {
-          if (!open) setDeleteTarget(null);
+          if (!open) closeRejectDialog();
         }}
       >
         <AlertDialogContent>
@@ -1470,9 +1485,24 @@ export function PulloutDetailView({
               {copy.rejectUnitDescription}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <div className="grid gap-2">
+            <label htmlFor="pullout-reject-remarks" className="text-sm font-medium">
+              Remarks (required)
+            </label>
+            <Textarea
+              id="pullout-reject-remarks"
+              value={rejectRemarks}
+              maxLength={PULLOUT_REJECT_REMARKS_MAX}
+              rows={3}
+              placeholder="Why is this unit rejected?"
+              onChange={(event) => setRejectRemarks(event.target.value)}
+            />
+          </div>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDelete}>Reject</AlertDialogAction>
+            <AlertDialogAction disabled={!rejectRemarks.trim()} onClick={confirmDelete}>
+              Reject
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

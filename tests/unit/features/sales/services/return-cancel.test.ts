@@ -10,6 +10,9 @@ jest.mock("@/lib/database/client", () => ({
     $transaction: jest.fn((fn: (client: typeof tx) => unknown) => fn(tx)),
   },
 }));
+jest.mock("@/features/sales/services/sale-return-requests", () => ({
+  settleSaleAtrAfterReturn: jest.fn().mockResolvedValue("open"),
+}));
 jest.mock("@/features/audit/services/audit.service", () => ({
   auditService: { log: jest.fn() },
 }));
@@ -35,6 +38,7 @@ import {
   loadReturnReserveCodeIds,
   restoreSerialAfterReturnReject,
 } from "@/features/sales/services/return-unit-hold";
+import { settleSaleAtrAfterReturn } from "@/features/sales/services/sale-return-requests";
 import { scServiceReturnService } from "@/features/service-center-ops/services/sc-service-return.service";
 import { prisma } from "@/lib/database/client";
 
@@ -74,10 +78,7 @@ describe("cancelBranchReturn", () => {
       where: { id: "rr1", tenantId: "t1", status: "pending_tl" },
       data: expect.objectContaining({ status: "cancelled", cancelledById: "u1", cancelReason: "Wrong unit" }),
     });
-    expect(tx.branchSalesTransaction.update).toHaveBeenCalledWith({
-      where: { id: "sale1" },
-      data: { atrStatus: "open" },
-    });
+    expect(settleSaleAtrAfterReturn).toHaveBeenCalledWith(tx, "sale1");
     expect(restoreSerialAfterReturnReject).toHaveBeenCalledWith(tx, {
       tenantId: "t1",
       userId: "u1",
@@ -185,7 +186,7 @@ describe("cancelBranchReturn", () => {
       findRequest.mockResolvedValue(request({ status }));
       jest.mocked(scServiceReturnService.findForBranchSale).mockResolvedValue({ id: "sc-rr1" });
       jest.mocked(scServiceReturnService.cancel).mockResolvedValue({
-        specialOrder: { kind: "sap_closed", orderNumber: "SCO-1", sapSoNum: 501 },
+        specialOrder: { kind: "sap_closed", orderNumber: "SCO-1", sapSoNum: "501" },
       });
 
       const result = await cancelBranchReturn(actor, { returnRequestId: "rr1", reason: "Not needed" });
@@ -196,7 +197,7 @@ describe("cancelBranchReturn", () => {
       );
       expect(result).toEqual({
         path: "service_center",
-        specialOrder: { kind: "sap_closed", orderNumber: "SCO-1", sapSoNum: 501 },
+        specialOrder: { kind: "sap_closed", orderNumber: "SCO-1", sapSoNum: "501" },
       });
       expect(prisma.$transaction).not.toHaveBeenCalled();
     },
@@ -223,7 +224,7 @@ describe("cancelSuccessMessage", () => {
     expect(cancelSuccessMessage({ kind: "pending", orderNumber: "SCO-1" })).toContain(
       "Special order SCO-1 was cancelled.",
     );
-    expect(cancelSuccessMessage({ kind: "sap_closed", orderNumber: "SCO-1", sapSoNum: 501 })).toContain(
+    expect(cancelSuccessMessage({ kind: "sap_closed", orderNumber: "SCO-1", sapSoNum: "501" })).toContain(
       "SAP SO 501 closed",
     );
   });

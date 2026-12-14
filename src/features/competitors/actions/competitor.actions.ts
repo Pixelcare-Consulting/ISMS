@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { competitorService } from "@/features/competitors/services/competitor.service";
 import {
-  createCompetitorObservationSchema,
+  createCompetitorObservationRequestSchema,
   updateCompetitorObservationSchema,
 } from "@/features/competitors/schemas/competitor.schema";
 import {
@@ -56,24 +56,35 @@ export async function listCompetitorFormOptionsAction() {
   );
 }
 
-export async function createCompetitorObservationAction(input: unknown) {
+/** One Market Survey request: competitor, branch and date once, with one or more brand lines. */
+export async function createCompetitorObservationsAction(input: unknown) {
   const session = await requirePermission("competitors.manage");
-  const parsed = createCompetitorObservationSchema.safeParse(input);
+  const parsed = createCompetitorObservationRequestSchema.safeParse(input);
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
+    return { error: observationIssueMessage(parsed.error.issues[0]) };
   }
 
   try {
-    const observation = await competitorService.create({
+    const observations = await competitorService.createRequest({
       tenantId: session.user.tenantId,
       actorUserId: session.user.id,
       ...parsed.data,
     });
     revalidateCompetitors();
-    return { success: true as const, observation };
+    return { success: true as const, observations };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Failed to create observation" };
+    return { error: e instanceof Error ? e.message : "Failed to save observations" };
   }
+}
+
+/** Points at the brand line an error came from, e.g. "Observation 2: Quantity is required". */
+function observationIssueMessage(issue: { message: string; path: PropertyKey[] } | undefined) {
+  if (!issue) return "Invalid input";
+  const [root, index] = issue.path;
+  if (root === "items" && typeof index === "number") {
+    return `Observation ${index + 1}: ${issue.message}`;
+  }
+  return issue.message;
 }
 
 export async function updateCompetitorObservationAction(input: unknown) {

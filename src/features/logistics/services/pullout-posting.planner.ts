@@ -24,6 +24,21 @@ export const PULLOUT_LINE_DECISION = { pending: "pending", accepted: "accepted" 
 /** Matches SAP's row Remarks column, as on delivery returns. */
 export const PULLOUT_LINE_REMARKS_MAX = 30;
 
+/** Reason SPA gives when rejecting one unit off a pull-out. Kept in the approval ledger. */
+export const PULLOUT_REJECT_REMARKS_MAX = 200;
+
+/** Trimmed reason, or an error when it is empty or too long. */
+export function parsePulloutRejectRemarks(
+  value: unknown,
+): { ok: true; remarks: string } | { ok: false; error: string } {
+  const remarks = typeof value === "string" ? value.trim() : "";
+  if (!remarks) return { ok: false, error: "Enter the reason for rejecting this unit" };
+  if (remarks.length > PULLOUT_REJECT_REMARKS_MAX) {
+    return { ok: false, error: `Reason can be at most ${PULLOUT_REJECT_REMARKS_MAX} characters` };
+  }
+  return { ok: true, remarks };
+}
+
 /** The `pullout_reason` code every defective unit carries. Stock units pick from the others. */
 export const PULLOUT_DEFECTIVE_REASON_CODE = "DEF";
 

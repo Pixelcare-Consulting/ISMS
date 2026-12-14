@@ -264,6 +264,8 @@ export function buildMonthlySirMonthOptions(
 /**
  * Drawer request wins. Otherwise the only approved in-progress row
  * for the selected branch on this page. Several matches stay unresolved.
+ * On All branches nothing is picked: the header keeps only Upload P-COUNT and
+ * View reports, instead of file buttons that come and go with the page shown.
  */
 export function resolveMonthlySirQuickTarget(
   rows: readonly MonthlySirRow[],
@@ -271,11 +273,11 @@ export function resolveMonthlySirQuickTarget(
   openRow: MonthlySirRow | null,
 ): MonthlySirRow | null {
   if (openRow) return openRow;
+  if (!branchId) return null;
   const matches = rows.filter((row) => {
     if (row.status !== "approved") return false;
     if (row.stockCountSession?.status !== "in_progress") return false;
-    if (branchId && row.branch.id !== branchId) return false;
-    return true;
+    return row.branch.id === branchId;
   });
   return matches.length === 1 ? matches[0] : null;
 }

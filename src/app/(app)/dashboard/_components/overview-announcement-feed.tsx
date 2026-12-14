@@ -54,6 +54,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { usePersistedBoolean } from "@/hooks/use-persisted-boolean";
 import { getInitials } from "@/utils/get-initials";
 import { cn } from "@/utils/cn";
@@ -337,10 +338,22 @@ export function OverviewAnnouncementFeed({
   const [titleQuery, setTitleQuery] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const [filtersExpanded, setFiltersExpanded] = usePersistedBoolean(
+  const isMobile = useIsMobile();
+  // Desktop remembers open or closed. A phone always starts closed so the
+  // announcements are on screen; opening the filter does not get saved.
+  const [storedFiltersExpanded, setStoredFiltersExpanded] = usePersistedBoolean(
     FILTERS_EXPANDED_KEY,
     true,
   );
+  const [phoneFiltersExpanded, setPhoneFiltersExpanded] = useState(false);
+  // Close the phone filter when the layout switches to a phone. Adjusted while
+  // rendering rather than in an effect, so there is no extra render pass.
+  const [layoutWasMobile, setLayoutWasMobile] = useState(isMobile);
+  if (layoutWasMobile !== isMobile) {
+    setLayoutWasMobile(isMobile);
+    if (isMobile) setPhoneFiltersExpanded(false);
+  }
+  const filtersExpanded = isMobile ? phoneFiltersExpanded : storedFiltersExpanded;
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [expandedComments, setExpandedComments] = useState<Record<string, boolean>>(
     {},
@@ -887,7 +900,13 @@ export function OverviewAnnouncementFeed({
               className="h-8 rounded-none border-border bg-white shadow-none dark:bg-card"
               aria-expanded={filtersExpanded}
               aria-controls="overview-feed-filters"
-              onClick={() => setFiltersExpanded((open) => !open)}
+              onClick={() => {
+                if (isMobile) {
+                  setPhoneFiltersExpanded((open) => !open);
+                  return;
+                }
+                setStoredFiltersExpanded((open) => !open);
+              }}
             >
               <ListFilter className="size-4" aria-hidden />
               Filters

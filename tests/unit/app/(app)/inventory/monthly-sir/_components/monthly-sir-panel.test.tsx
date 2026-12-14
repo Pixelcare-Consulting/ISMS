@@ -164,4 +164,45 @@ describe("Monthly SIR panel buttons", () => {
     expect(within(dialog).getByRole("button", { name: "Upload P-COUNT" })).toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Scan serials" })).not.toBeInTheDocument();
   });
+
+  it("prevents submitting a new request when open P-Counts exist in the period", async () => {
+    render(
+      <MonthlySirPanel
+        requests={{
+          items: [approvedCount],
+          total: 1,
+          page: 1,
+          limit: 10,
+          totalPages: 1,
+        }}
+        branches={[branch]}
+        branchId={branch.id}
+        capabilities={{ ...noButtons, canUpload: true }}
+        initialAllowance={closedAllowance}
+        initialAllowanceBranchId={branch.id}
+        initialOpenPcountBlocker={{
+          blocked: true,
+          periodKey: "2026-12",
+          periodLabel: "Dec 2026",
+          pendingRequests: 0,
+          incompleteCount: 1,
+          sessionNos: ["PC-1"],
+          message:
+            "Cannot create a new Monthly SIR request for Dec 2026: 1 incomplete P-Count (PC-1) still open for this branch. Close all incomplete P-Counts first to unfreeze serial numbers before creating a new request.",
+        }}
+        month="2026-12"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "New Request" }));
+    const dialog = await screen.findByRole("dialog", { name: "Request Monthly SIR" });
+    expect(within(dialog).getByText(/Open P-Counts in Dec 2026/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/PC-1/)).toBeInTheDocument();
+
+    fireEvent.change(
+      within(dialog).getByPlaceholderText("Purpose of this monthly count"),
+      { target: { value: "Month end recount" } },
+    );
+    expect(within(dialog).getByRole("button", { name: "Submit request" })).toBeDisabled();
+  });
 });

@@ -6,6 +6,7 @@ import {
   getInitialOrderStatus,
   getOrderApprovalChain,
 } from "@/features/orders/constants/order-workflow";
+import { orderStepPermission } from "@/features/orders/constants/order-step-permissions";
 import {
   hasQueryableTypeScopes,
   orderScopeWhere,
@@ -113,6 +114,32 @@ export type TeamLeaderQueueScope = {
 
 const TEAM_LEADER_ROLE_SLUG = "tl";
 
+/** The Team Leader review step. Only a TL-type role is given it in Settings → Roles. */
+const TEAM_LEADER_STEP_PERMISSION = orderStepPermission("auto_replenish", "approve_tl");
+
+/** Admin roles may hold every permission; holding the TL step does not make them a TL. */
+const ADMIN_ROLE_SLUGS = ["super_admin", "tenant_admin"];
+
+/**
+ * A Team Leader role in this tenant: the seeded `tl` role, a custom role named
+ * "Team Leader", or any non-admin role that grants the Team Leader review step.
+ * Tenants rename and clone roles in Settings → Roles, so the slug alone misses them.
+ */
+export function teamLeaderRoleWhere(tenantId: string): Prisma.RoleWhereInput {
+  return {
+    tenantId,
+    deletedAt: null,
+    OR: [
+      { slug: TEAM_LEADER_ROLE_SLUG },
+      { name: { contains: "team leader", mode: "insensitive" } },
+      {
+        slug: { notIn: ADMIN_ROLE_SLUGS },
+        rolePermissions: { some: { permission: { slug: TEAM_LEADER_STEP_PERMISSION } } },
+      },
+    ],
+  };
+}
+
 function teamLeaderQueueOrderWhere(
   tenantId: string,
   scope: TeamLeaderQueueScope,
@@ -170,7 +197,7 @@ function orderPrismaOrderBy(
 
 export const orderRepository = {
   /**
-   * Team Leaders for this Orders queue: role `tl`, still able to sign in, with an
+   * Team Leaders for this Orders queue: a Team Leader role (see `teamLeaderRoleWhere`), still able to sign in, with an
    * active branch AOR or dealer AOR covering a branch that has an order in the queue.
    */
   listTeamLeaderOptions(tenantId: string, scope: TeamLeaderQueueScope) {
@@ -189,15 +216,7 @@ export const orderRepository = {
         tenantId,
         deletedAt: null,
         disabledAt: null,
-        userRoles: {
-          some: {
-            role: {
-              tenantId,
-              slug: TEAM_LEADER_ROLE_SLUG,
-              deletedAt: null,
-            },
-          },
-        },
+        userRoles: { some: { role: teamLeaderRoleWhere(tenantId) } },
         OR: [
           {
             aors: {
@@ -223,6 +242,77 @@ export const orderRepository = {
       select: { id: true, name: true, email: true },
       orderBy: [{ name: "asc" }, { email: "asc" }],
     });
+  },
+
+  /**
+   * Team Leaders of each branch, from the same AOR rules as the TL filter: an active
+   * branch AOR on the branch, or an active dealer AOR on an active branch's dealer.
+   */
+  async listTeamLeadersByBranch(
+    tenantId: string,
+    branchIds: readonly string[],
+  ): Promise<Map<string, { id: string; name: string }[]>> {
+    const byBranch = new Map<string, { id: string; name: string }[]>();
+    const ids = [...new Set(branchIds)];
+    if (ids.length === 0) return byBranch;
+
+    const branches = await prisma.branch.findMany({
+      where: { tenantId, id: { in: ids } },
+      select: { id: true, dealerId: true, deletedAt: true, status: true },
+    });
+    const dealerBranches = new Map<string, string[]>();
+    for (const branch of branches) {
+      if (!branch.dealerId || branch.deletedAt || branch.status !== "active") continue;
+      const list = dealerBranches.get(branch.dealerId) ?? [];
+      list.push(branch.id);
+      dealerBranches.set(branch.dealerId, list);
+    }
+    const dealerIds = [...dealerBranches.keys()];
+
+    const users = await prisma.user.findMany({
+      where: {
+        tenantId,
+        deletedAt: null,
+        disabledAt: null,
+        userRoles: { some: { role: teamLeaderRoleWhere(tenantId) } },
+        aors: {
+          some: {
+            tenantId,
+            status: "active",
+            OR: [{ branchId: { in: ids } }, { dealerId: { in: dealerIds } }],
+          },
+        },
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        aors: {
+          where: {
+            tenantId,
+            status: "active",
+            OR: [{ branchId: { in: ids } }, { dealerId: { in: dealerIds } }],
+          },
+          select: { branchId: true, dealerId: true },
+        },
+      },
+      orderBy: [{ name: "asc" }, { email: "asc" }],
+    });
+
+    for (const user of users) {
+      const leader = { id: user.id, name: user.name.trim() || user.email };
+      const covered = new Set<string>();
+      for (const aor of user.aors) {
+        if (aor.branchId && ids.includes(aor.branchId)) covered.add(aor.branchId);
+        if (aor.dealerId) for (const id of dealerBranches.get(aor.dealerId) ?? []) covered.add(id);
+      }
+      for (const branchId of covered) {
+        const list = byBranch.get(branchId) ?? [];
+        list.push(leader);
+        byBranch.set(branchId, list);
+      }
+    }
+    return byBranch;
   },
 
   async listForTenant(
@@ -443,12 +533,15 @@ export const orderRepository = {
         id: true,
         orderNumber: true,
         orderType: true,
+        convertedFromType: true,
         status: true,
         branchId: true,
+        brandId: true,
         notes: true,
         attachments: true,
         sapDocType: true,
         sapDocNum: true,
+        sapDocNums: true,
         reviewSnapshot: true,
         reviewSnapshotAt: true,
         createdAt: true,
@@ -476,7 +569,8 @@ export const orderRepository = {
             amount: true,
             remarks: true,
             spRemarks: true,
-            model: { select: { skuCode: true, name: true, cbm: true } },
+            poNumber: true,
+            model: { select: { skuCode: true, name: true, cbm: true, brandId: true } },
           },
         },
         approvalLevels: {
@@ -719,7 +813,19 @@ export const orderRepository = {
       fromStatus: BranchOrderStatus;
       /** Set when Manual or Special lines are reclassified. Omitted leaves the note. */
       notes?: string | null;
-      details: { modelId: string; quantity: number; amount?: number | null }[];
+      /** Type before this save changed it. Omitted leaves the saved value. */
+      convertedFromType?: BranchOrderType;
+      /**
+       * `remarks` undefined leaves the line's note as it is. `additionalItem` true marks the
+       * line as added through Additional item; false or omitted leaves a saved line's flag.
+       */
+      details: {
+        modelId: string;
+        quantity: number;
+        amount?: number | null;
+        remarks?: string | null;
+        additionalItem?: boolean;
+      }[];
     },
     hooks?: {
       syncAllocations?: (tx: Prisma.TransactionClient) => Promise<Record<string, number>>;
@@ -768,7 +874,12 @@ export const orderRepository = {
         if (detailId && !removeIds.has(detailId)) {
           await tx.branchOrderDetail.update({
             where: { id: detailId },
-            data: { quantity: line.quantity, amount: line.amount ?? null },
+            data: {
+              quantity: line.quantity,
+              amount: line.amount ?? null,
+              ...(line.remarks !== undefined ? { remarks: line.remarks } : {}),
+              ...(line.additionalItem === true ? { additionalItem: true } : {}),
+            },
           });
           const nextAllocated = allocationQtyByDetailId[detailId];
           if (nextAllocated != null) {
@@ -786,6 +897,8 @@ export const orderRepository = {
             modelId: line.modelId,
             quantity: line.quantity,
             amount: line.amount ?? null,
+            remarks: line.remarks ?? null,
+            additionalItem: line.additionalItem === true,
           },
         });
       }
@@ -799,6 +912,7 @@ export const orderRepository = {
       const classified = {
         orderType: data.orderType,
         ...(data.notes !== undefined ? { notes: data.notes } : {}),
+        ...(data.convertedFromType ? { convertedFromType: data.convertedFromType } : {}),
       };
 
       if (data.fromStatus !== "draft") {
@@ -991,9 +1105,15 @@ export const orderRepository = {
         detailId: string;
         approvedQty: number;
         spRemarks?: string | null;
+        poNumber?: string | null;
       }[];
       /** Models Supply Planning approved without a request: new lines with requested 0. */
-      addedLines?: { modelId: string; approvedQty: number; spRemarks?: string | null }[];
+      addedLines?: {
+        modelId: string;
+        approvedQty: number;
+        spRemarks?: string | null;
+        poNumber?: string | null;
+      }[];
     },
   ) {
     const processedAt = new Date();
@@ -1041,6 +1161,9 @@ export const orderRepository = {
         if (line.spRemarks !== undefined) {
           lineData.spRemarks = line.spRemarks;
         }
+        if (line.poNumber !== undefined) {
+          lineData.poNumber = line.poNumber;
+        }
         const updated = await tx.branchOrderDetail.updateMany({
           where: { id: line.detailId, orderId },
           data: lineData,
@@ -1058,6 +1181,7 @@ export const orderRepository = {
             quantity: 0,
             approvedQty: line.approvedQty,
             spRemarks: line.spRemarks ?? null,
+            poNumber: line.poNumber ?? null,
           })),
         });
       }
@@ -1094,6 +1218,7 @@ export const orderRepository = {
         sapDocType: true,
         sapDocEntry: true,
         sapDocNum: true,
+        sapDocEntries: true,
         branchId: true,
         createdById: true,
         branch: { select: { name: true } },

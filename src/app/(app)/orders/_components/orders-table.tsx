@@ -41,7 +41,6 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { BRANCH_ORDER_STATUS_LABELS } from "@/features/orders/constants/order-status";
-import { OrderSourceBadge } from "@/features/orders/components/order-source-badge";
 import { OrderTypeBadge } from "@/features/orders/components/order-type-badge";
 import { StatusCodeBadge } from "@/features/reason-status/components/status-code-badge";
 import {
@@ -70,6 +69,7 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import { matchesTableSearch } from "@/utils/match-table-search";
 import type { ManualSpecialTypeFilter } from "@/features/orders/lib/manual-special-order-scope";
 import { describeSapOrderRejection } from "@/features/orders/lib/sap-order-rejection";
+import { resolveOrderBrandId } from "@/features/orders/lib/open-branch-brand-order";
 
 interface OrderRow {
   id: string;
@@ -88,6 +88,7 @@ interface OrderRow {
   reviewSnapshotAt?: string | Date | null;
   sapDocType?: OrderSapDocType | null;
   sapDocNum?: number | null;
+  sapDocNums?: number[];
   deliveryDueDate?: string | Date | null;
   modeOfPayment?: ModeOfPaymentRow | null;
   branch: {
@@ -96,12 +97,15 @@ interface OrderRow {
     dealer?: { modeOfPayment: ModeOfPaymentRow | null } | null;
   };
   createdBy: { name: string | null; email: string };
+  /** Team Leaders of the branch, from AOR. Only the picked TL when the TL filter is on. */
+  teamLeaders?: { id: string; name: string }[];
   details: {
     id: string;
     quantity: number;
     approvedQty?: number | null;
     remarks?: string | null;
     spRemarks?: string | null;
+    poNumber?: string | null;
     model: { id: string; skuCode: string; name?: string; brandId?: string | null };
     /** False when this SKU is not on the branch shelf plan. */
     onPlanogram?: boolean;
@@ -481,6 +485,7 @@ export function OrdersTable({
           o.status,
           o.createdBy?.name,
           o.createdBy?.email,
+          ...(o.teamLeaders ?? []).map((leader) => leader.name),
           orderModeOfPaymentSearchText(orderRowModeOfPayment(o)),
         ]),
       ),
@@ -546,7 +551,7 @@ export function OrdersTable({
       }
       const sapDocument = "sapDocument" in result ? result.sapDocument : null;
       if (sapDocument) {
-        toast.success(`Approved. ${sapDocument.type} ${sapDocument.docNum} created in SAP`);
+        toast.success(`Approved. ${sapDocument.type} ${sapDocument.docNums.join(", ")} created in SAP`);
       } else {
         toast.success("Approval recorded");
       }
@@ -587,28 +592,36 @@ export function OrdersTable({
       }),
       orderColumn.accessor((row) => row.orderNumber, {
         id: "orderNumber",
-        header: "Order #",
+        header: "ORDER #",
         enableSorting: true,
         meta: { className: "font-mono" },
       }),
       orderColumn.accessor((row) => row.branch.name, {
         id: "branch",
-        header: "Branch",
+        header: "BRANCH",
         enableSorting: true,
         meta: { mobile: "detail" },
+      }),
+      orderColumn.display({
+        id: "teamLeader",
+        header: "TL name",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const names = (row.original.teamLeaders ?? []).map((leader) => leader.name);
+          if (names.length === 0) return <span className="text-muted-foreground">—</span>;
+          return (
+            <span className="block truncate" title={names.join(", ")}>
+              {names.join(", ")}
+            </span>
+          );
+        },
+        meta: { mobile: "detail", className: "max-w-44" },
       }),
       orderColumn.display({
         id: "orderType",
         header: "Type",
         enableSorting: true,
         cell: ({ row }) => <OrderTypeBadge orderType={row.original.orderType} />,
-        meta: { mobile: "detail" },
-      }),
-      orderColumn.display({
-        id: "source",
-        header: "Source",
-        enableSorting: false,
-        cell: ({ row }) => <OrderSourceBadge source={row.original.source} />,
         meta: { mobile: "detail" },
       }),
       orderColumn.display({
@@ -719,7 +732,9 @@ export function OrdersTable({
           mobile: "detail",
           detailFullWidth: true,
           align: "end",
-          className: "w-px whitespace-nowrap",
+          // Frozen on the right so View details stays in reach while the table scrolls sideways.
+          className:
+            "sticky right-0 w-px whitespace-nowrap bg-card [&:is(td)]:z-10 [&:is(td)]:shadow-[-6px_0_6px_-6px_rgb(0_0_0/0.15)]",
         },
       }),
     ];
@@ -874,6 +889,10 @@ export function OrdersTable({
           orderType={detailsOrder.orderType as BranchOrderType}
           branchId={detailsOrder.branchId}
           branchName={detailsOrder.branch.name}
+          brandId={resolveOrderBrandId(
+            detailsOrder.brandId,
+            detailsOrder.details.map((d) => d.model.brandId),
+          )}
           status={detailsOrder.status as BranchOrderStatus}
           notes={detailsOrder.notes}
           attachments={detailsOrder.attachments ?? []}
@@ -883,6 +902,7 @@ export function OrdersTable({
           reviewSnapshotAt={detailsOrder.reviewSnapshotAt}
           sapDocType={detailsOrder.sapDocType}
           sapDocNum={detailsOrder.sapDocNum}
+          sapDocNums={detailsOrder.sapDocNums}
           modeOfPaymentLabel={formatOrderModeOfPayment({
             orderModeOfPayment: detailsOrder.modeOfPayment?.name ?? null,
             dealerModeOfPayment: detailsOrder.branch.dealer?.modeOfPayment?.name ?? null,
@@ -896,6 +916,7 @@ export function OrdersTable({
             approvedQty: d.approvedQty,
             remarks: d.remarks,
             spRemarks: d.spRemarks,
+            poNumber: d.poNumber,
           }))}
           approvalLevels={detailsOrder.approvalLevels}
           permissions={viewerPermissions}
@@ -917,6 +938,10 @@ export function OrdersTable({
           orderType={workflowOrder.orderType as "auto_replenish" | "manual" | "special"}
           branchId={workflowOrder.branchId}
           branchName={workflowOrder.branch.name}
+          orderBrandId={resolveOrderBrandId(
+            workflowOrder.brandId,
+            workflowOrder.details.map((d) => d.model.brandId),
+          )}
           createdAt={workflowOrder.createdAt}
           updatedAt={workflowOrder.updatedAt}
           deliverySchedule={workflowOrder.branch.deliverySchedule}
@@ -928,6 +953,7 @@ export function OrdersTable({
             quantity: d.quantity,
             remarks: d.remarks,
             spRemarks: d.spRemarks,
+            poNumber: d.poNumber,
           }))}
           approvalLevels={workflowOrder.approvalLevels}
           status={workflowOrder.status as BranchOrderStatus}

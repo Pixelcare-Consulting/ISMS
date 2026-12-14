@@ -24,6 +24,7 @@ import { branchRepository } from "@/features/branches/repositories/branch.reposi
 import { dealerRepository } from "@/features/dealers/repositories/dealer.repository";
 import { masterDataRepository } from "@/features/master-data/repositories/master-data.repository";
 import { orderingPolicyService } from "@/features/ordering/services/ordering-policy.service";
+import { readLinePoNumber } from "@/features/orders/lib/line-po-number";
 import { SapOrderPostRejectedError } from "@/features/orders/lib/sap-order-rejection";
 import { checkOrderingAllowed } from "@/features/orders/utils/order-window";
 import type { OpenBranchBrandOrder } from "@/features/orders/lib/open-branch-brand-order";
@@ -371,12 +372,15 @@ export async function listModelsForOrderAction(
   branchId: string,
   orderType: BranchOrderType = "manual",
   status?: BranchOrderStatus,
+  /** The order's brand: only its models are offered. Saving checks the brand again. */
+  brandId?: string | null,
 ) {
   const session = await requireOrderLineEditor(orderType);
   return orderService.listModelsForOrder(
     session.user.tenantId,
     branchId,
     status ? lineEditOrderType(orderType, status) : orderType,
+    typeof brandId === "string" ? brandId : null,
   );
 }
 
@@ -566,9 +570,40 @@ export async function uploadOrderAttachmentAction(formData: FormData) {
   }
 }
 
+/**
+ * Order lines from the client: model, whole quantity, and an optional trimmed note.
+ * Additional item counts only for someone who can create a Special order.
+ */
+function editedOrderLines(
+  details: readonly {
+    modelId: string;
+    quantity: number;
+    remarks?: string | null;
+    additionalItem?: boolean;
+  }[],
+  canCreateSpecial: boolean,
+): { modelId: string; quantity: number; remarks?: string | null; additionalItem: boolean }[] {
+  return details.map((line) => ({
+    modelId: String(line.modelId),
+    quantity: Number(line.quantity),
+    ...(line.remarks === undefined
+      ? {}
+      : { remarks: typeof line.remarks === "string" && line.remarks.trim() ? line.remarks.trim() : null }),
+    additionalItem: canCreateSpecial && line.additionalItem === true,
+  }));
+}
+
 export async function updateOrderAction(
   orderId: string,
-  input: { details: { modelId: string; quantity: number }[] },
+  input: {
+    details: {
+      modelId: string;
+      quantity: number;
+      remarks?: string | null;
+      /** Added or put back through Additional item on Edit Order. */
+      additionalItem?: boolean;
+    }[];
+  },
 ) {
   const session = await requireAuth();
   const existing = await orderRepository.findById(session.user.tenantId, orderId);
@@ -594,7 +629,10 @@ export async function updateOrderAction(
     const updated = await orderService.updateLines(session.user.tenantId, session.user.id, orderId, {
       hasFullAccess: hasFullOrderAccess(session.user.permissions),
       canCreateManual: hasOrderPermission(session.user.permissions, "manual", "create"),
-      details: input.details,
+      details: editedOrderLines(
+        input.details,
+        hasOrderPermission(session.user.permissions, "special", "create"),
+      ),
     });
     revalidateOrderPaths(existing.orderType);
     if (updated.orderType !== existing.orderType) revalidateOrderPaths(updated.orderType);
@@ -892,6 +930,7 @@ export async function listOrderHistoryAction(input?: {
       reviewSnapshotAt: order.reviewSnapshotAt?.toISOString() ?? null,
       sapDocType: order.sapDocType,
       sapDocNum: order.sapDocNum,
+      sapDocNums: order.sapDocNums,
       modeOfPayment: resolveOrderModeOfPayment({
         orderModeOfPayment: order.modeOfPayment,
         dealerModeOfPayment: order.branch.dealer?.modeOfPayment,
@@ -912,6 +951,7 @@ export async function listOrderHistoryAction(input?: {
         approvedQty: detail.approvedQty,
         remarks: detail.remarks,
         spRemarks: detail.spRemarks,
+        poNumber: readLinePoNumber(detail),
       })),
       approvalLevels: order.approvalLevels.map((level) => ({
         level: level.level,

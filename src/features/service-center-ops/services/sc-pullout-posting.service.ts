@@ -46,6 +46,7 @@ import {
   planPulloutCreate,
   planPulloutFinalize,
   planPulloutLineApprove,
+  parsePulloutRejectRemarks,
   planPulloutLineDelete,
   planPulloutReject,
   planPulloutUpdateList,
@@ -754,8 +755,10 @@ export const scPulloutPostingService = {
     return { id: current.id };
   },
 
-  async deleteLine(actor: PostingActor, pulloutId: string, serialNumberId: string) {
+  async deleteLine(actor: PostingActor, pulloutId: string, serialNumberId: string, rejectRemarks: string) {
     await authorizeScPullout(actor, "reject", null);
+    const parsedRemarks = parsePulloutRejectRemarks(rejectRemarks);
+    if (!parsedRemarks.ok) throw new Error(parsedRemarks.error);
     const current = await requirePullout(prisma, actor.tenantId, pulloutId);
     const preview = planPulloutLineDelete({ ...current, serialNumberId });
     if (!preview.ok) throw new Error(preview.error);
@@ -790,8 +793,10 @@ export const scPulloutPostingService = {
           serialNumberIds: [serialNumberId],
           status: "REJECTED",
           decidedById: actor.userId,
+          remarks: parsedRemarks.remarks,
         });
         await audit(tx, actor, pulloutId, "pullout.line_deleted", {
+          remarks: parsedRemarks.remarks,
           pulloutNo: fresh.pulloutNo,
           serialNo: serialNoOf(fresh, serialNumberId) ?? null,
         });

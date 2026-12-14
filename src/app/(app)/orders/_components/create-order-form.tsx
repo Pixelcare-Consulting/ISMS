@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { AdditionalItemDialog } from "@/app/(app)/orders/_components/additional-item-dialog";
+import { STICKY_ORDER_HEADER_CLASS } from "@/app/(app)/orders/_components/sticky-order-header";
 import {
   OrderWorksheet,
   OrderWorksheetAsideSummary,
@@ -841,6 +842,7 @@ export function CreateOrderForm({
 
   return (
     <div className="space-y-6">
+      <div className={STICKY_ORDER_HEADER_CLASS}>
       <header className="flex flex-col gap-4 rounded-xl bg-sidebar px-5 py-5 text-sidebar-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Create Order</h1>
@@ -869,6 +871,7 @@ export function CreateOrderForm({
           </Button>
         </div>
       </header>
+      </div>
       {ready ? (
         <div className="rounded-xl border border-border/70 bg-card shadow-sm">
           <div className="space-y-8 p-4 sm:p-6">

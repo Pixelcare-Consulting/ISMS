@@ -28,6 +28,20 @@ export const MISSING_ORDER_BRAND_MESSAGE = "Choose one brand for this order.";
 export const MIXED_ORDER_BRAND_MESSAGE =
   "This order is for one brand. Remove models from another brand.";
 
+/**
+ * The one brand an order is for: the brand saved on the order, else the only brand on its lines.
+ * null when the order mixes brands (older auto-replenish orders) or none is known.
+ */
+export function resolveOrderBrandId(
+  savedBrandId: string | null | undefined,
+  lineBrandIds: readonly (string | null | undefined)[],
+): string | null {
+  const saved = savedBrandId?.trim();
+  if (saved) return saved;
+  const distinct = new Set(lineBrandIds.filter((id): id is string => Boolean(id)));
+  return distinct.size === 1 ? [...distinct][0] : null;
+}
+
 export interface OpenBranchBrandOrder {
   orderNumber: string;
   orderType: BranchOrderType;

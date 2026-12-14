@@ -485,6 +485,7 @@ async function soldSource(
       take: window,
       select: {
         id: true,
+        serialNumberId: true,
         createdAt: true,
         saleAmount: true,
         amount: true,
@@ -504,6 +505,7 @@ async function soldSource(
                 status: true,
                 actionType: true,
                 saleDetailId: true,
+                returnedSerialNumberId: true,
                 documentType: { select: { name: true } },
               },
             },
@@ -542,7 +544,8 @@ async function soldSource(
       if (!serial) return [];
       const inventoryCode =
         r.serialNumber?.branchInventories[0]?.statusCode.code ?? null;
-      const request = lineReturnRequest(r.sale.returnRequests, r.id);
+      // The unit on the line now: a same-invoice replacement's new unit reads Sold.
+      const request = lineReturnRequest(r.sale.returnRequests, r);
       const historyStatus =
         request
           ? returnHistoryStatusRef(

@@ -139,6 +139,23 @@ describe("buildItrBody", () => {
     expect(body.StockTransferLines[0]).not.toHaveProperty("U_Branch_Name");
   });
 
+  it("sends a line PO number and leaves a blank line without one", () => {
+    const body = buildItrBody({
+      ...base,
+      lines: [
+        { itemCode: "55QUHW01", quantity: 1, poNumber: " PO-100 " },
+        { itemCode: "65UHD201", quantity: 2, poNumber: "   " },
+      ],
+    }) as Body;
+    expect(body.StockTransferLines[0]).toMatchObject({
+      U_PO_Number: "PO-100",
+      U_ISMS_PONum: "ITR#2026-10-94860",
+    });
+    expect(body.StockTransferLines[1]).not.toHaveProperty("U_PO_Number");
+    expect(body.StockTransferLines[1]).toMatchObject({ U_ISMS_PONum: "ITR#2026-10-94860" });
+    expect(body).not.toHaveProperty("NumAtCard");
+  });
+
   it("keeps long notes and journal remarks inside SAP's limits", () => {
     const body = buildItrBody({
       ...base,
@@ -177,6 +194,28 @@ describe("buildSoBody", () => {
       CostingCode3: "OUTRIGHT",
       U_ISMS_PONum: "SO#2026-10-00034",
     });
+  });
+
+  it("sends a line PO number and leaves a blank line without one", () => {
+    const body = buildSoBody({
+      ismsRef: "SO#2026-10-00034",
+      cardCode: "C001",
+      whs: "FWH14P1F",
+      branchCode: "ABP001",
+      dueDate: "2026-11-03",
+      branchName: "ABENSON ABREEZA DAVAO",
+      lines: [
+        { itemCode: "55QUHW01", quantity: 1, poNumber: " PO-100 " },
+        { itemCode: "65UHD201", quantity: 2, poNumber: null },
+      ],
+    }) as Body;
+    expect(body.DocumentLines[0]).toMatchObject({
+      U_PO_Number: "PO-100",
+      U_ISMS_PONum: "SO#2026-10-00034",
+    });
+    expect(body.DocumentLines[1]).not.toHaveProperty("U_PO_Number");
+    expect(body.DocumentLines[1]).toMatchObject({ U_ISMS_PONum: "SO#2026-10-00034" });
+    expect(body).not.toHaveProperty("NumAtCard");
   });
 
   it("a service-center SO matches SO 25488: defaults, service center, project and PO", () => {

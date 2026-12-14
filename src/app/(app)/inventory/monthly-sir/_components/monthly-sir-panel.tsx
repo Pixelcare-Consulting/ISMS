@@ -1,7 +1,7 @@
 "use client";
 
 import { createColumnHelper } from "@tanstack/react-table";
-import { Trash2 } from "lucide-react";
+import { Trash2, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
   FormEvent,
@@ -18,6 +18,7 @@ import {
   parseTablePageSize,
   type TablePageSize,
 } from "@/components/data-table/table-page-size";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   DataTable,
@@ -54,6 +55,7 @@ import {
   EMPTY_MONTHLY_SIR_SUMMARY,
   type MonthlySirStageFilter,
   type MonthlySirSummary,
+  type OpenPcountBlockerSummary,
 } from "@/features/monthly-sir/lib/monthly-sir-workflow";
 import {
   PCOUNT_EXTRA_COUNT_MESSAGE,
@@ -85,6 +87,7 @@ interface MonthlySirPanelProps {
   capabilities: MonthlySirCapabilities;
   initialAllowance?: PcountUploadAllowance | null;
   initialAllowanceBranchId?: string;
+  initialOpenPcountBlocker?: OpenPcountBlockerSummary | null;
   /** AOR summary for the selected branch and month. Search and stage do not change it. */
   summary?: MonthlySirSummary;
   /** Applied `YYYY-MM` filter. Empty means all periods. */
@@ -142,6 +145,7 @@ export function MonthlySirPanel({
   capabilities,
   initialAllowance = null,
   initialAllowanceBranchId = "",
+  initialOpenPcountBlocker = null,
   summary: summaryProp,
   month = "",
   q = "",
@@ -161,6 +165,9 @@ export function MonthlySirPanel({
   const [allowanceBranchId, setAllowanceBranchId] = useState(
     () => initialAllowanceBranchId,
   );
+  const [allowanceMonth, setAllowanceMonth] = useState(() => month);
+  const [openPcountBlocker, setOpenPcountBlocker] =
+    useState<OpenPcountBlockerSummary | null>(() => initialOpenPcountBlocker);
   const [detailRow, setDetailRow] = useState<MonthlySirRow | null>(null);
   const [reviewRow, setReviewRow] = useState<MonthlySirRow | null>(null);
   const [remarks, setRemarks] = useState("");
@@ -172,13 +179,17 @@ export function MonthlySirPanel({
   const [scanInput, setScanInput] = useState("");
   const [scans, setScans] = useState<ScannedSerial[]>([]);
   const nextScanId = useRef(1);
-  const allowanceForBranch =
-    selectedBranchId && allowanceBranchId === selectedBranchId
-      ? allowance
-      : null;
-  const allowanceLoading = Boolean(
-    selectedBranchId && allowanceBranchId !== selectedBranchId,
+  const allowanceMatchesScope = Boolean(
+    selectedBranchId &&
+      allowanceBranchId === selectedBranchId &&
+      allowanceMonth === month,
   );
+  const allowanceForBranch = allowanceMatchesScope ? allowance : null;
+  const openPcountBlockerForBranch = allowanceMatchesScope
+    ? openPcountBlocker
+    : null;
+  const allowanceLoading = Boolean(selectedBranchId && !allowanceMatchesScope);
+  const startBlocked = Boolean(openPcountBlockerForBranch?.blocked);
   const { canUpload } = capabilities;
   const canDirectUpload = allowanceForBranch?.canDirectUpload ?? false;
   const startMode = canDirectUpload ? "direct" : "request";
@@ -192,26 +203,37 @@ export function MonthlySirPanel({
   const monthOptions = useMemo(() => buildMonthlySirMonthOptions(month), [month]);
 
   useEffect(() => {
-    if (!selectedBranchId || allowanceBranchId === selectedBranchId) return;
+    if (
+      !selectedBranchId ||
+      (allowanceBranchId === selectedBranchId && allowanceMonth === month)
+    ) {
+      return;
+    }
 
     const branchIdForLoad = selectedBranchId;
+    const monthForLoad = month;
     let cancelled = false;
-    void getPcountUploadAllowanceAction({ branchId: branchIdForLoad }).then(
-      (result) => {
-        if (cancelled) return;
-        if ("error" in result) {
-          setAllowance(null);
-          setAllowanceBranchId(branchIdForLoad);
-          return;
-        }
-        setAllowance(result.allowance);
+    void getPcountUploadAllowanceAction({
+      branchId: branchIdForLoad,
+      month: monthForLoad || undefined,
+    }).then((result) => {
+      if (cancelled) return;
+      if ("error" in result) {
+        setAllowance(null);
+        setOpenPcountBlocker(null);
         setAllowanceBranchId(branchIdForLoad);
-      },
-    );
+        setAllowanceMonth(monthForLoad);
+        return;
+      }
+      setAllowance(result.allowance);
+      setOpenPcountBlocker(result.openPcountBlocker ?? null);
+      setAllowanceBranchId(branchIdForLoad);
+      setAllowanceMonth(monthForLoad);
+    });
     return () => {
       cancelled = true;
     };
-  }, [selectedBranchId, allowanceBranchId]);
+  }, [selectedBranchId, allowanceBranchId, month, allowanceMonth]);
 
   function href(next: MonthlySirHref) {
     const params = new URLSearchParams();
@@ -237,11 +259,16 @@ export function MonthlySirPanel({
   }
 
   function submitStart() {
+    if (startBlocked && openPcountBlockerForBranch?.message) {
+      toast.error(openPcountBlockerForBranch.message);
+      return;
+    }
     startTransition(async () => {
       const result = await createMonthlySirRequestAction({
         branchId: selectedBranchId,
         purpose,
         mode: startMode,
+        month: month || undefined,
       });
       if ("error" in result) {
         toast.error(result.error);
@@ -257,10 +284,13 @@ export function MonthlySirPanel({
       if (selectedBranchId) {
         const next = await getPcountUploadAllowanceAction({
           branchId: selectedBranchId,
+          month: month || undefined,
         });
         if (!("error" in next)) {
           setAllowance(next.allowance);
+          setOpenPcountBlocker(next.openPcountBlocker ?? null);
           setAllowanceBranchId(selectedBranchId);
+          setAllowanceMonth(month);
         }
       }
       router.refresh();
@@ -599,6 +629,13 @@ export function MonthlySirPanel({
             searchPlaceholder="Search branches…"
             emptyMessage="No assigned branches."
           />
+          {openPcountBlockerForBranch?.blocked && openPcountBlockerForBranch.message ? (
+            <Alert variant="destructive">
+              <TriangleAlert aria-hidden="true" />
+              <AlertTitle>Open P-Counts in {openPcountBlockerForBranch.periodLabel}</AlertTitle>
+              <AlertDescription>{openPcountBlockerForBranch.message}</AlertDescription>
+            </Alert>
+          ) : null}
           {allowanceForBranch && !allowanceForBranch.unlimited ? (
             <div className="space-y-1.5 rounded-lg border bg-muted/30 px-3 py-3">
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -650,6 +687,7 @@ export function MonthlySirPanel({
                 pending ||
                 allowanceLoading ||
                 !selectedBranchId ||
+                startBlocked ||
                 purpose.trim().length < 3
               }
               onClick={submitStart}

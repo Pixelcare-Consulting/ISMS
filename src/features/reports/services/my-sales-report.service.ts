@@ -2,7 +2,7 @@ import { manilaDateTime } from "@/features/orders/utils/manila-calendar";
 import { WORKBOOK_MY_SALES_HEADERS } from "@/features/reports/constants/report-headers";
 import { reportModelName } from "@/features/reports/lib/report-display";
 import { mySalesStatusText } from "@/features/reports/lib/my-sales-status";
-import { returnRequestAppliesToLine } from "@/features/sales/constants/return-history-status";
+import { requestCoversLine } from "@/features/sales/constants/return-history-status";
 import { prisma } from "@/lib/database/client";
 
 export interface MySalesReportDocument {
@@ -80,13 +80,16 @@ function replacementTransacted(
   });
 }
 
+/** A finished return on the unit the line holds now; a same-invoice replacement's new unit has none. */
 function hasCompletedReturn(
-  requests: readonly { status: string; saleDetailId: string | null }[],
-  lineId: string,
+  requests: readonly {
+    status: string;
+    saleDetailId: string | null;
+    returnedSerialNumberId?: string | null;
+  }[],
+  line: { id: string; serialNumberId: string | null },
 ): boolean {
-  return requests.some(
-    (request) => request.status === "completed" && returnRequestAppliesToLine(request.saleDetailId, lineId),
-  );
+  return requests.some((request) => request.status === "completed" && requestCoversLine(request, line));
 }
 
 function summaryRows(totals: Map<string, { qty: number; cents: number }>): string[][] {
@@ -149,7 +152,7 @@ export const mySalesReportService = {
             paymentType: { select: { name: true } },
             packageType: { select: { name: true } },
             customerDeliveryMethod: { select: { name: true } },
-            returnRequests: { select: { status: true, saleDetailId: true } },
+            returnRequests: { select: { status: true, saleDetailId: true, returnedSerialNumberId: true } },
             replacements: { select: { originalSerialNumberId: true, transactedAt: true } },
           },
         },
@@ -172,7 +175,7 @@ export const mySalesReportService = {
       const cells = [
         mySalesStatusText({
           statusCode: detail.statusCode?.code,
-          hasCompletedReturn: hasCompletedReturn(detail.sale.returnRequests, detail.id),
+          hasCompletedReturn: hasCompletedReturn(detail.sale.returnRequests, detail),
           replacementTransacted: replacementTransacted(detail.sale.replacements, detail.serialNumberId),
         }),
         manilaDateTime(detail.sale.transactionDate ?? detail.sale.createdAt).date,

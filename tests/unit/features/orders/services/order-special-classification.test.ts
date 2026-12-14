@@ -69,6 +69,7 @@ jest.mock("@/features/aors/repositories/aor.repository", () => ({
   aorRepository: { listExistingBranchIds: jest.fn() },
 }));
 
+import { MIXED_ORDER_BRAND_MESSAGE } from "@/features/orders/lib/open-branch-brand-order";
 import { masterDataRepository } from "@/features/master-data/repositories/master-data.repository";
 import { orderRepository } from "@/features/orders/repositories/order.repository";
 import { validateOrderLines } from "@/features/orders/services/order-line-validation";
@@ -316,7 +317,10 @@ describe("order type follows the lines that are saved", () => {
       branchId: "branch-1",
       notes: null,
       branch: { name: "Makati" },
-      details: [{ modelId: "model-on", quantity: 1, additionalItem: false }],
+      brandId: "brand-1",
+      details: [
+        { modelId: "model-on", quantity: 1, additionalItem: false, model: { brandId: "brand-1" } },
+      ],
     });
 
     await orderService.updateLines("tenant-1", "user-1", "order-1", {
@@ -328,7 +332,177 @@ describe("order type follows the lines that are saved", () => {
     expect(updateLines).toHaveBeenCalledWith(
       "tenant-1",
       "order-1",
-      expect.objectContaining({ orderType: "special", fromStatus: "pending_sp" }),
+      expect.objectContaining({
+        orderType: "special",
+        fromStatus: "pending_sp",
+        convertedFromType: "manual",
+      }),
+      expect.anything(),
+    );
+  });
+
+  it("passes each line's note through to the save", async () => {
+    findById.mockResolvedValue({
+      id: "order-1",
+      orderNumber: "SO-9",
+      orderType: "manual",
+      status: "pending_sp",
+      branchId: "branch-1",
+      notes: null,
+      brandId: "brand-1",
+      branch: { name: "Makati" },
+      details: [
+        { modelId: "model-on", quantity: 1, additionalItem: false, model: { brandId: "brand-1" } },
+      ],
+    });
+
+    await orderService.updateLines("tenant-1", "user-1", "order-1", {
+      hasFullAccess: true,
+      canCreateManual: true,
+      details: [{ modelId: "model-on", quantity: 1, remarks: "Display unit" }],
+    });
+
+    expect(updateLines.mock.calls[0][2].details).toEqual([
+      expect.objectContaining({ modelId: "model-on", quantity: 1, remarks: "Display unit" }),
+    ]);
+    // A note alone is not a line change, so the order stays Manual.
+    expect(updateLines.mock.calls[0][2].orderType).toBe("manual");
+  });
+
+  it("keeps the first type when an order saved as Special is edited again", async () => {
+    findById.mockResolvedValue({
+      id: "order-1",
+      orderNumber: "SO-9",
+      orderType: "special",
+      convertedFromType: "manual",
+      status: "pending_sp",
+      branchId: "branch-1",
+      notes: null,
+      brandId: "brand-1",
+      branch: { name: "Makati" },
+      details: [
+        { modelId: "model-on", quantity: 2, additionalItem: false, model: { brandId: "brand-1" } },
+      ],
+    });
+
+    await orderService.updateLines("tenant-1", "user-1", "order-1", {
+      hasFullAccess: true,
+      canCreateManual: true,
+      details: [{ modelId: "model-on", quantity: 3 }],
+    });
+
+    const saved = updateLines.mock.calls[0][2];
+    expect(saved.orderType).toBe("special");
+    expect(saved).not.toHaveProperty("convertedFromType");
+  });
+
+  it("refuses an added SKU from another brand when a Team Leader edits a Manual order", async () => {
+    findById.mockResolvedValue({
+      id: "order-1",
+      orderNumber: "SO-9",
+      orderType: "manual",
+      status: "pending_sp",
+      branchId: "branch-1",
+      notes: null,
+      brandId: "brand-sonique",
+      branch: { name: "Makati" },
+      details: [
+        {
+          modelId: "model-on",
+          quantity: 1,
+          additionalItem: false,
+          model: { brandId: "brand-sonique" },
+        },
+      ],
+    });
+    findModel.mockImplementation(async (_tenant: string, modelId: string) => ({
+      id: modelId,
+      brandId: modelId === "model-devant" ? "brand-devant" : "brand-sonique",
+      skuCode: modelId,
+      status: "active",
+    }));
+
+    await expect(
+      orderService.updateLines("tenant-1", "user-1", "order-1", {
+        hasFullAccess: true,
+        canCreateManual: true,
+        details: [
+          { modelId: "model-on", quantity: 1 },
+          { modelId: "model-devant", quantity: 1 },
+        ],
+      }),
+    ).rejects.toThrow(MIXED_ORDER_BRAND_MESSAGE);
+    expect(updateLines).not.toHaveBeenCalled();
+  });
+
+  it("takes the brand from the lines when the order has no saved brand", async () => {
+    findById.mockResolvedValue({
+      id: "order-1",
+      orderNumber: "SO-9",
+      orderType: "manual",
+      status: "pending_sp",
+      branchId: "branch-1",
+      notes: null,
+      brandId: null,
+      branch: { name: "Makati" },
+      details: [
+        {
+          modelId: "model-on",
+          quantity: 1,
+          additionalItem: false,
+          model: { brandId: "brand-sonique" },
+        },
+      ],
+    });
+    findModel.mockImplementation(async (_tenant: string, modelId: string) => ({
+      id: modelId,
+      brandId: modelId === "model-devant" ? "brand-devant" : "brand-sonique",
+      skuCode: modelId,
+      status: "active",
+    }));
+
+    await expect(
+      orderService.updateLines("tenant-1", "user-1", "order-1", {
+        hasFullAccess: true,
+        canCreateManual: true,
+        details: [
+          { modelId: "model-on", quantity: 1 },
+          { modelId: "model-devant", quantity: 1 },
+        ],
+      }),
+    ).rejects.toThrow(MIXED_ORDER_BRAND_MESSAGE);
+  });
+
+  it("accepts an added SKU of the order's brand", async () => {
+    findById.mockResolvedValue({
+      id: "order-1",
+      orderNumber: "SO-9",
+      orderType: "manual",
+      status: "pending_sp",
+      branchId: "branch-1",
+      notes: null,
+      brandId: "brand-1",
+      branch: { name: "Makati" },
+      details: [
+        { modelId: "model-on", quantity: 1, additionalItem: false, model: { brandId: "brand-1" } },
+      ],
+    });
+
+    await orderService.updateLines("tenant-1", "user-1", "order-1", {
+      hasFullAccess: true,
+      canCreateManual: true,
+      details: [
+        { modelId: "model-on", quantity: 1 },
+        { modelId: "model-off", quantity: 1 },
+      ],
+    });
+
+    expect(findModel).toHaveBeenCalledWith("tenant-1", "model-off");
+    expect(findModel).not.toHaveBeenCalledWith("tenant-1", "model-on");
+    expect(updateLines).toHaveBeenCalledWith(
+      "tenant-1",
+      "order-1",
+      expect.objectContaining({ orderType: "special", convertedFromType: "manual" }),
       expect.anything(),
     );
   });
@@ -342,7 +516,10 @@ describe("order type follows the lines that are saved", () => {
       branchId: "branch-1",
       notes: null,
       branch: { name: "Makati" },
-      details: [{ modelId: "model-on", quantity: 1, additionalItem: false }],
+      brandId: "brand-1",
+      details: [
+        { modelId: "model-on", quantity: 1, additionalItem: false, model: { brandId: "brand-1" } },
+      ],
     });
 
     await orderService.updateLines("tenant-1", "user-1", "order-1", {
@@ -386,6 +563,90 @@ describe("order type follows the lines that are saved", () => {
       }),
       expect.anything(),
     );
+  });
+
+  it("saves Special and skips Max Qty when a planogram model is re-added through Additional item on create", async () => {
+    await orderService.create("tenant-1", "user-1", {
+      branchId: "branch-1",
+      orderType: "special",
+      brandId: "brand-1",
+      hasFullAccess: true,
+      canCreateManual: true,
+      details: [{ modelId: "model-on", quantity: 50, additionalItem: true }],
+    });
+
+    expect(validateOrderLines).toHaveBeenCalledWith("tenant-1", "branch-1", "special", [
+      { modelId: "model-on", quantity: 50, additionalItem: true },
+    ]);
+    expect(createOrder).toHaveBeenCalledWith(
+      "tenant-1",
+      expect.objectContaining({
+        orderType: "special",
+        details: [expect.objectContaining({ modelId: "model-on", additionalItem: true })],
+      }),
+    );
+  });
+
+  it("saves Special and skips Max Qty when Edit Order puts a planogram model back through Additional item", async () => {
+    findById.mockResolvedValue({
+      id: "order-1",
+      orderNumber: "SO-9",
+      orderType: "manual",
+      status: "draft",
+      branchId: "branch-1",
+      notes: null,
+      brandId: "brand-1",
+      branch: { name: "Makati" },
+      details: [
+        { modelId: "model-on", quantity: 1, additionalItem: false, model: { brandId: "brand-1" } },
+      ],
+    });
+
+    await orderService.updateLines("tenant-1", "user-1", "order-1", {
+      hasFullAccess: true,
+      canCreateManual: true,
+      details: [{ modelId: "model-on", quantity: 50, additionalItem: true }],
+    });
+
+    expect(validateOrderLines).toHaveBeenLastCalledWith("tenant-1", "branch-1", "special", [
+      { modelId: "model-on", quantity: 50, additionalItem: true },
+    ]);
+    expect(updateLines).toHaveBeenCalledWith(
+      "tenant-1",
+      "order-1",
+      expect.objectContaining({
+        orderType: "special",
+        convertedFromType: "manual",
+        details: [expect.objectContaining({ modelId: "model-on", additionalItem: true })],
+      }),
+      expect.anything(),
+    );
+  });
+
+  it("keeps Manual and its Max Qty check on edit when no line came from Additional item", async () => {
+    findById.mockResolvedValue({
+      id: "order-1",
+      orderNumber: "SO-9",
+      orderType: "manual",
+      status: "draft",
+      branchId: "branch-1",
+      notes: null,
+      brandId: "brand-1",
+      branch: { name: "Makati" },
+      details: [
+        { modelId: "model-on", quantity: 1, additionalItem: false, model: { brandId: "brand-1" } },
+      ],
+    });
+
+    await orderService.updateLines("tenant-1", "user-1", "order-1", {
+      hasFullAccess: true,
+      canCreateManual: true,
+      details: [{ modelId: "model-on", quantity: 50 }],
+    });
+
+    expect(validateOrderLines).toHaveBeenLastCalledWith("tenant-1", "branch-1", "manual", [
+      { modelId: "model-on", quantity: 50 },
+    ]);
   });
 
   it("does not reclassify an approved order", async () => {

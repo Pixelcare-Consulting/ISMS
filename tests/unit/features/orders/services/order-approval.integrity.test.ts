@@ -86,6 +86,7 @@ import type { BranchOrderStatus, BranchOrderType } from "@prisma/client";
 
 import { auditService } from "@/features/audit/services/audit.service";
 import { notificationService } from "@/features/notifications/services/notification.service";
+import { MIXED_ORDER_BRAND_MESSAGE } from "@/features/orders/lib/open-branch-brand-order";
 import { orderRepository } from "@/features/orders/repositories/order.repository";
 import { closeOrderSapDocument } from "@/features/orders/services/order-sap-close";
 import { orderService } from "@/features/orders/services/order.service";
@@ -213,9 +214,21 @@ describe("order approval integrity", () => {
     expect(finalizeApproved).not.toHaveBeenCalled();
   });
 
-  it("approves more than requested and adds a model that was not requested", async () => {
+  it("refuses a model from another brand added at approval", async () => {
     findById.mockResolvedValue(reviewOrder());
     findOrderableModels.mockResolvedValue([{ id: "model-2", brandId: "brand-2" }]);
+
+    await expect(
+      orderService.approve("tenant-1", "user-1", "order-1", SP_STEPS, {
+        lineAdjustments: [{ modelId: "model-2", approvedQty: 3 }],
+      }),
+    ).rejects.toThrow(MIXED_ORDER_BRAND_MESSAGE);
+    expect(finalizeApproved).not.toHaveBeenCalled();
+  });
+
+  it("approves more than requested and adds a model that was not requested", async () => {
+    findById.mockResolvedValue(reviewOrder());
+    findOrderableModels.mockResolvedValue([{ id: "model-2", brandId: "brand-1" }]);
     completeSapPost();
 
     await orderService.approve("tenant-1", "user-1", "order-1", SP_STEPS, {
@@ -231,11 +244,62 @@ describe("order approval integrity", () => {
       "tenant-1",
       "order-1",
       expect.objectContaining({
-        brandId: null,
+        brandId: "brand-1",
         lines: [{ detailId: "detail-1", approvedQty: 6 }],
         addedLines: [{ modelId: "model-2", approvedQty: 3, spRemarks: "Added by SP" }],
       }),
     );
+  });
+
+  it("keeps a trimmed PO number on an existing line and on a model added at approval", async () => {
+    findById.mockResolvedValue(reviewOrder());
+    findOrderableModels.mockResolvedValue([{ id: "model-2", brandId: "brand-1" }]);
+    completeSapPost();
+
+    await orderService.approve("tenant-1", "user-1", "order-1", SP_STEPS, {
+      lineAdjustments: [
+        { detailId: "detail-1", approvedQty: 4, poNumber: "  PO-100  " },
+        { modelId: "model-2", approvedQty: 2, poNumber: "  NEW-PO  " },
+      ],
+    });
+
+    expect(finalizeApproved).toHaveBeenCalledWith(
+      "tenant-1",
+      "order-1",
+      expect.objectContaining({
+        lines: [{ detailId: "detail-1", approvedQty: 4, poNumber: "PO-100" }],
+        addedLines: [{ modelId: "model-2", approvedQty: 2, poNumber: "NEW-PO" }],
+      }),
+    );
+  });
+
+  it("approves when the PO number is blank and stores it as empty", async () => {
+    findById.mockResolvedValue(reviewOrder());
+    completeSapPost();
+
+    await orderService.approve("tenant-1", "user-1", "order-1", SP_STEPS, {
+      lineAdjustments: [{ detailId: "detail-1", approvedQty: 4, poNumber: "   " }],
+    });
+
+    expect(finalizeApproved).toHaveBeenCalledWith(
+      "tenant-1",
+      "order-1",
+      expect.objectContaining({
+        lines: [{ detailId: "detail-1", approvedQty: 4, poNumber: null }],
+      }),
+    );
+  });
+
+  it("rejects a PO number longer than 20 characters", async () => {
+    findById.mockResolvedValue(reviewOrder());
+
+    await expect(
+      orderService.approve("tenant-1", "user-1", "order-1", SP_STEPS, {
+        lineAdjustments: [{ detailId: "detail-1", approvedQty: 4, poNumber: "P".repeat(21) }],
+      }),
+    ).rejects.toThrow("PO number must be 20 characters or fewer.");
+
+    expect(finalizeApproved).not.toHaveBeenCalled();
   });
 
   it("refuses to add a model that is already on the order", async () => {
@@ -478,7 +542,7 @@ describe("orderService.cancelApproved", () => {
   }
 
   beforeEach(() => {
-    closeSap.mockResolvedValue({ docNum: 372656, closedNow: true });
+    closeSap.mockResolvedValue({ docNums: [372656], closedNow: true });
     cancelApproved.mockResolvedValue(undefined);
   });
 
@@ -489,7 +553,7 @@ describe("orderService.cancelApproved", () => {
 
     expect(closeSap).toHaveBeenCalledWith("tenant-1", {
       type: "ITR",
-      docEntry: 9001,
+      docEntries: [9001],
       orderNumber: "SO#2026-11-00001",
     });
     expect(cancelApproved).toHaveBeenCalledWith(
@@ -498,7 +562,7 @@ describe("orderService.cancelApproved", () => {
       expect.objectContaining({ deliveryId: "delivery-1", userId: "sp-1" }),
     );
     expect(closeSap.mock.invocationCallOrder[0]).toBeLessThan(cancelApproved.mock.invocationCallOrder[0]);
-    expect(result).toEqual({ sapDocument: { type: "ITR", docNum: 372656 } });
+    expect(result).toEqual({ sapDocument: { type: "ITR", docNums: [372656] } });
     expect(notificationService.createNotification).toHaveBeenCalled();
   });
 

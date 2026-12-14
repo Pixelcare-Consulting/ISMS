@@ -225,10 +225,14 @@ export async function approveScPulloutLineAction(id: string, serialNumberId: str
   }
 }
 
-export async function deleteScPulloutLineAction(id: string, serialNumberId: string): Promise<ActionResult> {
+export async function deleteScPulloutLineAction(
+  id: string,
+  serialNumberId: string,
+  remarks: string,
+): Promise<ActionResult> {
   const session = await requireAnyPermission([...TL_PERMISSIONS]);
   try {
-    await scPulloutPostingService.deleteLine(actor(session), id, serialNumberId);
+    await scPulloutPostingService.deleteLine(actor(session), id, serialNumberId, remarks);
     revalidateScPullout(id);
     return { success: true as const };
   } catch (error) {

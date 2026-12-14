@@ -15,7 +15,7 @@ function workbookRow(
   over: Partial<
     Pick<
       ProcessedOrdersWorkbookSource,
-      "sapDocType" | "sapDocNum" | "sapDocRef" | "skuCode" | "notes" | "lineRemarks"
+      "sapDocType" | "sapDocNum" | "sapDocNums" | "sapDocRef" | "skuCode" | "notes" | "lineRemarks"
     >
   > = {},
 ): string[] {
@@ -63,6 +63,12 @@ describe("processed orders workbook SAP document", () => {
       "ITR 12345",
     );
     expect(workbookRow({ sapDocRef: "not-a-document" })[sapIndex]).toBe("");
+  });
+
+  it("lists every document of an order split at 30 units", () => {
+    expect(workbookRow({ sapDocRef: "SO-101, 102" })[sapIndex]).toBe("SO 101, 102");
+    const split = workbookRow({ sapDocType: "ITR", sapDocNum: 101, sapDocNums: [101, 102] });
+    expect(split[sapIndex]).toBe("ITR 101, 102");
   });
 });
 

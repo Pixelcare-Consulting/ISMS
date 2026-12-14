@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { auditService } from "@/features/audit/services/audit.service";
 import {
   competitorRepository,
@@ -5,8 +7,10 @@ import {
   type CompetitorObservationListItem,
 } from "@/features/competitors/repositories/competitor.repository";
 import {
-  createCompetitorObservationSchema,
+  createCompetitorObservationRequestSchema,
   updateCompetitorObservationSchema,
+  type CreateCompetitorObservationRequestInput,
+  type UpdateCompetitorObservationInput,
 } from "@/features/competitors/schemas/competitor.schema";
 import {
   isMarketSurveyUnrestricted,
@@ -26,9 +30,13 @@ export interface CompetitorObservationDto {
   brandName: string | null;
   modelName: string | null;
   category: string | null;
+  /** Null on observations logged before quantity was asked. */
+  quantity: number | null;
   price: number | null;
   promotion: string | null;
   notes: string | null;
+  /** Shared by observations logged together in one request. */
+  batchId: string | null;
   observedAt: string;
   createdAt: string;
   updatedAt: string;
@@ -55,9 +63,11 @@ function toDto(row: CompetitorObservationListItem): CompetitorObservationDto {
     brandName: row.brandName,
     modelName: row.modelName,
     category: row.category,
+    quantity: row.quantity,
     price: row.price != null ? Number(row.price) : null,
     promotion: row.promotion,
     notes: row.notes,
+    batchId: row.batchId,
     observedAt: row.observedAt.toISOString(),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -109,12 +119,27 @@ async function resolveCompetitorBrand(
   tenantId: string,
   competitorBrandId: string,
 ): Promise<{ competitorBrandId: string; brandName: string }> {
-  const brand = await prisma.competitorBrand.findFirst({
-    where: { id: competitorBrandId, tenantId, recordStatus: "active" },
-    select: { id: true, name: true },
-  });
+  const brands = await resolveCompetitorBrands(tenantId, [competitorBrandId]);
+  const brand = brands.get(competitorBrandId);
   if (!brand) throw new Error("Competitor brand not found or inactive");
   return { competitorBrandId: brand.id, brandName: brand.name };
+}
+
+/** Active brands by id. Throws when any requested brand is missing or inactive. */
+async function resolveCompetitorBrands(
+  tenantId: string,
+  competitorBrandIds: string[],
+): Promise<Map<string, { id: string; name: string }>> {
+  const ids = [...new Set(competitorBrandIds)];
+  const rows = await prisma.competitorBrand.findMany({
+    where: { id: { in: ids }, tenantId, recordStatus: "active" },
+    select: { id: true, name: true },
+  });
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  if (ids.some((id) => !byId.has(id))) {
+    throw new Error("Competitor brand not found or inactive");
+  }
+  return byId;
 }
 
 export const competitorService = {
@@ -189,70 +214,69 @@ export const competitorService = {
     };
   },
 
-  async create(input: {
-    tenantId: string;
-    actorUserId: string;
-    competitorId: string;
-    branchId: string;
-    competitorBrandId: string;
-    modelName: string;
-    category: string;
-    price: number;
-    promotion?: string | null;
-    notes?: string | null;
-    observedAt: Date;
-  }) {
-    const parsed = createCompetitorObservationSchema.safeParse(input);
+  /**
+   * Saves one Market Survey request: each brand line becomes its own observation,
+   * sharing the competitor, branch, date, notes and a request id.
+   */
+  async createRequest(
+    input: { tenantId: string; actorUserId: string } & CreateCompetitorObservationRequestInput,
+  ) {
+    const parsed = createCompetitorObservationRequestSchema.safeParse(input);
     if (!parsed.success) {
       throw new Error(parsed.error.issues[0]?.message ?? "Invalid input");
     }
+    const { items, ...header } = parsed.data;
 
-    await assertAorBranch(input.tenantId, input.actorUserId, parsed.data.branchId);
-    const competitor = await resolveActiveCompetitor(input.tenantId, parsed.data.competitorId);
-    const brand = await resolveCompetitorBrand(input.tenantId, parsed.data.competitorBrandId);
+    await assertAorBranch(input.tenantId, input.actorUserId, header.branchId);
+    const competitor = await resolveActiveCompetitor(input.tenantId, header.competitorId);
+    const brands = await resolveCompetitorBrands(
+      input.tenantId,
+      items.map((item) => item.competitorBrandId),
+    );
 
-    const row = await competitorRepository.create(input.tenantId, {
-      competitorId: competitor.id,
-      competitorName: competitor.name,
-      branchId: parsed.data.branchId,
-      competitorBrandId: brand.competitorBrandId,
-      competitorModelId: null,
-      brandName: brand.brandName,
-      modelName: parsed.data.modelName,
-      category: parsed.data.category,
-      price: parsed.data.price,
-      promotion: parsed.data.promotion,
-      notes: parsed.data.notes,
-      observedAt: parsed.data.observedAt,
-      createdById: input.actorUserId,
-    });
+    const batchId = randomUUID();
+    const rows = await competitorRepository.createMany(
+      input.tenantId,
+      items.map((item) => ({
+        competitorId: competitor.id,
+        competitorName: competitor.name,
+        branchId: header.branchId,
+        competitorBrandId: item.competitorBrandId,
+        competitorModelId: null,
+        brandName: brands.get(item.competitorBrandId)?.name ?? null,
+        modelName: item.modelName,
+        category: item.category,
+        quantity: item.quantity,
+        price: item.price,
+        promotion: item.promotion,
+        notes: header.notes,
+        batchId,
+        observedAt: header.observedAt,
+        createdById: input.actorUserId,
+      })),
+    );
 
     await auditService.log({
       tenantId: input.tenantId,
       userId: input.actorUserId,
       action: "competitor.created",
       entityType: "CompetitorObservation",
-      entityId: row.id,
-      metadata: { competitorId: row.competitorId, competitorName: row.competitorName },
+      entityId: rows[0]?.id ?? batchId,
+      metadata: {
+        competitorId: competitor.id,
+        competitorName: competitor.name,
+        batchId,
+        observationIds: rows.map((row) => row.id),
+        observationCount: rows.length,
+      },
     });
 
-    return toDto(row);
+    return rows.map(toDto);
   },
 
-  async update(input: {
-    tenantId: string;
-    actorUserId: string;
-    id: string;
-    competitorId: string;
-    branchId: string;
-    competitorBrandId: string;
-    modelName: string;
-    category: string;
-    price: number;
-    promotion?: string | null;
-    notes?: string | null;
-    observedAt: Date;
-  }) {
+  async update(
+    input: { tenantId: string; actorUserId: string } & UpdateCompetitorObservationInput,
+  ) {
     const parsed = updateCompetitorObservationSchema.safeParse(input);
     if (!parsed.success) {
       throw new Error(parsed.error.issues[0]?.message ?? "Invalid input");
@@ -279,6 +303,7 @@ export const competitorService = {
       brandName: brand.brandName,
       modelName: parsed.data.modelName,
       category: parsed.data.category,
+      quantity: parsed.data.quantity,
       price: parsed.data.price,
       promotion: parsed.data.promotion,
       notes: parsed.data.notes,

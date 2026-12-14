@@ -5,10 +5,12 @@ export const createMonthlySirRequestSchema = z.object({
   purpose: z.string().trim().min(3, "Purpose is required").max(500),
   /** Direct uses a free TL/PS slot; request is for extras after slots are exhausted. */
   mode: z.enum(["direct", "request"]).default("request"),
+  month: z.string().trim().optional(),
 });
 
 export const pcountUploadAllowanceSchema = z.object({
   branchId: z.string().min(1, "Branch is required"),
+  month: z.string().trim().optional(),
 });
 
 export const reviewMonthlySirRequestSchema = z.object({

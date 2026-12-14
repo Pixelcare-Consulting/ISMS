@@ -2,7 +2,6 @@ import {
   canRequestLineReturn,
   isOpenReturnRequestStatus,
   returnHistoryStatusRef,
-  saleAcceptsReturnRequest,
   saleReturnSummaryRef,
 } from "@/features/sales/constants/return-history-status";
 import { isAtrOdrfDownloadable } from "@/features/sales/constants/process-return";
@@ -36,6 +35,35 @@ interface PlaceRef {
  * (branch or service center); `stockSourceBranch` is the stock source (alternate branch
  * or SC location).
  */
+interface DetailsReturnRequestSource {
+  id: string;
+  status: string;
+  saleDetailId: string | null;
+  /** Unit the line held when the request was made (branch sales). */
+  returnedSerialNumberId?: string | null;
+  actionType?: "return" | "replacement" | null;
+  stockStatusCode?: "STK" | "DEF" | null;
+  atrOdrfPdfPath?: string | null;
+  /** Replacement model picked in Process Return (branch sales only). */
+  serviceModelId?: string | null;
+  serviceModel?: { skuCode: string; name: string } | null;
+  documentType: { name: string } | null;
+}
+
+function toReturnRequestRef(request: DetailsReturnRequestSource) {
+  return {
+    id: request.id,
+    status: request.status,
+    saleDetailId: request.saleDetailId,
+    actionType: request.actionType ?? "return",
+    stockStatusCode: request.stockStatusCode ?? "STK",
+    hasAtrOdrfPdf: isAtrOdrfDownloadable(request),
+    documentTypeName: request.documentType?.name ?? null,
+    replacementModelId: request.serviceModelId ?? null,
+    replacementModelLabel: request.serviceModel ? modelOptionLabel(request.serviceModel) : null,
+  };
+}
+
 export interface SaleDetailsSource {
   id: string;
   branchId: string;
@@ -59,28 +87,18 @@ export interface SaleDetailsSource {
   paymentType: PlaceRef | null;
   saleType: PlaceRef | null;
   customerDeliveryMethod: PlaceRef | null;
-  returnRequest: {
-    id: string;
-    status: string;
-    saleDetailId: string | null;
-    actionType?: "return" | "replacement" | null;
-    stockStatusCode?: "STK" | "DEF" | null;
-    atrOdrfPdfPath?: string | null;
-    /** Replacement model picked in Process Return (branch sales only). */
-    serviceModelId?: string | null;
-    serviceModel?: { skuCode: string; name: string } | null;
-    documentType: { name: string } | null;
-  } | null;
+  returnRequest: DetailsReturnRequestSource | null;
   /**
-   * Every request on a branch sale, so each line shows its own return and the other lines
-   * stay returnable. Absent on SC copies, which take one request.
+   * Every request on a branch sale, so each line shows its own return and each open request
+   * gets its own actions. Absent on SC copies, which take one request.
    */
-  returnRequests?: Array<{
-    status: string;
-    saleDetailId: string | null;
-    actionType: "return" | "replacement" | null;
-    documentType: { name: string } | null;
-  }>;
+  returnRequests?: Array<
+    Partial<Omit<DetailsReturnRequestSource, "status" | "saleDetailId" | "documentType">> &
+      Pick<DetailsReturnRequestSource, "status" | "saleDetailId" | "documentType"> & {
+        id?: string;
+        actionType: "return" | "replacement" | null;
+      }
+  >;
   /** Original and new serials: SalesReplacement rows on branch sales, the SC request on SC copies. */
   replacements?: Array<{
     originalSerialNumber: {
@@ -121,28 +139,27 @@ export async function toSaleDetailsPayload(tenantId: string, sale: SaleDetailsSo
   const proofPaths = parseSaleProofPaths(sale.proof);
   const request = sale.returnRequest;
   const lineRequests = sale.returnRequests;
-  // Branch sales return their lines one at a time; an SC copy takes a single request.
-  const acceptsReturnRequest = lineRequests
-    ? saleAcceptsReturnRequest(sale)
-    : !request && sale.atrStatus === "open";
+  // Branch sales return each line on its own; an SC copy takes a single request.
+  const acceptsReturnRequest = lineRequests ? true : !request && sale.atrStatus === "open";
+  // Every request still in progress: each one has its own step actions in the dialog.
+  const openRequests = lineRequests
+    ? lineRequests.filter(
+        (row): row is typeof row & { id: string } => row.id != null && isOpenReturnRequestStatus(row.status),
+      )
+    : request && isOpenReturnRequestStatus(request.status)
+      ? [request]
+      : [];
   // An open request shows its step (the header actions work on it). Otherwise a branch sale
   // sums up its finished lines: Partially Returned / Replaced, or Returned / Replaced when all are.
-  const finishedSummary =
-    request && lineRequests && !isOpenReturnRequestStatus(request.status)
-      ? saleReturnSummaryRef(
-          sale.details.map((detail) => detail.id),
-          lineRequests,
-        )
-      : null;
-  const returnStatusCode = request
-    ? (finishedSummary ??
-      returnHistoryStatusRef(
-        request.status,
-        request.documentType?.name,
-        request.actionType,
-      ) ??
-      resolveSalesAtrStatusCode(request.status, salesAtrCodes))
-    : null;
+  // A same-invoice replacement whose new unit is sold again on its line adds nothing to that sum.
+  const summarizesFinishedLines =
+    request != null && lineRequests != null && !isOpenReturnRequestStatus(request.status);
+  const returnStatusCode = !request
+    ? null
+    : summarizesFinishedLines
+      ? saleReturnSummaryRef(sale.details, lineRequests)
+      : (returnHistoryStatusRef(request.status, request.documentType?.name, request.actionType) ??
+        resolveSalesAtrStatusCode(request.status, salesAtrCodes));
 
   return {
     id: sale.id,
@@ -174,21 +191,10 @@ export async function toSaleDetailsPayload(tenantId: string, sale: SaleDetailsSo
     paymentType: sale.paymentType,
     saleType: sale.saleType,
     customerDeliveryMethod: sale.customerDeliveryMethod,
-    returnRequest: request
-      ? {
-          id: request.id,
-          status: request.status,
-          saleDetailId: request.saleDetailId,
-          actionType: request.actionType ?? "return",
-          stockStatusCode: request.stockStatusCode ?? "STK",
-          hasAtrOdrfPdf: isAtrOdrfDownloadable(request),
-          documentTypeName: request.documentType?.name ?? null,
-          replacementModelId: request.serviceModelId ?? null,
-          replacementModelLabel: request.serviceModel
-            ? modelOptionLabel(request.serviceModel)
-            : null,
-        }
-      : null,
+    returnRequest: request ? toReturnRequestRef(request) : null,
+    openReturnRequests: openRequests.map((row) =>
+      toReturnRequestRef({ ...row, documentType: row.documentType }),
+    ),
     replacements: replacementPairs(sale),
     returnStatusCode,
     createdByName: sale.createdBy?.name ?? sale.createdBy?.email ?? null,

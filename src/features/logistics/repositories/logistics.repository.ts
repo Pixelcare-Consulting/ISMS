@@ -144,17 +144,25 @@ function deliverySpApprovedWhere(
 }
 
 export const logisticsRepository = {
-  countDeliveriesByStatus(tenantId: string, spApproved?: DateRangeFilter) {
+  countDeliveriesByStatus(
+    tenantId: string,
+    spApproved?: DateRangeFilter,
+    scope?: Prisma.BranchDeliveryWhereInput,
+  ) {
     return prisma.branchDelivery.groupBy({
       by: ["statusCodeId"],
-      where: { tenantId, ...deliverySpApprovedWhere(spApproved) },
+      where: { tenantId, ...scope, ...deliverySpApprovedWhere(spApproved) },
       _count: { id: true },
     });
   },
 
-  countAllDeliveries(tenantId: string, spApproved?: DateRangeFilter) {
+  countAllDeliveries(
+    tenantId: string,
+    spApproved?: DateRangeFilter,
+    scope?: Prisma.BranchDeliveryWhereInput,
+  ) {
     return prisma.branchDelivery.count({
-      where: { tenantId, ...deliverySpApprovedWhere(spApproved) },
+      where: { tenantId, ...scope, ...deliverySpApprovedWhere(spApproved) },
     });
   },
 
@@ -170,22 +178,26 @@ export const logisticsRepository = {
     return prisma.branchTransfer.count({ where: { tenantId, ...extra } });
   },
 
-  countPulloutsByStatus(tenantId: string) {
+  countPulloutsByStatus(tenantId: string, scope?: Prisma.BranchPulloutWhereInput) {
     return prisma.branchPullout.groupBy({
       by: ["statusCodeId"],
-      where: { tenantId },
+      where: { tenantId, ...scope },
       _count: { id: true },
     });
   },
 
-  countAllPullouts(tenantId: string) {
-    return prisma.branchPullout.count({ where: { tenantId } });
+  countAllPullouts(tenantId: string, scope?: Prisma.BranchPulloutWhereInput) {
+    return prisma.branchPullout.count({ where: { tenantId, ...scope } });
   },
 
-  countDeliveriesByStatusCodes(tenantId: string, codes: string[]) {
+  countDeliveriesByStatusCodes(
+    tenantId: string,
+    codes: string[],
+    scope?: Prisma.BranchDeliveryWhereInput,
+  ) {
     if (codes.length === 0) return Promise.resolve(0);
     return prisma.branchDelivery.count({
-      where: { tenantId, statusCode: { code: { in: codes } } },
+      where: { tenantId, statusCode: { code: { in: codes } }, ...scope },
     });
   },
 
@@ -200,10 +212,14 @@ export const logisticsRepository = {
     });
   },
 
-  countPulloutsByStatusCodes(tenantId: string, codes: string[]) {
+  countPulloutsByStatusCodes(
+    tenantId: string,
+    codes: string[],
+    scope?: Prisma.BranchPulloutWhereInput,
+  ) {
     if (codes.length === 0) return Promise.resolve(0);
     return prisma.branchPullout.count({
-      where: { tenantId, statusCode: { code: { in: codes } } },
+      where: { tenantId, statusCode: { code: { in: codes } }, ...scope },
     });
   },
 
@@ -213,10 +229,12 @@ export const logisticsRepository = {
     sort?: { field?: DeliveryListSort; dir?: LogisticsListSortDir },
     status?: string,
     spApproved?: DateRangeFilter,
+    scope?: Prisma.BranchDeliveryWhereInput,
   ) {
     const { limit, page, skip } = resolvePagination(pagination);
     const where: Prisma.BranchDeliveryWhereInput = {
       tenantId,
+      ...scope,
       ...(status ? { statusCode: { code: status } } : {}),
       ...deliverySpApprovedWhere(spApproved),
     };
@@ -282,12 +300,14 @@ export const logisticsRepository = {
     status?: string,
     /** Request date (`createdAt`), Manila days, inclusive. */
     requested?: DateRangeFilter,
+    scope?: Prisma.BranchPulloutWhereInput,
   ) {
     const { limit, page, skip } = resolvePagination(pagination);
     const requestedBounds = dateRangeBounds(requested);
     const where: Prisma.BranchPulloutWhereInput = {
       tenantId,
       AND: [
+        scope ?? {},
         q ? pulloutSearchWhere(q) : {},
         status ? { statusCode: { code: status } } : {},
         requestedBounds ? { createdAt: requestedBounds } : {},

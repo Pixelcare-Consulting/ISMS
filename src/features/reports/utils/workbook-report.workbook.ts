@@ -40,26 +40,27 @@ function writeCells(sheet: ExcelJS.Worksheet, cells: readonly WorkbookCell[]) {
   sheet.addRow(cells.map((cell) => cell ?? ""));
 }
 
-/**
- * One sheet: a short header block, a blank row, then a frozen column header and the table.
- * Used by variance and consolidated discrepancy.
- */
-export async function buildTableWorkbook(input: {
+/** A short header block, a blank row, then a frozen column header and the table. */
+export type WorkbookTableSheet = {
   sheetName: string;
   preamble: WorkbookCell[][];
   headers: readonly string[];
   rows: WorkbookCell[][];
   columnWidths: number[];
-}): Promise<Buffer> {
-  const workbook = new ExcelJS.Workbook();
-  workbook.creator = "ISMS";
-  workbook.created = new Date();
+  /** Bold row under the table, e.g. grand totals. */
+  footer?: WorkbookCell[];
+};
 
+function addTableSheet(workbook: ExcelJS.Workbook, input: WorkbookTableSheet) {
   const sheet = workbook.addWorksheet(input.sheetName);
   for (const line of input.preamble) writeCells(sheet, line);
   writeCells(sheet, []);
   writeCells(sheet, [...input.headers]);
   for (const row of input.rows) writeCells(sheet, row);
+  if (input.footer) {
+    writeCells(sheet, input.footer);
+    sheet.getRow(sheet.rowCount).font = { bold: true };
+  }
 
   const headerRowNumber = input.preamble.length + 2;
   paintHeader(sheet, headerRowNumber, input.headers.length, NAVY_HEADER_FILL);
@@ -68,6 +69,21 @@ export async function buildTableWorkbook(input: {
   });
   sheet.getRow(1).font = { bold: true };
   sheet.views = [{ state: "frozen", ySplit: headerRowNumber }];
+}
+
+/**
+ * One table sheet. Used by variance and consolidated discrepancy.
+ */
+export async function buildTableWorkbook(input: WorkbookTableSheet): Promise<Buffer> {
+  return buildTableSheetsWorkbook([input]);
+}
+
+/** Several table sheets in one file, in the order given (e.g. P-Count Summary, then Details). */
+export async function buildTableSheetsWorkbook(sheets: readonly WorkbookTableSheet[]): Promise<Buffer> {
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = "ISMS";
+  workbook.created = new Date();
+  for (const sheet of sheets) addTableSheet(workbook, sheet);
 
   const buffer = await workbook.xlsx.writeBuffer();
   return Buffer.from(buffer);

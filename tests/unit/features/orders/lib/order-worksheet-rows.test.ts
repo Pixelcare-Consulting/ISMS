@@ -27,4 +27,14 @@ describe("draftsForOrderLines", () => {
     expect(drafts.m1?.approvedQty).toBe(3);
     expect(drafts.m2?.approvedQty).toBeNull();
   });
+
+  it("keeps a saved PO number and clears a blank one", () => {
+    const sheet = [{ modelId: "m1" }, { modelId: "m2" }] as OrderWorksheetLine[];
+    const drafts = draftsForOrderLines(sheet, [
+      { modelId: "m1", quantity: 2, poNumber: " PO-1 " },
+      { modelId: "m2", quantity: 1, poNumber: "   " },
+    ]);
+    expect(drafts.m1?.poNumber).toBe("PO-1");
+    expect(drafts.m2?.poNumber).toBe("");
+  });
 });

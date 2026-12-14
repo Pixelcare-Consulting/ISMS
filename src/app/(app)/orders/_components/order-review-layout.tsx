@@ -88,6 +88,7 @@ export function OrderReviewLayout({
         quantity: line.quantity,
         remarks: line.note,
         spRemarks: line.spNote,
+        poNumber: line.poNumber,
         approvedQty: line.approvedQty ?? null,
       })),
     [lines],

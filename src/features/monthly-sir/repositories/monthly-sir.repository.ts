@@ -390,4 +390,101 @@ export const monthlySirRepository = {
       data: { uploadedAt: new Date(), uploadedById },
     });
   },
+
+  /**
+   * Pending Monthly SIR requests and incomplete P-Count sessions for one branch
+   * inside a period window (linked or standalone sessions).
+   */
+  async findOpenPcountsInPeriod(
+    tenantId: string,
+    filters: {
+      branchId: string;
+      periodStart: Date;
+      periodEndExclusive: Date;
+    },
+  ): Promise<{
+    pendingRequests: number;
+    incompleteSessions: { sessionNo: string | null; status: string }[];
+  }> {
+    const window = {
+      gte: filters.periodStart,
+      lt: filters.periodEndExclusive,
+    };
+    const [openRequests, openSessions] = await Promise.all([
+      prisma.monthlySirRequest.findMany({
+        where: {
+          tenantId,
+          branchId: filters.branchId,
+          createdAt: window,
+          OR: [
+            { status: "pending" },
+            {
+              status: "approved",
+              OR: [
+                { stockCountSessionId: null },
+                {
+                  stockCountSession: {
+                    is: {
+                      status: {
+                        notIn: [...MONTHLY_SIR_OPEN_STAGE_EXCLUDED_SESSION_STATUSES],
+                      },
+                    },
+                  },
+                },
+              ],
+            },
+          ],
+        },
+        select: {
+          id: true,
+          status: true,
+          stockCountSession: { select: { id: true, sessionNo: true, status: true } },
+        },
+      }),
+      prisma.stockCountSession.findMany({
+        where: {
+          tenantId,
+          branchId: filters.branchId,
+          createdAt: window,
+          status: {
+            notIn: [...MONTHLY_SIR_OPEN_STAGE_EXCLUDED_SESSION_STATUSES],
+          },
+        },
+        select: { id: true, sessionNo: true, status: true },
+      }),
+    ]);
+
+    let pendingRequests = 0;
+    const sessionMap = new Map<string, { sessionNo: string | null; status: string }>();
+    let unlinkedApproved = 0;
+
+    for (const request of openRequests) {
+      if (request.status === "pending") {
+        pendingRequests += 1;
+      } else if (request.stockCountSession) {
+        sessionMap.set(request.stockCountSession.id, {
+          sessionNo: request.stockCountSession.sessionNo,
+          status: request.stockCountSession.status,
+        });
+      } else {
+        unlinkedApproved += 1;
+      }
+    }
+
+    for (const session of openSessions) {
+      if (!sessionMap.has(session.id)) {
+        sessionMap.set(session.id, {
+          sessionNo: session.sessionNo,
+          status: session.status,
+        });
+      }
+    }
+
+    const incompleteSessions = [...sessionMap.values()];
+    for (let index = 0; index < unlinkedApproved; index += 1) {
+      incompleteSessions.push({ sessionNo: null, status: "approved" });
+    }
+
+    return { pendingRequests, incompleteSessions };
+  },
 };

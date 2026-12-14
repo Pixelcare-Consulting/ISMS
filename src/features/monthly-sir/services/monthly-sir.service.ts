@@ -13,14 +13,17 @@ import {
   uploadedPcountStatusText,
 } from "@/features/monthly-sir/constants/pcount-upload";
 import {
+  buildOpenPcountBlockerSummary,
   expectedLineTotalsBySession,
   manilaMonthBounds,
   monthlySirLineProgress,
   monthlySirWorkflowStage,
+  resolveMonthlySirValidationPeriods,
   type MonthlySirLineProgress,
   type MonthlySirStageFilter,
   type MonthlySirSummary,
   type MonthlySirWorkflowStage,
+  type OpenPcountBlockerSummary,
 } from "@/features/monthly-sir/lib/monthly-sir-workflow";
 import {
   assertPsPcountUploadAllowed,
@@ -345,6 +348,42 @@ export const monthlySirService = {
     });
   },
 
+  async getOpenPcountBlocker(input: {
+    tenantId: string;
+    userId: string;
+    branchId: string;
+    unrestricted: boolean;
+    month?: string | null;
+    at?: Date;
+  }): Promise<OpenPcountBlockerSummary> {
+    await assertBranchAccess(
+      input.tenantId,
+      input.userId,
+      input.branchId,
+      input.unrestricted,
+    );
+    const periods = resolveMonthlySirValidationPeriods(input.month, input.at);
+    let lastSummary: OpenPcountBlockerSummary | null = null;
+    for (const bounds of periods) {
+      const open = await monthlySirRepository.findOpenPcountsInPeriod(
+        input.tenantId,
+        {
+          branchId: input.branchId,
+          periodStart: bounds.start,
+          periodEndExclusive: bounds.endExclusive,
+        },
+      );
+      const summary = buildOpenPcountBlockerSummary({
+        periodKey: bounds.monthKey,
+        pendingRequests: open.pendingRequests,
+        incompleteSessions: open.incompleteSessions,
+      });
+      if (summary.blocked) return summary;
+      lastSummary = summary;
+    }
+    return lastSummary!;
+  },
+
   async createRequest(input: {
     tenantId: string;
     userId: string;
@@ -353,6 +392,7 @@ export const monthlySirService = {
     unrestricted: boolean;
     permissions: string[] | undefined;
     mode?: "direct" | "request";
+    month?: string;
   }) {
     const mode = input.mode ?? "request";
     if (mode === "direct") {
@@ -365,6 +405,16 @@ export const monthlySirService = {
       input.branchId,
       input.unrestricted,
     );
+    const blocker = await this.getOpenPcountBlocker({
+      tenantId: input.tenantId,
+      userId: input.userId,
+      branchId: input.branchId,
+      unrestricted: input.unrestricted,
+      month: input.month,
+    });
+    if (blocker.blocked && blocker.message) {
+      throw new Error(blocker.message);
+    }
     const allowance = await this.getUploadAllowance({
       tenantId: input.tenantId,
       userId: input.userId,
@@ -407,6 +457,7 @@ export const monthlySirService = {
     purpose: string;
     unrestricted: boolean;
     permissions: string[] | undefined;
+    month?: string;
   }) {
     await assertBranchAccess(
       input.tenantId,
@@ -414,6 +465,16 @@ export const monthlySirService = {
       input.branchId,
       input.unrestricted,
     );
+    const blocker = await this.getOpenPcountBlocker({
+      tenantId: input.tenantId,
+      userId: input.userId,
+      branchId: input.branchId,
+      unrestricted: input.unrestricted,
+      month: input.month,
+    });
+    if (blocker.blocked && blocker.message) {
+      throw new Error(blocker.message);
+    }
     const allowance = await this.getUploadAllowance({
       tenantId: input.tenantId,
       userId: input.userId,
