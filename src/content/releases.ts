@@ -68,6 +68,72 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.116.0",
+    date: "2026-12-14",
+    releasedAt: "2026-12-14T13:30:00+08:00",
+    title: "Full-page Edit Order and Team Leader names on Orders",
+    highlights: [
+      "Editing a manual or special order now opens a full page that looks and works like Create Order.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "The Edit Order page shows the same models table as Create Order, with stock, Max Qty, suggestion, line notes, and Additional item. Branch, payment, and brand stay as saved.",
+      },
+      {
+        type: "feature",
+        description:
+          "The Orders list has a TL name column showing each branch's Team Leader. When you filter by a Team Leader, only that name shows.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The title bar with Back and Submit or Save stays at the top while you scroll Create Order and Edit Order.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The Manual and Auto replenish status cards now match the Inventory cards, with a colored status, the count, and the amount on one row.",
+      },
+      {
+        type: "improvement",
+        description:
+          "On the Orders list, View details stays pinned on the right, the Source column is gone, and the search and filter bar wraps neatly on smaller screens.",
+      },
+      {
+        type: "improvement",
+        description:
+          "A new Monthly SIR request cannot be made while a P-Count for that branch and month is still open. The page tells you which counts to close first.",
+      },
+      {
+        type: "improvement",
+        description:
+          "My sales is now in the Reports menu and shows the Official Delete status.",
+      },
+      {
+        type: "fix",
+        description:
+          "A manual order that a Team Leader edits into a special order stays on the Orders list and in the Product Specialist's order history.",
+      },
+      {
+        type: "fix",
+        description:
+          "Editing an order only offers models from that order's brand.",
+      },
+      {
+        type: "fix",
+        description:
+          "On Edit Order, a model added back through Additional item makes the order special and is no longer blocked by Max Qty.",
+      },
+      {
+        type: "fix",
+        description:
+          "The TL name filter now lists every Team Leader assigned to your branches.",
+      },
+    ],
+  },
+  {
     version: "0.115.2",
     date: "2026-12-13",
     releasedAt: "2026-12-13T11:30:00+08:00",
