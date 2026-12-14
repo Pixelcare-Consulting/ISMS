@@ -1270,6 +1270,19 @@ export async function processOfficialSalesRow(
     );
   }
 
+  if (action === "ADD" || action === "DEL") {
+    const serviceReturned = await officialSalesRepository.hasCompletedServiceReturn(
+      tenantId,
+      row.serial,
+      resolveTransMatchNo(row),
+    );
+    if (serviceReturned) {
+      throw new Error(
+        `Cannot process Official Sales ${action}: sale line is Service Returned / Service Replaced`,
+      );
+    }
+  }
+
   switch (action) {
     case "WHSE_ADD":
       return processWhseAdd(tenantId, userId, row, codes, cache);
