@@ -168,7 +168,7 @@ describe("buildItrBody", () => {
 });
 
 describe("buildSoBody", () => {
-  it("carries the ITR's header text and order number, the Branch and Outright dimensions, and no branch name UDFs", () => {
+  it("carries the ITR's header text and order number, the Branch and Outright dimensions, and the full branch name", () => {
     const body = buildSoBody({
       ismsRef: "SO#2026-10-00034",
       cardCode: "C001",
@@ -193,7 +193,9 @@ describe("buildSoBody", () => {
       CostingCode2: "ABP001",
       CostingCode3: "OUTRIGHT",
       U_ISMS_PONum: "SO#2026-10-00034",
+      U_Branch_Namelong: "ABENSON ABREEZA DAVAO",
     });
+    expect(body.DocumentLines[0]).not.toHaveProperty("U_Branch_Name");
   });
 
   it("sends a line PO number and leaves a blank line without one", () => {

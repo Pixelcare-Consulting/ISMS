@@ -91,6 +91,11 @@ export const RELEASES: ReleaseNote[] = [
         description:
           "ATR and ODRF control numbers now read ATR#YYMMDD-XXXX and ODRF#YYMMDD-XXXX: the issue date and that day's running count.",
       },
+      {
+        type: "improvement",
+        description:
+          "Sales Orders sent to SAP from approved outright and service center orders now show the branch name on every line, as transfer requests already do.",
+      },
     ],
   },
   {
