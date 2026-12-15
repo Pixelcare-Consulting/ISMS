@@ -38,7 +38,7 @@ import {
   isReturnDocumentTypeName,
   isServiceDocumentTypeName,
   missingServiceReplacementField,
-  RETURN_CLASSIFICATION_OPTIONS,
+  RETURN_WARRANTY_STATUS_OPTIONS,
   RETURN_NATURE_OF_TRANSACTION_OPTIONS,
   RETURN_STOCK_STATUS_OPTIONS,
   type ReturnStockStatusValue,
@@ -380,14 +380,14 @@ export function ProcessReturnDialog({
                     />
                   )}
                   <SearchableSelect
-                    label="Classification"
-                    options={RETURN_CLASSIFICATION_OPTIONS.map((name) => ({
+                    label="Warranty Status"
+                    options={RETURN_WARRANTY_STATUS_OPTIONS.map((name) => ({
                       id: name,
                       label: name,
                     }))}
                     value={classification}
                     onChange={setClassification}
-                    placeholder="Select classification…"
+                    placeholder="Select warranty status…"
                     allowClear
                     disabled={pending}
                     popoverClassName="z-70"

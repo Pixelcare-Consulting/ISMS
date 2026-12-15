@@ -190,11 +190,15 @@ export function InventoryUnitStatusCell({
       toast.error("Choose at least one problem before sending");
       return;
     }
+    if (photos.length === 0) {
+      toast.error("Attach at least one picture before sending");
+      return;
+    }
     setBusy(true);
     const result = await reportInventoryDefectAction({
       branchInventoryId: unit.id,
       reason,
-      ...(photos.length > 0 ? { photoPaths: [...photos] } : {}),
+      photoPaths: [...photos],
     });
     setBusy(false);
     if ("error" in result && result.error) {
@@ -354,7 +358,7 @@ export function InventoryUnitStatusCell({
             </Button>
             <Button
               type="button"
-              disabled={busy || problem.trim().length === 0}
+              disabled={busy || problem.trim().length === 0 || photos.length === 0}
               onClick={() => {
                 void submitDefect();
               }}

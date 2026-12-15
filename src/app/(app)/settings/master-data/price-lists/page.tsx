@@ -1,4 +1,5 @@
 import {
+  listBrandsAction,
   listModelsAction,
   listModelFormLookupsAction,
   listPriceListsAction,
@@ -9,10 +10,11 @@ import { PriceListsPanel } from "@/app/(app)/settings/master-data/_components/pr
 
 export default async function MasterDataPriceListsPage() {
   await requirePermission("master_data.manage");
-  const [initialRows, models, lookups] = await Promise.all([
+  const [initialRows, models, lookups, brands] = await Promise.all([
     listPriceListsAction(),
     listModelsAction(),
     listModelFormLookupsAction(),
+    listBrandsAction(),
   ]);
 
   return (
@@ -28,6 +30,7 @@ export default async function MasterDataPriceListsPage() {
           name: model.name,
         }))}
         packageTypes={lookups.packageTypes}
+        brands={brands.map((brand) => ({ id: brand.id, name: brand.name }))}
       />
     </div>
   );

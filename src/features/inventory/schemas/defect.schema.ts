@@ -13,8 +13,8 @@ export const reportDefectSchema = z.object({
         sizeBytes: z.number().int().nonnegative(),
       }),
     )
-    .max(10)
-    .optional(),
+    .min(1, "Attach at least one picture")
+    .max(10),
 });
 
 export const decideDefectSchema = z.object({

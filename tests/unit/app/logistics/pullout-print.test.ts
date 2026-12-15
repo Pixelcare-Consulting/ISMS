@@ -157,7 +157,7 @@ describe("pulloutPrintDocument", () => {
 });
 
 describe("slipsHtml", () => {
-  const letterhead = { logo: null, companyName: "Acme", lines: ["Pasig City"] };
+  const letterhead = { logo: null, companyName: "Acme", headerName: null, lines: ["Pasig City"] };
 
   it("stacks two Pull-out slip copies, each with the header, split by a cut line", () => {
     const slip = branchSlip(detail({ lines: [line({ remarks: "<b>Dented</b>" })] }));

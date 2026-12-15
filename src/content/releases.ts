@@ -68,9 +68,9 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
-    version: "0.120.2",
+    version: "0.121.2",
     date: "2026-12-15",
-    releasedAt: "2026-12-15T13:00:00+08:00",
+    releasedAt: "2026-12-15T16:30:00+08:00",
     title: "P-Count marks units it did not find as Missing",
     highlights: [
       "Posting a Missing difference no longer deletes the unit from the branch. It stays there with the new MIS (Missing) status, and its serial history shows which count flagged it.",
@@ -99,9 +99,9 @@ export const RELEASES: ReleaseNote[] = [
     ],
   },
   {
-    version: "0.120.1",
+    version: "0.121.1",
     date: "2026-12-15",
-    releasedAt: "2026-12-15T12:30:00+08:00",
+    releasedAt: "2026-12-15T16:15:00+08:00",
     title: "Special orders for new branches, planogram marks and SKU on returns",
     highlights: [
       "A branch with nothing on its planogram yet can still place a Special order through Additional item.",
@@ -125,9 +125,9 @@ export const RELEASES: ReleaseNote[] = [
     ],
   },
   {
-    version: "0.120.0",
+    version: "0.121.0",
     date: "2026-12-15",
-    releasedAt: "2026-12-15T12:00:00+08:00",
+    releasedAt: "2026-12-15T16:00:00+08:00",
     title: "Remove planogram SKUs in bulk",
     highlights: [
       "Remove several SKUs from a branch planogram at once, or delete SKUs across branches with the planogram upload.",
@@ -147,6 +147,83 @@ export const RELEASES: ReleaseNote[] = [
         type: "improvement",
         description:
           "To remove one SKU from every branch, filter the template to that SKU, set its rows to DELETE and upload. The preview shows how many rows will be deleted before you apply.",
+      },
+    ],
+  },
+  {
+    version: "0.120.1",
+    date: "2026-12-15",
+    releasedAt: "2026-12-15T15:45:00+08:00",
+    title: "Filtered price list template, defect pictures and new ATR/ODRF numbers",
+    highlights: [
+      "Download the price list template for just the SKUs, brands, package types or period you need.",
+    ],
+    changes: [
+      {
+        type: "improvement",
+        description:
+          "Download template on Price lists now lets you pick SKUs, brands, package types and a period. Leave a filter blank to include everything.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Reporting a unit as defective from a status change now needs at least one picture as well as the reason.",
+      },
+      {
+        type: "improvement",
+        description:
+          "ATR and ODRF control numbers now read ATR#YYMMDD-XXXX and ODRF#YYMMDD-XXXX: the issue date and that day's running count.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Sales Orders sent to SAP from approved outright and service center orders now show the branch name on every line, as transfer requests already do.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Returns / Replacement and Service center returns now show the TL name and the customer on each request.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Sale details now show the date the sale was created. On replacements they also show the Original DOP and the First DOP with its invoice number, carried through earlier replacements. First DOP is recorded on replacements made from today on.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Processing a return, Classification is now Warranty Status, with In-Warranty, Out Warranty, Void Warranty, Goodwill and Others. Nature of transaction adds Trade In.",
+      },
+      {
+        type: "fix",
+        description:
+          "Service Returns now print an ODRF, as Service Replacements already did.",
+      },
+    ],
+  },
+  {
+    version: "0.120.0",
+    date: "2026-12-15",
+    releasedAt: "2026-12-15T15:45:00+08:00",
+    title: "Two letterheads per company, chosen per printout",
+    highlights: [
+      "Each company can keep two letterheads and choose which one each printout uses.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Company Settings has Header 1 and Header 2. Header 2 has its own contact lines and can have its own logo.",
+      },
+      {
+        type: "feature",
+        description:
+          "Pick Header 1 or Header 2 for each printout: pull-out slips, transfer slips, deliveries, Service Center deliveries, the ATR and the ODRF. Printouts without a choice keep Header 1.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Each letterhead has its own company name, shown on the printout when it has no logo.",
       },
     ],
   },
@@ -208,6 +285,11 @@ export const RELEASES: ReleaseNote[] = [
         type: "improvement",
         description:
           "Return and replacement request notes now show the serial number they are for.",
+      },
+      {
+        type: "fix",
+        description:
+          "A Team Leader who changes quantities of planogram models on a Manual order at Pending SP no longer turns it into a Special order. It becomes Special only when a model off the planogram or an additional item is added, and Max Qty still applies to the planogram models.",
       },
     ],
   },

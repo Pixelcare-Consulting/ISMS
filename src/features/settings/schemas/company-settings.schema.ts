@@ -1,10 +1,15 @@
 import { z } from "zod";
 
 import {
+  DOCUMENT_HEADER_COMPANY_NAME_MAX_LENGTH,
   DOCUMENT_HEADER_MAX_LENGTH,
   DOCUMENT_HEADER_MAX_LINES,
   splitDocumentHeader,
 } from "@/features/tenants/types/tenant-branding";
+import {
+  letterheadVariantSchema,
+  printDocumentSchema,
+} from "@/features/tenants/types/print-letterheads";
 
 const companyLogoSchema = z
   .string()
@@ -30,18 +35,34 @@ export const companySettingsSchema = z.object({
   logo: companyLogoSchema.optional().nullable(),
 });
 
-export const documentHeaderSchema = z.object({
-  documentHeader: z
-    .string()
-    .max(
-      DOCUMENT_HEADER_MAX_LENGTH,
-      `Document header must be ${DOCUMENT_HEADER_MAX_LENGTH} characters or fewer`,
-    )
-    .refine(
-      (value) => splitDocumentHeader(value).length <= DOCUMENT_HEADER_MAX_LINES,
-      `Use at most ${DOCUMENT_HEADER_MAX_LINES} lines`,
-    ),
+const documentHeaderLinesSchema = z
+  .string()
+  .max(
+    DOCUMENT_HEADER_MAX_LENGTH,
+    `Header lines must be ${DOCUMENT_HEADER_MAX_LENGTH} characters or fewer`,
+  )
+  .refine(
+    (value) => splitDocumentHeader(value).length <= DOCUMENT_HEADER_MAX_LINES,
+    `Use at most ${DOCUMENT_HEADER_MAX_LINES} lines per header`,
+  );
+
+const documentHeaderCompanyNameSchema = z
+  .string()
+  .max(
+    DOCUMENT_HEADER_COMPANY_NAME_MAX_LENGTH,
+    `Header company name must be ${DOCUMENT_HEADER_COMPANY_NAME_MAX_LENGTH} characters or fewer`,
+  );
+
+export const printLetterheadsSchema = z.object({
+  documentHeader: documentHeaderLinesSchema,
+  documentHeaderCompanyName: documentHeaderCompanyNameSchema,
+  secondDocumentHeader: documentHeaderLinesSchema,
+  secondDocumentHeaderCompanyName: documentHeaderCompanyNameSchema,
+  secondLetterheadLogo: companyLogoSchema.nullable(),
+  assignments: z.record(printDocumentSchema, letterheadVariantSchema),
 });
+
+export type PrintLetterheadsInput = z.infer<typeof printLetterheadsSchema>;
 
 export type CompanySettingsInput = z.infer<typeof companySettingsSchema>;
 

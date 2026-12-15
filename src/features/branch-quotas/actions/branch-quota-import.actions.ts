@@ -3,10 +3,11 @@
 import { revalidatePath } from "next/cache";
 
 import { BRANCH_QUOTA_MANAGE } from "@/features/branch-quotas/constants/branch-quota-permissions";
-import type {
-  BranchQuotaImportChunkProgress,
-  BranchQuotaImportPreview,
-  BranchQuotaImportResult,
+import {
+  branchQuotaTemplateFilterSchema,
+  type BranchQuotaImportChunkProgress,
+  type BranchQuotaImportPreview,
+  type BranchQuotaImportResult,
 } from "@/features/branch-quotas/schemas/branch-quota-import.schema";
 import { branchQuotaImportService } from "@/features/branch-quotas/services/branch-quota-import.service";
 import { requirePermission } from "@/lib/auth/permissions";
@@ -45,11 +46,28 @@ function parseOffset(raw: FormDataEntryValue | null): number {
   return value;
 }
 
-/** Returns the workbook base64-encoded — server action results must be serializable. */
-export async function downloadBranchQuotaImportTemplateAction(): Promise<string> {
+/**
+ * Builds the template from the quotas that match the filter (branches, brands, month
+ * range). Returns the workbook base64-encoded: server action results must be serializable.
+ */
+export async function downloadBranchQuotaImportTemplateAction(
+  input: unknown,
+): Promise<{ base64: string } | { error: string }> {
   const session = await requirePermission(BRANCH_QUOTA_MANAGE);
-  const workbook = await branchQuotaImportService.buildTemplate(session.user.tenantId);
-  return workbook.toString("base64");
+  const parsed = branchQuotaTemplateFilterSchema.safeParse(input);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid template filter." };
+  }
+  try {
+    const workbook = await branchQuotaImportService.buildTemplate(
+      session.user.tenantId,
+      parsed.data,
+    );
+    return { base64: workbook.toString("base64") };
+  } catch (error) {
+    console.error("[branch-quotas] template build failed", error);
+    return { error: "Could not build the template. Try again." };
+  }
 }
 
 /** Validates and diffs the upload without writing anything. */

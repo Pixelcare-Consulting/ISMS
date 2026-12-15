@@ -175,7 +175,7 @@ export function ScDeliveryDetailView({
                 {code === DELIVERY_WORKFLOW_CODE.partial ? "Receive remaining" : "Receive"}
               </Button>
             ) : null}
-            <ShipmentPrintButton document={deliveryPrintDocument(detail)} />
+            <ShipmentPrintButton printable="SC_DELIVERY" document={deliveryPrintDocument(detail)} />
           </>
         }
       />

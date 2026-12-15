@@ -10,6 +10,8 @@
  * Existing rows update quota_amount; missing rows create.
  */
 
+import { z } from "zod";
+
 export const BRANCH_QUOTA_SHEET_NAME = "Branch Quotas";
 
 export const BRANCH_QUOTA_SHEET_HEADERS = [
@@ -116,3 +118,31 @@ export interface BranchQuotaImportChunkProgress {
    */
   planExpired?: boolean;
 }
+
+const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+const MAX_FILTER_IDS = 2_000;
+
+/** Blank month inputs arrive as "": treat them as "no bound". */
+const optionalMonth = z.preprocess(
+  (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+  z.string().trim().regex(MONTH_PATTERN, "Use a month in YYYY-MM format.").optional(),
+);
+
+/**
+ * Filters for the downloadable template. An empty list or a missing month means
+ * "no filter" on that field.
+ */
+export const branchQuotaTemplateFilterSchema = z
+  .object({
+    branchIds: z.array(z.string().trim().min(1)).max(MAX_FILTER_IDS).default([]),
+    brandIds: z.array(z.string().trim().min(1)).max(MAX_FILTER_IDS).default([]),
+    monthFrom: optionalMonth,
+    monthTo: optionalMonth,
+  })
+  .refine(
+    (filter) => !filter.monthFrom || !filter.monthTo || filter.monthFrom <= filter.monthTo,
+    { message: "Month from must be on or before Month to.", path: ["monthTo"] },
+  );
+
+export type BranchQuotaTemplateFilterInput = z.input<typeof branchQuotaTemplateFilterSchema>;
+export type BranchQuotaTemplateFilter = z.output<typeof branchQuotaTemplateFilterSchema>;

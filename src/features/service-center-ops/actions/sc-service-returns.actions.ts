@@ -30,6 +30,7 @@ import {
 } from "@/features/service-center-ops/services/sc-service-return.service";
 import { SC_ORDER_PO_NUMBER_MAX } from "@/features/service-center-ordering/constants";
 import { RETURNS_CANCEL } from "@/features/returns/constants/returns-permissions";
+import { loadReturnTeamLeaderNames } from "@/features/returns/services/return-team-leaders";
 import { isScServiceOpenReturnStatus } from "@/features/sales/constants/return-history-status";
 import {
   cancelReturnInputSchema,
@@ -146,7 +147,10 @@ function toListDto(row: ScServiceReturnListRow) {
   };
 }
 
-export type ScServiceReturnListItem = ReturnType<typeof toListDto>;
+export type ScServiceReturnListItem = ReturnType<typeof toListDto> & {
+  /** Team Leaders of the branch the sale came from; empty for sales without one. */
+  teamLeaderNames: string[];
+};
 
 function toDetailDto(row: ScServiceReturnDetailRow, canCancelReturn: boolean) {
   const line = row.saleDetail;
@@ -207,7 +211,18 @@ export async function listScServiceReturnsAction(input?: {
     }),
     scServiceReturnsRepository.countOpenByStatus(actor.tenantId, actor.scopedServiceCenterIds),
   ]);
-  return { ...result, filter, open, items: result.items.map(toListDto) };
+  const teamLeadersByBranch = await loadReturnTeamLeaderNames(
+    actor.tenantId,
+    result.items.map((row) => row.sale.sourceBranchSale?.branchId),
+  );
+  const items: ScServiceReturnListItem[] = result.items.map((row) => {
+    const branchId = row.sale.sourceBranchSale?.branchId;
+    return {
+      ...toListDto(row),
+      teamLeaderNames: branchId ? (teamLeadersByBranch.get(branchId) ?? []) : [],
+    };
+  });
+  return { ...result, filter, open, items };
 }
 
 export async function getScServiceReturnAction(returnRequestId: string) {

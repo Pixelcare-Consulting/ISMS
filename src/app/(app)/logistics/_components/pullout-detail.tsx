@@ -1433,7 +1433,7 @@ export function PulloutDetailView({
               </Button>
             ) : null}
             {capabilities.canPrint ? (
-              <SlipPrintButton slips={returnSlip ? [returnSlip] : null} />
+              <SlipPrintButton printable="PULLOUT_SLIP" slips={returnSlip ? [returnSlip] : null} />
             ) : null}
           </>
         }

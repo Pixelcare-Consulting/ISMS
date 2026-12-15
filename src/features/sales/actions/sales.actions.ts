@@ -49,6 +49,7 @@ import {
 import { salesRepository } from "@/features/sales/repositories/sales.repository";
 import { salesKpiService } from "@/features/sales/services/sales-kpi.service";
 import { parseReturnRequestStatus } from "@/features/returns/services/returns-kpi.service";
+import { loadReturnTeamLeaderNames } from "@/features/returns/services/return-team-leaders";
 import { toSaleDetailsPayload } from "@/features/sales/services/sale-details-payload";
 import {
   saleLineModelText,
@@ -103,6 +104,7 @@ import {
   type ProcessReturnPayload,
 } from "@/features/sales/services/process-return-input";
 import { nextReplacementNo } from "@/features/sales/services/replacement-no";
+import { resolveFirstPurchase } from "@/features/sales/services/replacement-first-purchase";
 import {
   cancelBranchReturn,
   cancelReturnInputSchema,
@@ -482,6 +484,10 @@ export async function listSalesReturnsAction(input?: {
     ),
     loadSalesAtrCodesByCode(session.user.tenantId),
   ]);
+  const teamLeadersByBranch = await loadReturnTeamLeaderNames(
+    session.user.tenantId,
+    result.items.map((row) => row.sale.branch.id),
+  );
 
   return {
     ...result,
@@ -533,7 +539,9 @@ export async function listSalesReturnsAction(input?: {
         transactionDate: sale.transactionDate
           ? sale.transactionDate.toISOString()
           : null,
-        customerName: sale.customerName,
+        // The customer the CSR entered in Process Return; other requests fall back to the sale's.
+        customerName: row.customerDealerBranch?.trim() || sale.customerName,
+        teamLeaderNames: teamLeadersByBranch.get(sale.branch.id) ?? [],
         amount: sale.amount.toString(),
         atrStatus: sale.atrStatus,
         atrStatusCode: resolveSalesAtrStatusCode(sale.atrStatus, salesAtrCodes),
@@ -1450,8 +1458,9 @@ export async function requestReturnAction(
       tenantId: session.user.tenantId,
       returnRequestId: created.id,
       data: {
+        form: "ATR",
         actionType: data.actionType,
-        controlNo: atrOdrfControlNo(sale.transactionNo, sequence),
+        controlNo: atrOdrfControlNo(created.createdAt, sequence),
         issuedAt: created.createdAt,
         branchName: sale.branch.name,
         branchAddress: sale.branch.address,
@@ -2440,6 +2449,11 @@ async function completeReplacementCore(input: {
       });
 
       const replacementNo = await nextReplacementNo(tenantId, tx);
+      const firstPurchase = await resolveFirstPurchase(tx, {
+        tenantId,
+        originalSerialNumberId: originalSerialId,
+        sale: row.sale,
+      });
       await tx.salesReplacement.create({
         data: {
           tenantId,
@@ -2449,6 +2463,7 @@ async function completeReplacementCore(input: {
           originalModelPrice: originalPrice,
           originalInvoiceDate: row.sale.transactionDate,
           originalInvoiceNo: row.sale.transactionNo,
+          ...firstPurchase,
           replacementSerialNumberId: replacementInv.serialNumberId,
           replacementDealerId: row.sale.branch.dealerId ?? null,
           replacementBranchId: soldBranchId,

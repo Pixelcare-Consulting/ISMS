@@ -110,6 +110,8 @@ const listSelect = {
       transactionDate: true,
       customerName: true,
       serviceCenter: { select: { id: true, name: true, sapCode: true } },
+      /** Branch sale the SC copy came from: its branch's Team Leaders fill the TL column. */
+      sourceBranchSale: { select: { branchId: true } },
     },
   },
 } satisfies Prisma.ServiceCenterReturnRequestSelect;
@@ -149,6 +151,7 @@ const detailSelect = {
       transactionDate: true,
       customerName: true,
       contactNo: true,
+      sourceBranchSale: { select: { branchId: true } },
       serviceCenter: {
         select: {
           id: true,

@@ -2,10 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 
-import type {
-  PriceListImportChunkProgress,
-  PriceListImportPreview,
-  PriceListImportResult,
+import {
+  priceListTemplateFilterSchema,
+  type PriceListImportChunkProgress,
+  type PriceListImportPreview,
+  type PriceListImportResult,
 } from "@/features/master-data/schemas/price-list-import.schema";
 import { priceListImportService } from "@/features/master-data/services/price-list-import.service";
 import { requirePermission } from "@/lib/auth/permissions";
@@ -49,11 +50,29 @@ function invalidateModelsCache(tenantId: string) {
   return deleteCache(cacheKey("tenant", tenantId, "master-data", "models", "all"));
 }
 
-/** Returns the workbook base64-encoded — server action results must be serializable. */
-export async function downloadPriceListImportTemplateAction(): Promise<string> {
+/**
+ * Builds the template from the price rows that match the filter (SKUs, brands,
+ * package types, period range). Returns the workbook base64-encoded: server action
+ * results must be serializable.
+ */
+export async function downloadPriceListImportTemplateAction(
+  input: unknown,
+): Promise<{ base64: string } | { error: string }> {
   const session = await requirePermission("master_data.manage");
-  const workbook = await priceListImportService.buildTemplate(session.user.tenantId);
-  return workbook.toString("base64");
+  const parsed = priceListTemplateFilterSchema.safeParse(input);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid template filter." };
+  }
+  try {
+    const workbook = await priceListImportService.buildTemplate(
+      session.user.tenantId,
+      parsed.data,
+    );
+    return { base64: workbook.toString("base64") };
+  } catch (error) {
+    console.error("[price-lists] template build failed", error);
+    return { error: "Could not build the template. Try again." };
+  }
 }
 
 /** Validates and diffs the upload without writing anything. */

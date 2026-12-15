@@ -58,6 +58,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { usePersistedBoolean } from "@/hooks/use-persisted-boolean";
 import { StatusCodeBadge } from "@/features/reason-status/components/status-code-badge";
+import { TeamLeaderNamesCell } from "@/features/returns/components/team-leader-names-cell";
 import {
   DataTable,
   nextTableSort,
@@ -74,6 +75,7 @@ interface ReturnRow {
   transactionNo: string;
   transactionDate: string | null;
   customerName: string | null;
+  teamLeaderNames: string[];
   amount: string;
   atrStatus: string;
   atrStatusCode: SaleStatusCodeRef;
@@ -247,6 +249,7 @@ export function SalesReturnsTable({
           row.transactionNo,
           row.customerName,
           row.branch.name,
+          ...row.teamLeaderNames,
           row.amount,
           row.atrStatus,
           row.returnStatus,
@@ -270,6 +273,7 @@ export function SalesReturnsTable({
         result.items.map((row) => row.transactionNo),
         result.items.map((row) => row.branch.name),
         result.items.map((row) => row.customerName ?? ""),
+        result.items.flatMap((row) => row.teamLeaderNames),
         result.items.map((row) => row.returnStatusCode.name),
         result.items.map((row) => row.documentTypeName ?? ""),
         result.items.map((row) => row.origModelLabel ?? ""),
@@ -465,6 +469,25 @@ export function SalesReturnsTable({
         id: "branch",
         header: "BRANCH SOLD",
         enableSorting: true,
+      }),
+      returnColumn.display({
+        id: "teamLeader",
+        header: "TL NAME",
+        enableSorting: false,
+        cell: ({ row }) => <TeamLeaderNamesCell names={row.original.teamLeaderNames} />,
+      }),
+      returnColumn.display({
+        id: "customer",
+        header: "CUSTOMER",
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span
+            className="block max-w-44 truncate"
+            title={row.original.customerName?.trim() || undefined}
+          >
+            {row.original.customerName?.trim() || "—"}
+          </span>
+        ),
       }),
       returnColumn.display({
         id: "origModel",

@@ -4,6 +4,7 @@ import { splitDocumentHeader } from "@/features/tenants/types/tenant-branding";
 const letterhead = {
   logo: "data:image/webp;base64,AAAA",
   companyName: "Acme <Corp>",
+  headerName: null,
   lines: ["Lot 2 Block 1-A, Pasig City", "Tel. No.: 8875-5555 / Fax No.: 8835-6710"],
 };
 
@@ -20,8 +21,34 @@ describe("letterheadHtml", () => {
     expect(html).toContain('<div class="company-name">Acme &lt;Corp&gt;</div>');
   });
 
+  it("prints the header company name once, above the lines beside a logo", () => {
+    const html = letterheadHtml({ ...letterhead, companyName: "Elgrade Incorporated", headerName: "Elgrade Incorporated" });
+    expect(html).toContain('<div class="contact"><p class="contact-name">Elgrade Incorporated</p><p>Lot 2 Block 1-A');
+    expect(html).not.toContain('class="company-name"');
+  });
+
+  it("prints the header company name in place of a missing logo, without repeating it", () => {
+    const html = letterheadHtml({
+      ...letterhead,
+      logo: null,
+      companyName: "Finden Technologies Inc.",
+      headerName: "Finden Technologies Inc.",
+    });
+    expect(html).toContain('<div class="company-name">Finden Technologies Inc.</div>');
+    expect(html).not.toContain("contact-name");
+  });
+
+  it("prints a header with only a company name", () => {
+    expect(printableLetterhead({ logo: null, companyName: "Acme", headerName: " Acme ", lines: [] })).toEqual({
+      logo: null,
+      companyName: "Acme",
+      headerName: "Acme",
+      lines: [],
+    });
+  });
+
   it("prints no header when the tenant has neither logo nor lines", () => {
-    expect(letterheadHtml({ logo: null, companyName: "Acme", lines: ["  "] })).toBe("");
+    expect(letterheadHtml({ logo: null, companyName: "Acme", headerName: " ", lines: ["  "] })).toBe("");
     expect(letterheadHtml(null)).toBe("");
   });
 });
@@ -35,7 +62,7 @@ describe("printableLetterhead", () => {
   });
 
   it("is null when there is nothing to print", () => {
-    expect(printableLetterhead({ logo: null, companyName: "Acme", lines: [" "] })).toBeNull();
+    expect(printableLetterhead({ logo: null, companyName: "Acme", headerName: null, lines: [" "] })).toBeNull();
     expect(printableLetterhead(null)).toBeNull();
   });
 });

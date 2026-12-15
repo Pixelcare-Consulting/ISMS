@@ -1,4 +1,6 @@
-const STORAGE_KEY = "isms.pending-auth-toast";
+import { isLoginPathname } from "@/lib/auth/session-policy";
+
+const STORAGE_KEY ="isms.pending-auth-toast";
 export const SIGNED_OUT_NOTICE_PARAM = "notice";
 export const SIGNED_OUT_NOTICE_VALUE = "signed-out";
 
@@ -26,6 +28,19 @@ export function messageForPendingAuthToast(toast: PendingAuthToast): string {
       return _exhaustive;
     }
   }
+}
+
+/**
+ * The message to show for a consumed toast on this page, or null to drop it.
+ * Welcome is queued when the credentials pass, but the app can still refuse the
+ * session and send the person back to /login. Welcome there would be wrong.
+ */
+export function pendingAuthToastMessage(
+  toast: PendingAuthToast,
+  pathname: string,
+): string | null {
+  if (toast.kind === "welcome" && isLoginPathname(pathname)) return null;
+  return messageForPendingAuthToast(toast);
 }
 
 export function queuePendingAuthToast(toast: PendingAuthToast): void {
