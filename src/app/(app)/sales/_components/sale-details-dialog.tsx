@@ -152,6 +152,14 @@ function canRequestReturnOnLine(
   return showRequestReturn && line.canRequestReturn;
 }
 
+/** First purchase date with its invoice no. Not recorded on replacements before 2026-12-15. */
+function formatFirstPurchase(pair: ReplacementPairLabels): string | null {
+  const date = formatOptionalDate(pair.firstPurchasedAt);
+  const invoice = pair.firstInvoiceNo ? `SI ${pair.firstInvoiceNo}` : null;
+  if (date && invoice) return `${date} · ${invoice}`;
+  return date ?? invoice;
+}
+
 function formatOptionalDate(value: string | null | undefined): string | null {
   if (!value) return null;
   const date = new Date(value);
@@ -486,6 +494,12 @@ export function SaleDetailsDialog({
                       <dt className="text-xs text-muted-foreground">Original DOP</dt>
                       <dd className="tabular-nums">
                         {formatOptionalDate(pair.originalPurchasedAt) ?? "—"}
+                      </dd>
+                    </div>
+                    <div className="min-w-0 sm:col-span-2">
+                      <dt className="text-xs text-muted-foreground">First DOP</dt>
+                      <dd className="tabular-nums">
+                        {formatFirstPurchase(pair) ?? "—"}
                       </dd>
                     </div>
                     <div className="min-w-0">

@@ -40,6 +40,7 @@ import {
 } from "@/features/sales/lib/atr-odrf-format";
 import { atrOdrfSequence, generateAndStoreAtrOdrfPdf } from "@/features/sales/services/atr-odrf-pdf";
 import type { ProcessReturnPayload } from "@/features/sales/services/process-return-input";
+import { resolveFirstPurchase } from "@/features/sales/services/replacement-first-purchase";
 import { nextReplacementNo } from "@/features/sales/services/replacement-no";
 import { returnReserveFromLabel } from "@/features/sales/services/return-unit-hold";
 import {
@@ -437,6 +438,16 @@ async function recordBranchSaleReplacement(
     select: { modelPrice: true, saleAmount: true, amount: true },
   });
   const price = line?.modelPrice ?? line?.saleAmount ?? line?.amount ?? null;
+  const firstPurchase = await resolveFirstPurchase(tx, {
+    tenantId: request.tenantId,
+    originalSerialNumberId: input.originalSerialNumberId,
+    sale: {
+      id: branchSale.id,
+      branchId: branchSale.branchId,
+      transactionNo: request.sale.transactionNo,
+      transactionDate: request.sale.transactionDate,
+    },
+  });
   await tx.salesReplacement.create({
     data: {
       tenantId: request.tenantId,
@@ -446,6 +457,7 @@ async function recordBranchSaleReplacement(
       originalModelPrice: price,
       originalInvoiceDate: request.sale.transactionDate,
       originalInvoiceNo: request.sale.transactionNo,
+      ...firstPurchase,
       replacementSerialNumberId: input.replacementSerialNumberId,
       replacementDealerId: branchSale.branch.dealerId ?? null,
       replacementAmount: price,

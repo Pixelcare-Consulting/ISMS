@@ -104,6 +104,7 @@ import {
   type ProcessReturnPayload,
 } from "@/features/sales/services/process-return-input";
 import { nextReplacementNo } from "@/features/sales/services/replacement-no";
+import { resolveFirstPurchase } from "@/features/sales/services/replacement-first-purchase";
 import {
   cancelBranchReturn,
   cancelReturnInputSchema,
@@ -2448,6 +2449,11 @@ async function completeReplacementCore(input: {
       });
 
       const replacementNo = await nextReplacementNo(tenantId, tx);
+      const firstPurchase = await resolveFirstPurchase(tx, {
+        tenantId,
+        originalSerialNumberId: originalSerialId,
+        sale: row.sale,
+      });
       await tx.salesReplacement.create({
         data: {
           tenantId,
@@ -2457,6 +2463,7 @@ async function completeReplacementCore(input: {
           originalModelPrice: originalPrice,
           originalInvoiceDate: row.sale.transactionDate,
           originalInvoiceNo: row.sale.transactionNo,
+          ...firstPurchase,
           replacementSerialNumberId: replacementInv.serialNumberId,
           replacementDealerId: row.sale.branch.dealerId ?? null,
           replacementBranchId: soldBranchId,

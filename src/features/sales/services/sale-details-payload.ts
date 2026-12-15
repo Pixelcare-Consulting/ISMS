@@ -114,6 +114,8 @@ export interface SaleDetailsSource {
     transactedAt?: Date | null;
     /** Date of purchase of the original unit. */
     originalInvoiceDate?: Date | null;
+    firstInvoiceDate?: Date | null;
+    firstInvoiceNo?: string | null;
     sale?: { transactionDate: Date | null } | null;
   }>;
   createdBy: { name: string | null; email: string } | null;

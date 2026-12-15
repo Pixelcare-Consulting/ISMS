@@ -158,6 +158,8 @@ const replacementSerialSelect = {
 const saleReplacementPairSelect = {
   originalInvoiceNo: true,
   originalInvoiceDate: true,
+  firstInvoiceDate: true,
+  firstInvoiceNo: true,
   replacementInvoiceNo: true,
   originalSerialNumber: { select: replacementSerialSelect },
   replacementSerialNumber: { select: replacementSerialSelect },
