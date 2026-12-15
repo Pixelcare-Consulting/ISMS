@@ -39,6 +39,7 @@ export const REASON_STATUS_DEFAULTS: ReasonStatusDefaultGroup[] = [
       { code: "FTR", name: "For transfer", sortOrder: 10, color: "violet" },
       { code: "PO", name: "Pulled out", sortOrder: 11, color: "slate" },
       { code: "ODRF", name: "Reserve ODRF", sortOrder: 12, color: "orange" },
+      { code: "MIS", name: "Missing (P-Count)", sortOrder: 13, color: "rose" },
     ],
   },
   {

@@ -69,6 +69,8 @@ function replacementInstant(row: ReplacementPick): number {
 export type ReturnReportOriginal = {
   dealerName: string;
   branchName: string;
+  /** SKU of the returned unit. Shown on the Branch Return sheet only. */
+  skuCode: string;
   serialNo: string;
   modelPrice: string;
   invoiceDate: string;
@@ -89,6 +91,7 @@ export type ReturnReportReplacement = {
   transactedBy: string;
   dealerName: string;
   branchName: string;
+  skuCode: string;
   serialNo: string;
   amount: string;
   invoiceDate: string;
@@ -131,12 +134,17 @@ export function branchReturnRow(
   original: ReturnReportOriginal,
   replacement: ReturnReportReplacement,
 ): string[] {
+  const [dealerName, branchName, ...rest] = sharedLead(original);
   return [
-    ...sharedLead(original),
+    dealerName ?? "",
+    branchName ?? "",
+    original.skuCode,
+    ...rest,
     replacement.transactedDate,
     replacement.transactedBy,
     replacement.dealerName,
     replacement.branchName,
+    replacement.skuCode,
     replacement.serialNo,
     replacement.amount,
     replacement.invoiceDate,
@@ -150,6 +158,7 @@ export const EMPTY_RETURN_REPLACEMENT: ReturnReportReplacement = {
   transactedBy: "",
   dealerName: "",
   branchName: "",
+  skuCode: "",
   serialNo: "",
   amount: "",
   invoiceDate: "",

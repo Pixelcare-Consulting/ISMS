@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { createColumnHelper } from "@tanstack/react-table";
+import { createColumnHelper, type RowSelectionState } from "@tanstack/react-table";
 import { toast } from "sonner";
 
 import {
   addPlanogramModelsAction,
   listActiveModelsForPlanogramAction,
   removePlanogramModelAction,
+  removePlanogramModelsAction,
 } from "@/features/planogram/actions/planogram.actions";
 import type { PlanogramAddEmptyReason } from "@/features/planogram/services/planogram.service";
 import {
@@ -17,6 +18,7 @@ import {
   TableRowActions,
   uniqueSearchSuggestions,
 } from "@/components/data-table";
+import { TableSelectionBadge } from "@/components/data-table/table-selection-badge";
 import {
   DataTable,
   useClientTableSort,
@@ -98,6 +100,13 @@ export function PlanogramTable({
   const [showAdd, setShowAdd] = useState(false);
   const [query, setQuery] = useState("");
   const [deleting, setDeleting] = useState<PlanogramRow | null>(null);
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+
+  const selectedRows = useMemo(
+    () => rows.filter((row) => rowSelection[row.id]),
+    [rows, rowSelection],
+  );
 
   const filtered = useMemo(
     () =>
@@ -209,6 +218,42 @@ export function PlanogramTable({
     });
   }
 
+  function handleBulkRemove() {
+    if (selectedRows.length === 0) return;
+    const planogramIds = selectedRows.map((row) => row.id);
+    const skuById = new Map(selectedRows.map((row) => [row.id, row.model.skuCode]));
+
+    startTransition(async () => {
+      const result = await removePlanogramModelsAction({ branchId, planogramIds });
+      if ("error" in result && result.error) {
+        toast.error(result.error);
+        return;
+      }
+      if (!("removed" in result) || typeof result.removed !== "number") return;
+      const failed = result.errors ?? [];
+      if (result.removed > 0) {
+        toast.success(
+          `${result.removed} model${result.removed === 1 ? "" : "s"} removed from planogram`,
+        );
+      }
+      if (failed.length > 0) {
+        const detail = failed
+          .slice(0, 5)
+          .map((e) => `${skuById.get(e.planogramId) ?? "—"}: ${e.message}`)
+          .join("; ");
+        toast.error(
+          `${failed.length} not removed — ${detail}${failed.length > 5 ? "; …" : ""}`,
+        );
+      }
+      const failedIds = new Set(failed.map((e) => e.planogramId));
+      setRowSelection(
+        Object.fromEntries([...failedIds].map((id) => [id, true])) as RowSelectionState,
+      );
+      setBulkDeleting(false);
+      router.refresh();
+    });
+  }
+
   return (
     <div className="space-y-4">
       {offPlanogramSerialCount > 0 ? (
@@ -234,6 +279,30 @@ export function PlanogramTable({
           onSort: sort.toggleSort,
         }}
         stickyHeader
+        enableRowSelection={canManage}
+        rowSelection={canManage ? rowSelection : undefined}
+        onRowSelectionChange={canManage ? setRowSelection : undefined}
+        getSelectionLabel={(row) => `Select ${row.model.skuCode}`}
+        toolbarLeading={
+          canManage ? (
+            <TableSelectionBadge
+              count={selectedRows.length}
+              onClear={() => setRowSelection({})}
+              size="sm"
+              actions={
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
+                  disabled={pending || selectedRows.length === 0}
+                  onClick={() => setBulkDeleting(true)}
+                >
+                  Remove selected
+                </Button>
+              }
+            />
+          ) : null
+        }
         search={{
           value: query,
           onChange: setQuery,
@@ -280,6 +349,19 @@ export function PlanogramTable({
         }
         confirmLabel="Remove"
         onConfirm={handleRemove}
+        pending={pending}
+      />
+
+      <DeleteConfirmDialog
+        open={bulkDeleting}
+        onOpenChange={(open) => !open && setBulkDeleting(false)}
+        title={`Remove ${selectedRows.length} model${selectedRows.length === 1 ? "" : "s"} from planogram?`}
+        description={`Remove ${selectedRows
+          .slice(0, 10)
+          .map((row) => row.model.skuCode)
+          .join(", ")}${selectedRows.length > 10 ? ` and ${selectedRows.length - 10} more` : ""} from this planogram? SKUs with open pending orders are skipped.`}
+        confirmLabel={`Remove ${selectedRows.length}`}
+        onConfirm={handleBulkRemove}
         pending={pending}
       />
     </div>

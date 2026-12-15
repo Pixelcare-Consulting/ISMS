@@ -289,3 +289,27 @@ export async function removePlanogramModelAction(planogramId: string, branchId: 
     return { error: e instanceof Error ? e.message : "Failed to remove model" };
   }
 }
+
+const removeBulkSchema = z.object({
+  branchId: z.string().min(1),
+  planogramIds: z.array(z.string().min(1)).min(1).max(1000),
+});
+
+export async function removePlanogramModelsAction(input: unknown) {
+  const session = await requirePlanogramManage();
+  const parsed = removeBulkSchema.safeParse(input);
+  if (!parsed.success) return { error: "Invalid input" };
+
+  try {
+    const result = await planogramService.removeModels({
+      tenantId: session.user.tenantId,
+      actorUserId: session.user.id,
+      branchId: parsed.data.branchId,
+      planogramIds: parsed.data.planogramIds,
+    });
+    if (result.removed > 0) revalidatePlanogram(parsed.data.branchId);
+    return { success: true as const, removed: result.removed, errors: result.errors };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Failed to remove models" };
+  }
+}

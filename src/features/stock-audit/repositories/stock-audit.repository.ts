@@ -369,12 +369,14 @@ export const stockAuditRepository = {
         data: { status: "closed", closedAt },
       });
 
+      // Counted lines, plus expected units the count did not find, so a missing
+      // unit's serial log still shows this session.
       const countedLines = await tx.stockCountLine.findMany({
         where: {
           sessionId,
-          countedAt: { not: null },
+          OR: [{ countedAt: { not: null } }, { expectedInCount: true }],
         },
-        select: { serialNumberId: true, status: true },
+        select: { serialNumberId: true, status: true, countedAt: true },
       });
 
       if (countedLines.length === 0) return { historyCount: 0 };
@@ -384,7 +386,9 @@ export const stockAuditRepository = {
           tenantId,
           serialNumberId: line.serialNumberId,
           txnType: "pcount" as const,
-          details: `P-Count session ${sessionNo}`,
+          details: line.countedAt
+            ? `P-Count session ${sessionNo}`
+            : `P-Count session ${sessionNo}: not found in the count`,
           status: line.status,
           createdById: userId,
           createdAt: closedAt,

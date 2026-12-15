@@ -43,8 +43,10 @@ function downloadWorkbook(base64: string, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-function actionLabel(action: "create" | "update" | "skip"): string {
+function actionLabel(action: "create" | "update" | "delete" | "skip"): string {
   switch (action) {
+    case "delete":
+      return "Delete";
     case "create":
       return "Create";
     case "update":
@@ -127,6 +129,7 @@ export function ImportPlanogramDialog({
       let lastTotal = 0;
       let created = 0;
       let updated = 0;
+      let deleted = 0;
       let allowedModelsAdded = 0;
 
       setApplyProgress({ processed: 0, total: 0, elapsedMs: 0 });
@@ -167,6 +170,7 @@ export function ImportPlanogramDialog({
 
           created += progress.created;
           updated += progress.updated;
+          deleted += progress.deleted;
           allowedModelsAdded += progress.allowedModelsAdded;
           lastProcessed = progress.processed;
           lastTotal = progress.total;
@@ -181,6 +185,7 @@ export function ImportPlanogramDialog({
             const parts = [
               `${created} created`,
               `${updated} updated`,
+              `${deleted} deleted`,
               `${unchangedCount} unchanged`,
             ];
             if (allowedModelsAdded > 0) {
@@ -229,7 +234,7 @@ export function ImportPlanogramDialog({
         <div className="space-y-4">
           <div className="text-muted-foreground space-y-2 text-sm">
             <p>
-              Download the <strong>Planogram</strong> template, fill in branch name and SKU,
+              Download the <strong>Planogram</strong> template, fill in branch name, SKU and action,
               then upload that same file. The old BRS wide spreadsheet and Forecast files are
               not accepted here. A file that still uses the branch SAP code will not import.
             </p>
@@ -238,6 +243,12 @@ export function ImportPlanogramDialog({
               A new SKU cannot be ordered until a forecast upload includes its branch. If more
               than one branch uses the same name, that row is rejected. Rows left out of the
               file are not removed.
+            </p>
+            <p>
+              <strong>action</strong>: <strong>ADD</strong> puts the SKU on that branch&apos;s
+              planogram (blank also means ADD); <strong>DELETE</strong> takes it off. To remove
+              one SKU from every branch, filter the template to that SKU, set its rows to DELETE
+              and upload only those rows. SKUs with open pending orders cannot be deleted.
             </p>
           </div>
 
@@ -292,6 +303,11 @@ export function ImportPlanogramDialog({
                 <span>
                   <strong>{preview.updateCount}</strong> to update
                 </span>
+                {preview.deleteCount > 0 ? (
+                  <span className="text-destructive">
+                    <strong>{preview.deleteCount}</strong> to delete
+                  </span>
+                ) : null}
                 {preview.allowedModelAddCount > 0 ? (
                   <span>
                     <strong>{preview.allowedModelAddCount}</strong> allowed models to add

@@ -7,7 +7,9 @@ import {
   CompactModelCell,
   type CompactLineColumn,
 } from "@/components/compact-line-table";
+import { Badge } from "@/components/ui/badge";
 import { worksheetTotalsLabel } from "@/features/orders/lib/order-worksheet-filters";
+import { offShelfPlanLabel } from "@/features/orders/lib/worksheet-model-display";
 import { formatPeso } from "@/utils/format-currency";
 
 /** One model on an opened order. Amount is shown only when the order stored one. */
@@ -21,6 +23,8 @@ export interface OrderHistoryTableLine {
   approvedQty?: number | null;
   /** Approved quantity times the price saved for this order. Null when that price was not kept. */
   approvedAmount?: number | null;
+  /** False shows the "Not on Planogram" mark. Omitted shows nothing. */
+  onPlanogram?: boolean;
 }
 
 export function OrderHistoryLinesTable({
@@ -36,7 +40,22 @@ export function OrderHistoryLinesTable({
       {
         id: "model",
         header: "Model",
-        cell: (line) => <CompactModelCell code={line.skuCode} name={line.name} />,
+        cell: (line) => {
+          const offPlan = line.onPlanogram == null ? null : offShelfPlanLabel(line.onPlanogram);
+          return (
+            <div className="min-w-0 space-y-1">
+              <CompactModelCell code={line.skuCode} name={line.name} />
+              {offPlan ? (
+                <Badge
+                  variant="outline"
+                  className="border-amber-200 bg-amber-50 font-normal text-amber-800"
+                >
+                  {offPlan}
+                </Badge>
+              ) : null}
+            </div>
+          );
+        },
       },
       {
         id: "quantity",

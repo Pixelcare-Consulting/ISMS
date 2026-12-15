@@ -53,6 +53,7 @@ import { buildCsvContent } from "@/lib/shared/csv";
 const original: ReturnReportOriginal = {
   dealerName: "Dealer",
   branchName: "Branch",
+  skuCode: "SKU-1",
   serialNo: "SN",
   modelPrice: "100.00",
   invoiceDate: "2026-01-01",
@@ -187,6 +188,10 @@ describe("return and discrepancy columns", () => {
     expect(branchReturnRow(original, EMPTY_RETURN_REPLACEMENT)).toHaveLength(
       WORKBOOK_BRANCH_RETURN_HEADERS.length,
     );
+    const branchRow = branchReturnRow(original, { ...EMPTY_RETURN_REPLACEMENT, skuCode: "SKU-2" });
+    expect(branchRow[WORKBOOK_BRANCH_RETURN_HEADERS.indexOf("ORIG. SKU")]).toBe("SKU-1");
+    expect(branchRow[WORKBOOK_BRANCH_RETURN_HEADERS.indexOf("REPLACEMENT SKU")]).toBe("SKU-2");
+    expect(serviceReturnRow(original, "Center")).not.toContain("SKU-1");
   });
 
   it("uses the same ten discrepancy columns on both sheets", () => {
@@ -458,6 +463,7 @@ describe("workbook header order", () => {
     expectHeaders(WORKBOOK_BRANCH_RETURN_HEADERS, [
       "DEALER NAME",
       "BRANCH SOLD",
+      "ORIG. SKU",
       "ORIG. SERIAL NUMBER",
       "ORIG. MODEL PRICE",
       "ORIG. INVOICE DATE",
@@ -469,6 +475,7 @@ describe("workbook header order", () => {
       "REPLACEMENT TRANSACTED BY",
       "REPLACEMENT DEALER",
       "REPLACEMENT BRANCH",
+      "REPLACEMENT SKU",
       "REPLACEMENT SERIAL NUMBER",
       "REPLACEMENT AMOUNT",
       "REPLACEMENT INVOICE DATE",

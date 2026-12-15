@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 
 import { SFE_IMPORT_ALIAS_MAP } from "@/features/forecast/schemas/forecast-import.schema";
 import {
+  PLANOGRAM_IMPORT_ACTIONS,
   PLANOGRAM_IMPORT_ALIAS_MAP,
   PLANOGRAM_IMPORT_COLUMN_LABELS,
   PLANOGRAM_IMPORT_REQUIRED_COLUMNS,
@@ -24,10 +25,10 @@ export interface PlanogramTemplateRow {
 const EMPTY_SHEET: SheetRows = { present: false, columns: new Set(), rows: [] };
 
 const BRS_LAYOUT_ERROR =
-  "This file is the old BRS forecast/planogram layout, not the Planogram template. Download the template (branch_name, sku). Branch Target Quota belongs on Planning via the SFE Forecast template.";
+  "This file is the old BRS forecast/planogram layout, not the Planogram template. Download the template (branch_name, sku, action). Branch Target Quota belongs on Planning via the SFE Forecast template.";
 
 const FORECAST_LAYOUT_ERROR =
-  "This file looks like the Forecast template, not Planogram. Download the Planogram template (branch_name, sku). Forecasts belong on Planning.";
+  "This file looks like the Forecast template, not Planogram. Download the Planogram template (branch_name, sku, action). Forecasts belong on Planning.";
 
 /** Forecast files also carry branch_name and sku, so only these columns tell them apart. */
 const FORECAST_ONLY_COLUMNS = new Set(["period", "forecast_qty"]);
@@ -162,12 +163,25 @@ export async function buildPlanogramTemplateWorkbook(
   const sheet = workbook.addWorksheet(PLANOGRAM_SHEET_NAME);
   sheet.addRow([...PLANOGRAM_SHEET_HEADERS]);
   for (const row of rows) {
-    sheet.addRow([row.branchName, row.sku]);
+    sheet.addRow([row.branchName, row.sku, "ADD"]);
   }
   if (rows.length === 0) {
-    sheet.addRow(["Western Makati", "100L10E"]);
+    sheet.addRow(["Western Makati", "100L10E", "ADD"]);
   }
-  styleHeader(sheet, [28, 16]);
+  styleHeader(sheet, [28, 16, 12]);
+
+  // ADD / DELETE dropdown on the action column (blank is read as ADD).
+  const lastRow = Math.max(sheet.rowCount, 1) + 2000;
+  for (let rowNumber = 2; rowNumber <= lastRow; rowNumber++) {
+    sheet.getCell(rowNumber, 3).dataValidation = {
+      type: "list",
+      allowBlank: true,
+      formulae: [`"${PLANOGRAM_IMPORT_ACTIONS.join(",")}"`],
+      showErrorMessage: true,
+      errorTitle: "Action",
+      error: "Use ADD or DELETE.",
+    };
+  }
 
   const buffer = await workbook.xlsx.writeBuffer();
   return Buffer.from(buffer);

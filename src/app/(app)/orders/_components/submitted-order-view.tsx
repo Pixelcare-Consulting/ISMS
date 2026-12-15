@@ -20,6 +20,7 @@ function submittedLines(order: SubmittedOrderSummary): OrderRecordLine[] {
     note: line.note,
     spNote: line.spNote,
     poNumber: line.poNumber,
+    onPlanogram: line.onPlanogram,
   }));
 }
 

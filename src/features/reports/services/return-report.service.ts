@@ -29,7 +29,8 @@ const detailSelect = {
   id: true,
   modelPrice: true,
   serialNumberId: true,
-  serialNumber: { select: { serialNo: true } },
+  serialNumber: { select: { serialNo: true, model: { select: { skuCode: true } } } },
+  model: { select: { skuCode: true } },
 } as const;
 
 const replacementSelect = {
@@ -42,7 +43,7 @@ const replacementSelect = {
   replacementInvoiceNo: true,
   transactedAt: true,
   createdAt: true,
-  replacementSerialNumber: { select: { serialNo: true } },
+  replacementSerialNumber: { select: { serialNo: true, model: { select: { skuCode: true } } } },
   replacementDealer: { select: { name: true } },
   replacementBranch: { select: { name: true } },
   transactedBy: { select: { name: true, email: true } },
@@ -133,7 +134,8 @@ export const returnReportService = {
 
 type SaleDetail = {
   modelPrice: { toString(): string } | null;
-  serialNumber: { serialNo: string } | null;
+  serialNumber: { serialNo: string; model: { skuCode: string } | null } | null;
+  model: { skuCode: string } | null;
 };
 
 type ReplacementRow = {
@@ -144,7 +146,7 @@ type ReplacementRow = {
   replacementInvoiceDate: Date | null;
   replacementInvoiceNo: string | null;
   transactedAt: Date | null;
-  replacementSerialNumber: { serialNo: string } | null;
+  replacementSerialNumber: { serialNo: string; model: { skuCode: string } | null } | null;
   replacementDealer: { name: string } | null;
   replacementBranch: { name: string } | null;
   transactedBy: { name: string | null; email: string | null } | null;
@@ -174,6 +176,7 @@ function originalCells(
   return {
     dealerName: request.sale.branch.dealer?.name ?? "",
     branchName: request.sale.branch.name,
+    skuCode: detail?.serialNumber?.model?.skuCode ?? detail?.model?.skuCode ?? "",
     serialNo: detail?.serialNumber?.serialNo ?? "",
     modelPrice: reportMoney(
       replacement?.originalModelPrice ?? detail?.modelPrice ?? request.sale.modelPrice,
@@ -199,6 +202,7 @@ function replacementCells(replacement: ReplacementRow | null): ReturnReportRepla
     transactedBy: reportPersonName(replacement.transactedBy),
     dealerName: replacement.replacementDealer?.name ?? "",
     branchName: replacement.replacementBranch?.name ?? "",
+    skuCode: replacement.replacementSerialNumber?.model?.skuCode ?? "",
     serialNo: replacement.replacementSerialNumber?.serialNo ?? "",
     amount: reportMoney(replacement.replacementAmount),
     invoiceDate: reportDate(replacement.replacementInvoiceDate),

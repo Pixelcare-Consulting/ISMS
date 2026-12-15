@@ -68,6 +68,89 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.120.2",
+    date: "2026-12-15",
+    releasedAt: "2026-12-15T13:00:00+08:00",
+    title: "P-Count marks units it did not find as Missing",
+    highlights: [
+      "Posting a Missing difference no longer deletes the unit from the branch. It stays there with the new MIS (Missing) status, and its serial history shows which count flagged it.",
+    ],
+    changes: [
+      {
+        type: "fix",
+        description:
+          "When a P-Count does not find an STK unit and its Missing difference is posted, the unit now stays at the branch with the status MIS (Missing (P-Count)) instead of being removed. It cannot be sold while it is MIS, and it is listed again in the next count.",
+      },
+      {
+        type: "fix",
+        description:
+          "If a later count finds a MIS unit with the P-COUNT status STK, posting that count's differences puts the unit back to STK.",
+      },
+      {
+        type: "fix",
+        description:
+          "Each unit marked MIS or put back to STK gets a serial history entry naming the count and the branch, and an audit entry with the serial number and its old and new status.",
+      },
+      {
+        type: "fix",
+        description:
+          "Closing a count now adds a P-Count entry to the serial history of units the count did not find, not only the ones it scanned.",
+      },
+    ],
+  },
+  {
+    version: "0.120.1",
+    date: "2026-12-15",
+    releasedAt: "2026-12-15T12:30:00+08:00",
+    title: "Special orders for new branches, planogram marks and SKU on returns",
+    highlights: [
+      "A branch with nothing on its planogram yet can still place a Special order through Additional item.",
+    ],
+    changes: [
+      {
+        type: "fix",
+        description:
+          "Create order now lists every brand for a branch with an empty planogram, so Additional item shows that brand's active models. A new branch no longer needs one SKU on its planogram first.",
+      },
+      {
+        type: "fix",
+        description:
+          "Submitted orders and Order History now mark models that are not on the branch planogram with a Not on Planogram badge, as Create order already does.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The Branch Return Report download has new columns for the returned unit's SKU and the replacement unit's SKU.",
+      },
+    ],
+  },
+  {
+    version: "0.120.0",
+    date: "2026-12-15",
+    releasedAt: "2026-12-15T12:00:00+08:00",
+    title: "Remove planogram SKUs in bulk",
+    highlights: [
+      "Remove several SKUs from a branch planogram at once, or delete SKUs across branches with the planogram upload.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "On a branch planogram, tick the SKUs you want gone and choose Remove selected. SKUs with open pending orders stay and are listed.",
+      },
+      {
+        type: "feature",
+        description:
+          "The planogram template has a new action column: ADD puts the SKU on that branch, DELETE takes it off. A blank action still means ADD.",
+      },
+      {
+        type: "improvement",
+        description:
+          "To remove one SKU from every branch, filter the template to that SKU, set its rows to DELETE and upload. The preview shows how many rows will be deleted before you apply.",
+      },
+    ],
+  },
+  {
     version: "0.119.0",
     date: "2026-12-14",
     releasedAt: "2026-12-14T16:30:00+08:00",

@@ -20,11 +20,20 @@ export const EMPTY_WORKSHEET_LINE_FILTER: WorksheetLineFilter = {
  * Brand choices for the create-order model list.
  * Only brands that appear on this branch's planogram lines. Additional items
  * can use other brands, and those stay out of this list.
+ *
+ * A branch with nothing on its planogram (a new branch ordering its first
+ * stock) gets every brand it was given, so a Special order can still pick a
+ * brand and use Additional item.
  */
 export function planogramBrandOptions(
   brands: readonly { id: string; name: string }[],
   lines: readonly { brandId: string | null; brandName?: string | null; onPlanogram: boolean }[],
 ): { id: string; name: string }[] {
+  if (!lines.some((line) => line.onPlanogram)) {
+    return brands
+      .map((brand) => ({ id: brand.id, name: brand.name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
   const allowed = new Set<string>();
   const namesFromLines = new Map<string, string>();
   for (const line of lines) {
@@ -43,6 +52,29 @@ export function planogramBrandOptions(
   }
   listed.sort((a, b) => a.name.localeCompare(b.name));
   return listed;
+}
+
+/**
+ * Brands handed to the create-order sheet. The planogram's brands when the
+ * branch has any planogram line; otherwise every brand in the active-model
+ * catalog (plus any already on the sheet), so an empty planogram still lists
+ * the brand's models under Additional item.
+ */
+export function createOrderBrandChoices(
+  worksheetBrands: readonly { id: string; name: string }[],
+  lines: readonly { onPlanogram: boolean }[],
+  catalog: readonly { brandId: string | null; brandName: string | null }[],
+): { id: string; name: string }[] {
+  if (lines.some((line) => line.onPlanogram)) return [...worksheetBrands];
+  const byId = new Map<string, string>();
+  for (const brand of worksheetBrands) byId.set(brand.id, brand.name);
+  for (const model of catalog) {
+    const name = model.brandName?.trim();
+    if (model.brandId && name && !byId.has(model.brandId)) byId.set(model.brandId, name);
+  }
+  return [...byId.entries()]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 const DEFAULT_CREATE_ORDER_BRAND_NAME = "devant";

@@ -65,6 +65,7 @@ import {
 } from "@/features/orders/lib/order-party";
 import { worksheetFiguresForBrand } from "@/features/orders/lib/order-worksheet";
 import {
+  createOrderBrandChoices,
   defaultCreateOrderBrandId,
   planogramBrandOptions,
   worksheetOrderTotals,
@@ -249,13 +250,18 @@ export function CreateOrderForm({
     const removed = new Set(removedIds);
     return worksheet.lines.filter((line) => !removed.has(line.modelId));
   }, [removedIds, worksheet]);
+  // Planogram brands; every catalog brand when the branch has nothing on its planogram.
+  const brandChoices = useMemo(
+    () => (worksheet ? createOrderBrandChoices(worksheet.brands, sheetLines, catalog) : []),
+    [catalog, sheetLines, worksheet],
+  );
   // One brand. Devant when this branch has it; otherwise the first planogram brand.
   const activeBrandId = useMemo(() => {
     if (!worksheet) return "";
-    const options = planogramBrandOptions(worksheet.brands, sheetLines);
+    const options = planogramBrandOptions(brandChoices, sheetLines);
     if (options.some((brand) => brand.id === brandId)) return brandId;
     return defaultCreateOrderBrandId(options);
-  }, [brandId, sheetLines, worksheet]);
+  }, [brandChoices, brandId, sheetLines, worksheet]);
   // Idle when branch or brand is missing: nothing to look up, so this is not a check
   // and it does not keep a previous selection's dialog on screen.
   const openOrderLookupCurrent =
@@ -995,7 +1001,7 @@ export function CreateOrderForm({
               ) : null}
               <OrderWorksheet
                 lines={sheetLines}
-                brands={worksheet?.brands ?? []}
+                brands={brandChoices}
                 drafts={drafts}
                 mode="create"
                 orderType={orderType}

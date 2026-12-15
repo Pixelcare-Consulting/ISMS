@@ -6,15 +6,15 @@ import {
 } from "@/features/planogram/services/planogram-import.workbook";
 
 describe("planogram import workbook", () => {
-  it("fills the template with branch name and SKU only", async () => {
+  it("fills the template with branch name, SKU and action", async () => {
     const buffer = await buildPlanogramTemplateWorkbook([
       { branchName: "Western Makati", sku: "100L10E" },
     ]);
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
     const sheet = workbook.worksheets[0];
-    expect(sheet?.getRow(1).values).toEqual([undefined, "branch_name", "sku"]);
-    expect(sheet?.getRow(2).values).toEqual([undefined, "Western Makati", "100L10E"]);
+    expect(sheet?.getRow(1).values).toEqual([undefined, "branch_name", "sku", "action"]);
+    expect(sheet?.getRow(2).values).toEqual([undefined, "Western Makati", "100L10E", "ADD"]);
   });
 
   it("reads branch name and SKU", async () => {
