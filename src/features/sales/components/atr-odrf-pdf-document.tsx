@@ -14,8 +14,8 @@ import { printableLetterhead, type PrintLetterhead } from "@/utils/print-documen
 /**
  * ATR (Authorization to Return) and ODRF (Order & Delivery Request Form), laid out after the
  * signed-off samples in docs/ (ATR Version 1, ODRF Version 2). They belong to different modules
- * and never share a document: branch returns/replacements print the ATR, service center
- * replacements print the ODRF (Demand Planning/Logistics and Accounting copies).
+ * and never share a document: branch and dealer initiated returns/replacements print the ATR,
+ * service returns/replacements print the ODRF (Demand Planning/Logistics and Accounting copies).
  */
 
 // Keep codes, serials and emails whole: react-pdf would otherwise hyphenate them across lines.
@@ -290,7 +290,7 @@ const styles = StyleSheet.create({
 
 export type AtrOdrfActionType = "return" | "replacement";
 
-/** Which form the document holds: the ATR (branch) or the ODRF (service center replacement). */
+/** Which form the document holds: the ATR (branch, dealer initiated) or the ODRF (service). */
 export type AtrOdrfForm = "ATR" | "ODRF";
 
 /** What the ATR and ODRF print. Dates are instants; the layout writes them in Manila time. */

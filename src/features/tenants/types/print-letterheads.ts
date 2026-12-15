@@ -29,7 +29,7 @@ export const PRINT_DOCUMENT_LABELS: Record<PrintDocument, { label: string; hint:
   DELIVERY: { label: "Delivery", hint: "Logistics → Deliveries" },
   SC_DELIVERY: { label: "Service center delivery", hint: "Service Centers → Deliveries" },
   ATR: { label: "ATR (Authorization to Return)", hint: "Branch returns and replacements" },
-  ODRF: { label: "ODRF (Order & Delivery Request Form)", hint: "Service center replacements" },
+  ODRF: { label: "ODRF (Order & Delivery Request Form)", hint: "Service returns and replacements" },
 };
 
 export const printDocumentSchema = z.enum(PRINT_DOCUMENTS);
