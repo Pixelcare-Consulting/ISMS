@@ -2,6 +2,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 
 import {
   AtrOdrfPdfDocument,
+  type AtrOdrfForm,
   type AtrOdrfPdfData,
 } from "@/features/sales/components/atr-odrf-pdf-document";
 import { buildAtrOdrfPdfPath } from "@/features/sales/constants/process-return";
@@ -12,9 +13,9 @@ import { getObjectStorage } from "@/lib/storage";
 import type { PrintLetterhead } from "@/utils/print-document";
 
 /** Same rule as the slips: the document still generates, without the header, if it cannot load. */
-async function loadLetterhead(tenantId: string): Promise<PrintLetterhead | null> {
+async function loadLetterhead(tenantId: string, form: AtrOdrfForm): Promise<PrintLetterhead | null> {
   try {
-    return await tenantService.getPrintLetterhead(tenantId);
+    return await tenantService.getPrintLetterhead(tenantId, form);
   } catch (error) {
     logger.error({ err: error, tenantId }, "Could not load the ATR/ODRF letterhead");
     return null;
@@ -41,7 +42,7 @@ export async function generateAndStoreAtrOdrfPdf(input: {
   returnRequestId: string;
   data: AtrOdrfPdfData;
 }): Promise<string> {
-  const letterhead = await loadLetterhead(input.tenantId);
+  const letterhead = await loadLetterhead(input.tenantId, input.data.form);
   const buffer = await renderToBuffer(
     <AtrOdrfPdfDocument {...input.data} letterhead={letterhead} />,
   );

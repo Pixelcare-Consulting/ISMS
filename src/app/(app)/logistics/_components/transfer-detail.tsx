@@ -63,7 +63,7 @@ export function TransferDetailView({
                 onAction={(action) => formRef.current?.openDocumentAction(action)}
               />
             ) : null}
-            <SlipPrintButton slips={transferPrintDocument(detail)} />
+            <SlipPrintButton printable="TRANSFER_SLIPS" slips={transferPrintDocument(detail)} />
           </>
         }
       />

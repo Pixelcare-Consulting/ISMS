@@ -5,10 +5,11 @@ import {
 } from "@/lib/auth/permissions";
 import { tenantService } from "@/features/tenants/services/tenant.service";
 import { resolveTenantTagline } from "@/features/tenants/types/tenant-branding";
+import { resolveLetterheadAssignments } from "@/features/tenants/types/print-letterheads";
 import { COMPANY_PAGE_TUTORIAL } from "@/content/page-tutorials/company";
 import { PageHeader } from "@/app/(app)/_components/page-header";
 import { CompanySettingsForm } from "@/features/settings/components/company-settings-form";
-import { DocumentHeaderForm } from "@/features/settings/components/document-header-form";
+import { PrintLetterheadsForm } from "@/features/settings/components/print-letterheads-form";
 import { SettingsSection } from "@/features/settings/components/settings-section";
 
 export default async function CompanySettingsPage() {
@@ -43,10 +44,17 @@ export default async function CompanySettingsPage() {
       </SettingsSection>
       <SettingsSection
         title="Printed documents"
-        description="The company logo above and these lines form the header on printed slips."
+        description="Two letterheads for printed documents. Pick which one each document uses."
       >
-        <DocumentHeaderForm
-          initialValue={tenant?.documentHeader ?? ""}
+        <PrintLetterheadsForm
+          initialValues={{
+            documentHeader: tenant?.documentHeader ?? "",
+            secondDocumentHeader: tenant?.secondDocumentHeader ?? "",
+            secondLetterheadLogo: tenant?.secondLetterheadLogo ?? null,
+            assignments: resolveLetterheadAssignments(tenant?.printLetterheadAssignments),
+          }}
+          companyLogo={tenant?.logo ?? null}
+          companyName={tenant?.name ?? ""}
           canEdit={canEdit}
         />
       </SettingsSection>

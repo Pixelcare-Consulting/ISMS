@@ -312,7 +312,7 @@ export function DeliveryDetailView({
                 {code === DELIVERY_WORKFLOW_CODE.partial ? "Receive remaining" : "Receive"}
               </Button>
             ) : null}
-            <ShipmentPrintButton document={deliveryPrintDocument(detail)} />
+            <ShipmentPrintButton printable="DELIVERY" document={deliveryPrintDocument(detail)} />
           </>
         }
       />

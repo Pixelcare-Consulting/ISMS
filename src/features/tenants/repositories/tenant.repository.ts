@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/database/client";
+import type { LetterheadAssignments } from "@/features/tenants/types/print-letterheads";
 
 const customerWhere = {
   isPlatform: false,
@@ -59,10 +60,18 @@ export const tenantRepository = {
     });
   },
 
-  updateDocumentHeader(tenantId: string, documentHeader: string | null) {
+  updatePrintLetterheads(
+    tenantId: string,
+    data: {
+      documentHeader: string | null;
+      secondDocumentHeader: string | null;
+      secondLetterheadLogo: string | null;
+      printLetterheadAssignments: LetterheadAssignments;
+    },
+  ) {
     return prisma.tenant.update({
       where: { id: tenantId },
-      data: { documentHeader },
+      data,
     });
   },
 
