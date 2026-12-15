@@ -8,6 +8,8 @@
  * `model_name` is filled on download for readability and ignored on upload.
  */
 
+import { z } from "zod";
+
 export const PRICE_LIST_SHEET_NAME = "Price lists";
 
 export const PRICE_LIST_SHEET_HEADERS = [
@@ -123,3 +125,37 @@ export interface PriceListImportChunkProgress {
    */
   planExpired?: boolean;
 }
+
+const YMD_PATTERN = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const MAX_FILTER_IDS = 5_000;
+
+/** Package-type filter value for rows that have no package type. */
+export const PRICE_LIST_TEMPLATE_NO_PACKAGE_TYPE = "__none__";
+
+/** Blank date inputs arrive as "": treat them as "no bound". */
+const optionalDay = z.preprocess(
+  (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+  z.string().trim().regex(YMD_PATTERN, "Use a date in YYYY-MM-DD format.").optional(),
+);
+
+const idList = z.array(z.string().trim().min(1)).max(MAX_FILTER_IDS).default([]);
+
+/**
+ * Filters for the downloadable template. An empty list or a missing date means
+ * "no filter" on that field. The period range keeps rows whose period overlaps it.
+ */
+export const priceListTemplateFilterSchema = z
+  .object({
+    modelIds: idList,
+    brandIds: idList,
+    packageTypeIds: idList,
+    periodFrom: optionalDay,
+    periodTo: optionalDay,
+  })
+  .refine(
+    (filter) => !filter.periodFrom || !filter.periodTo || filter.periodFrom <= filter.periodTo,
+    { message: "Period from must be on or before Period to.", path: ["periodTo"] },
+  );
+
+export type PriceListTemplateFilterInput = z.input<typeof priceListTemplateFilterSchema>;
+export type PriceListTemplateFilter = z.output<typeof priceListTemplateFilterSchema>;
