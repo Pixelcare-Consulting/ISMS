@@ -7,6 +7,7 @@ import { toast, Toaster } from "sonner";
 import {
   consumePendingAuthToast,
   messageForPendingAuthToast,
+  pendingAuthToastMessage,
   SIGNED_OUT_NOTICE_PARAM,
   SIGNED_OUT_NOTICE_VALUE,
 } from "@/lib/auth/pending-auth-toast";
@@ -23,8 +24,12 @@ export function AppToaster() {
     const signedOutNotice =
       url.searchParams.get(SIGNED_OUT_NOTICE_PARAM) === SIGNED_OUT_NOTICE_VALUE;
 
-    if (pending) {
-      toast.success(messageForPendingAuthToast(pending));
+    const pendingMessage = pending
+      ? pendingAuthToastMessage(pending, url.pathname)
+      : null;
+
+    if (pendingMessage) {
+      toast.success(pendingMessage);
     } else if (signedOutNotice) {
       toast.success(messageForPendingAuthToast({ kind: "signed-out" }));
     }
