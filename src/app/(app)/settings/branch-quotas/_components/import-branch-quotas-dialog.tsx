@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 import { Download, Upload } from "lucide-react";
 import { toast } from "sonner";
 
+import { BranchQuotaTemplateDialog } from "@/app/(app)/settings/branch-quotas/_components/branch-quota-template-dialog";
 import {
   applyBranchQuotaImportChunkAction,
-  downloadBranchQuotaImportTemplateAction,
   previewBranchQuotaImportAction,
 } from "@/features/branch-quotas/actions/branch-quota-import.actions";
 import type { BranchQuotaImportPreview } from "@/features/branch-quotas/schemas/branch-quota-import.schema";
@@ -28,20 +28,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-
-const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-
-function downloadWorkbook(base64: string, filename: string) {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-  const url = URL.createObjectURL(new Blob([bytes], { type: XLSX_MIME }));
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
-}
 
 function actionLabel(action: "create" | "update" | "skip"): string {
   switch (action) {
@@ -69,6 +55,7 @@ export function ImportBranchQuotasDialog({
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<BranchQuotaImportPreview | null>(null);
+  const [templateOpen, setTemplateOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [applyProgress, setApplyProgress] = useState<{
     processed: number;
@@ -90,13 +77,6 @@ export function ImportBranchQuotasDialog({
     if (applying) return;
     if (!next) reset();
     onOpenChange(next);
-  }
-
-  function handleTemplate() {
-    startTransition(async () => {
-      const base64 = await downloadBranchQuotaImportTemplateAction();
-      downloadWorkbook(base64, "branch-quotas-import-template.xlsx");
-    });
   }
 
   function handleFile(selected: File) {
@@ -219,8 +199,9 @@ export function ImportBranchQuotasDialog({
         <div className="space-y-4">
           <div className="text-muted-foreground space-y-2 text-sm">
             <p>
-              Download the <strong>Branch Quotas</strong> template — it lists your current
-              quotas — edit or add rows, then upload that same file. Columns are branch
+              Download the <strong>Branch Quotas</strong> template (it lists the quotas that
+              match the branches, brands and months you pick), edit or add rows, then upload
+              that same file. Columns are branch
               name, brand name, month (<code>YYYY-MM</code>), quota amount, and Target DII in
               days (optional: a blank cell clears it). A file that still uses the branch SAP
               code will not import.
@@ -254,7 +235,7 @@ export function ImportBranchQuotasDialog({
               <Upload className="mr-1 size-4" />
               {file ? "Choose another file" : "Choose file"}
             </Button>
-            <Button variant="outline" size="sm" disabled={busy} onClick={handleTemplate}>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setTemplateOpen(true)}>
               <Download className="mr-1 size-4" />
               Download template
             </Button>
@@ -375,6 +356,7 @@ export function ImportBranchQuotasDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+      <BranchQuotaTemplateDialog open={templateOpen} onOpenChange={setTemplateOpen} />
     </Dialog>
   );
 }
