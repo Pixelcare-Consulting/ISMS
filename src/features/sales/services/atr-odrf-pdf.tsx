@@ -5,6 +5,7 @@ import {
   type AtrOdrfForm,
   type AtrOdrfPdfData,
 } from "@/features/sales/components/atr-odrf-pdf-document";
+import { manilaDayWindow, manilaTodayIso } from "@/features/orders/utils/manila-calendar";
 import { buildAtrOdrfPdfPath } from "@/features/sales/constants/process-return";
 import { tenantService } from "@/features/tenants/services/tenant.service";
 import { prisma } from "@/lib/database/client";
@@ -24,14 +25,17 @@ async function loadLetterhead(tenantId: string, form: AtrOdrfForm): Promise<Prin
 
 /**
  * Running number for the ATR / ODRF control no.: the request's place among the tenant's return
- * requests of the same kind (branch, or service center sale), counted by creation time.
+ * requests of the same kind (branch, or service center sale) created on the same Manila day,
+ * counted by creation time. It starts again at 1 each day.
  */
 export async function atrOdrfSequence(input: {
   tenantId: string;
   createdAt: Date;
   source: "branch" | "service_center";
 }): Promise<number> {
-  const where = { tenantId: input.tenantId, createdAt: { lte: input.createdAt } };
+  const day = manilaDayWindow(manilaTodayIso(input.createdAt));
+  if (!day) throw new Error("Could not resolve the Manila day of the return request");
+  const where = { tenantId: input.tenantId, createdAt: { gte: day.start, lte: input.createdAt } };
   return input.source === "branch"
     ? prisma.branchReturnRequest.count({ where })
     : prisma.serviceCenterReturnRequest.count({ where });

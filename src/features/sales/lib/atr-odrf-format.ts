@@ -1,5 +1,7 @@
 /** Text rules for the ATR / ODRF print-out, kept apart from the PDF layout so they can be tested. */
 
+import { manilaTodayIso } from "@/features/orders/utils/manila-calendar";
+
 const MANILA_TZ = "Asia/Manila";
 
 /** The ATR is valid this many days from the day it is issued (return instruction no. 1). */
@@ -34,10 +36,14 @@ export function atrValidUntil(issuedAt: Date): Date {
   return new Date(issuedAt.getTime() + ATR_VALID_DAYS * DAY_MS);
 }
 
-/** Control number shared by the ATR and the ODRF of one request: `<sale no.>-<00001>`. */
-export function atrOdrfControlNo(transactionNo: string, sequence: number): string {
-  const serial = String(Math.max(1, Math.trunc(sequence))).padStart(5, "0");
-  return `${transactionNo.trim()}-${serial}`;
+/**
+ * Control number shared by the ATR and the ODRF of one request, printed as `ATR#YYMMDD-XXXX` and
+ * `ODRF#YYMMDD-XXXX`: the Manila issue date and the request's running number for that day.
+ */
+export function atrOdrfControlNo(issuedAt: Date, sequence: number): string {
+  const yymmdd = manilaTodayIso(issuedAt).slice(2).replace(/-/g, "");
+  const serial = String(Math.max(1, Math.trunc(sequence))).padStart(4, "0");
+  return `${yymmdd}-${serial}`;
 }
 
 /** Inventory type the returned unit goes back as: good stock is Class A. */

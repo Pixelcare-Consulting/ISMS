@@ -1452,7 +1452,7 @@ export async function requestReturnAction(
       data: {
         form: "ATR",
         actionType: data.actionType,
-        controlNo: atrOdrfControlNo(sale.transactionNo, sequence),
+        controlNo: atrOdrfControlNo(created.createdAt, sequence),
         issuedAt: created.createdAt,
         branchName: sale.branch.name,
         branchAddress: sale.branch.address,

@@ -1062,7 +1062,7 @@ export const scServiceReturnService = {
         data: {
           form: payload.actionType === "replacement" ? "ODRF" : "ATR",
           actionType: payload.actionType,
-          controlNo: atrOdrfControlNo(sale.transactionNo, sequence),
+          controlNo: atrOdrfControlNo(created.createdAt, sequence),
           issuedAt: created.createdAt,
           branchName: sale.branch.name,
           branchAddress: sale.branch.address,
@@ -1254,7 +1254,7 @@ export const scServiceReturnService = {
         data: {
           form: payload.actionType === "replacement" ? "ODRF" : "ATR",
           actionType: payload.actionType,
-          controlNo: atrOdrfControlNo(sale.transactionNo, sequence),
+          controlNo: atrOdrfControlNo(created.createdAt, sequence),
           issuedAt: created.createdAt,
           branchName: sale.serviceCenter.name,
           attention: personWithEmail(input.requesterName, contact?.email),

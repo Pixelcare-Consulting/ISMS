@@ -24,9 +24,12 @@ describe("ATR / ODRF print text", () => {
     expect(formatAtrDate(atrValidUntil(issuedAt))).toBe("12/26/2026");
   });
 
-  it("numbers both forms from the sale and a five-digit running number", () => {
-    expect(atrOdrfControlNo(" 132111 ", 123)).toBe("132111-00123");
-    expect(atrOdrfControlNo("132111", 0)).toBe("132111-00001");
+  it("numbers both forms by Manila issue date and a four-digit daily running number", () => {
+    expect(atrOdrfControlNo(new Date("2026-12-15T02:00:00Z"), 1)).toBe("261215-0001");
+    expect(atrOdrfControlNo(new Date("2026-12-15T02:00:00Z"), 123)).toBe("261215-0123");
+    expect(atrOdrfControlNo(new Date("2026-12-15T02:00:00Z"), 0)).toBe("261215-0001");
+    // 16:30 UTC on Dec 14 is already Dec 15 in Manila.
+    expect(atrOdrfControlNo(new Date("2026-12-14T16:30:00Z"), 7)).toBe("261215-0007");
   });
 
   it("prints good stock as Class A", () => {
