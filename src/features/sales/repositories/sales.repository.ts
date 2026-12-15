@@ -413,6 +413,7 @@ export const salesRepository = {
           actualDateReturned: true,
           atrOdrfPdfPath: true,
           saleDetailId: true,
+          customerDealerBranch: true,
           createdAt: true,
           documentType: { select: { id: true, name: true } },
           sale: {

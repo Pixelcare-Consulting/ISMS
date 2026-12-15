@@ -96,6 +96,16 @@ export const RELEASES: ReleaseNote[] = [
         description:
           "Sales Orders sent to SAP from approved outright and service center orders now show the branch name on every line, as transfer requests already do.",
       },
+      {
+        type: "improvement",
+        description:
+          "Returns / Replacement and Service center returns now show the TL name and the customer on each request.",
+      },
+      {
+        type: "fix",
+        description:
+          "Service Returns now print an ODRF, as Service Replacements already did.",
+      },
     ],
   },
   {

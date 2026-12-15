@@ -49,6 +49,7 @@ import {
 import { salesRepository } from "@/features/sales/repositories/sales.repository";
 import { salesKpiService } from "@/features/sales/services/sales-kpi.service";
 import { parseReturnRequestStatus } from "@/features/returns/services/returns-kpi.service";
+import { loadReturnTeamLeaderNames } from "@/features/returns/services/return-team-leaders";
 import { toSaleDetailsPayload } from "@/features/sales/services/sale-details-payload";
 import {
   saleLineModelText,
@@ -482,6 +483,10 @@ export async function listSalesReturnsAction(input?: {
     ),
     loadSalesAtrCodesByCode(session.user.tenantId),
   ]);
+  const teamLeadersByBranch = await loadReturnTeamLeaderNames(
+    session.user.tenantId,
+    result.items.map((row) => row.sale.branch.id),
+  );
 
   return {
     ...result,
@@ -533,7 +538,9 @@ export async function listSalesReturnsAction(input?: {
         transactionDate: sale.transactionDate
           ? sale.transactionDate.toISOString()
           : null,
-        customerName: sale.customerName,
+        // The customer the CSR entered in Process Return; other requests fall back to the sale's.
+        customerName: row.customerDealerBranch?.trim() || sale.customerName,
+        teamLeaderNames: teamLeadersByBranch.get(sale.branch.id) ?? [],
         amount: sale.amount.toString(),
         atrStatus: sale.atrStatus,
         atrStatusCode: resolveSalesAtrStatusCode(sale.atrStatus, salesAtrCodes),

@@ -12,6 +12,7 @@ import {
 } from "@/components/data-table/table-page-size";
 import { Button } from "@/components/ui/button";
 import { StatusCodeBadge } from "@/features/reason-status/components/status-code-badge";
+import { TeamLeaderNamesCell } from "@/features/returns/components/team-leader-names-cell";
 import type {
   listScServiceReturnsAction,
   ScServiceReturnListItem,
@@ -160,6 +161,11 @@ export function ScServiceReturnsPanel({
         id: "customer",
         header: "CUSTOMER",
         cell: ({ row }) => row.original.customerName?.trim() || "—",
+      }),
+      column.display({
+        id: "teamLeader",
+        header: "TL NAME",
+        cell: ({ row }) => <TeamLeaderNamesCell names={row.original.teamLeaderNames} />,
       }),
       column.display({
         id: "serviceCenter",
