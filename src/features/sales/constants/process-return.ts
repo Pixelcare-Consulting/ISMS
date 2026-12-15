@@ -87,13 +87,13 @@ export const RETURN_STOCK_STATUS_OPTIONS = [
 export type ReturnStockStatusValue =
   (typeof RETURN_STOCK_STATUS_OPTIONS)[number]["value"];
 
-/** Free-select options until dedicated classification lookup exists. */
-export const RETURN_CLASSIFICATION_OPTIONS = [
-  "Warranty",
-  "Non-Warranty",
-  "DOA",
+/** Warranty Status choices, stored in the return request's `classification` column. */
+export const RETURN_WARRANTY_STATUS_OPTIONS = [
+  "In-Warranty",
+  "Out Warranty",
+  "Void Warranty",
   "Goodwill",
-  "Other",
+  "Others",
 ] as const;
 
 export const RETURN_NATURE_OF_TRANSACTION_OPTIONS = [
@@ -101,6 +101,7 @@ export const RETURN_NATURE_OF_TRANSACTION_OPTIONS = [
   "Replacement",
   "Repair",
   "Exchange",
+  "Trade In",
   "Other",
 ] as const;
 
