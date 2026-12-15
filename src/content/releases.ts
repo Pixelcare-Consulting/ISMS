@@ -102,6 +102,16 @@ export const RELEASES: ReleaseNote[] = [
           "Returns / Replacement and Service center returns now show the TL name and the customer on each request.",
       },
       {
+        type: "improvement",
+        description:
+          "Sale details now show the date the sale was created. On replacements they also show the Original DOP and the First DOP with its invoice number, carried through earlier replacements. First DOP is recorded on replacements made from today on.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Processing a return, Classification is now Warranty Status, with In-Warranty, Out Warranty, Void Warranty, Goodwill and Others. Nature of transaction adds Trade In.",
+      },
+      {
         type: "fix",
         description:
           "Service Returns now print an ODRF, as Service Replacements already did.",
