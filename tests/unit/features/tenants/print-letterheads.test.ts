@@ -16,7 +16,9 @@ const tenant = {
   name: "Acme",
   logo: "data:image/png;base64,MAIN",
   documentHeader: "Main office\nTel. 1",
+  documentHeaderCompanyName: "Finden Technologies Inc.",
   secondDocumentHeader: "Warehouse\nTel. 2",
+  secondDocumentHeaderCompanyName: "Elgrade Incorporated",
   secondLetterheadLogo: "data:image/png;base64,ALT",
   printLetterheadAssignments: { DELIVERY: "SECONDARY" },
 };
@@ -42,7 +44,8 @@ describe("tenantService.getPrintLetterhead", () => {
     findById.mockResolvedValue(tenant);
     await expect(tenantService.getPrintLetterhead("t1", "PULLOUT_SLIP")).resolves.toEqual({
       logo: "data:image/png;base64,MAIN",
-      companyName: "Acme",
+      companyName: "Finden Technologies Inc.",
+      headerName: "Finden Technologies Inc.",
       lines: ["Main office", "Tel. 1"],
     });
   });
@@ -51,7 +54,8 @@ describe("tenantService.getPrintLetterhead", () => {
     findById.mockResolvedValue(tenant);
     await expect(tenantService.getPrintLetterhead("t1", "DELIVERY")).resolves.toEqual({
       logo: "data:image/png;base64,ALT",
-      companyName: "Acme",
+      companyName: "Elgrade Incorporated",
+      headerName: "Elgrade Incorporated",
       lines: ["Warehouse", "Tel. 2"],
     });
   });
@@ -64,8 +68,20 @@ describe("tenantService.getPrintLetterhead", () => {
   });
 
   it("falls back to Header 1 while Header 2 is not set up", async () => {
-    findById.mockResolvedValue({ ...tenant, secondDocumentHeader: null, secondLetterheadLogo: null });
+    findById.mockResolvedValue({
+      ...tenant,
+      secondDocumentHeader: null,
+      secondDocumentHeaderCompanyName: null,
+      secondLetterheadLogo: null,
+    });
     const letterhead = await tenantService.getPrintLetterhead("t1", "DELIVERY");
     expect(letterhead?.lines).toEqual(["Main office", "Tel. 1"]);
+  });
+
+  it("uses the tenant name in document text when the header has no company name", async () => {
+    findById.mockResolvedValue({ ...tenant, documentHeaderCompanyName: null });
+    const letterhead = await tenantService.getPrintLetterhead("t1", "PULLOUT_SLIP");
+    expect(letterhead?.companyName).toBe("Acme");
+    expect(letterhead?.headerName).toBeNull();
   });
 });

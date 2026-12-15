@@ -51,6 +51,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: "Helvetica-Bold",
   },
+  letterheadContactName: {
+    fontSize: 10,
+    fontFamily: "Helvetica-Bold",
+  },
   letterheadContact: {
     flexGrow: 1,
     flexShrink: 1,
@@ -339,6 +343,10 @@ function Letterhead({ letterhead, companyName }: { letterhead: PrintLetterhead |
         <Text style={styles.letterheadCompanyName}>{companyName}</Text>
       )}
       <View style={styles.letterheadContact}>
+        {/* Only beside a logo the PDF can show: without one the name is already the mark. */}
+        {logo && letterhead?.headerName ? (
+          <Text style={styles.letterheadContactName}>{letterhead.headerName}</Text>
+        ) : null}
         {(letterhead?.lines ?? []).map((line, index) => (
           <Text key={`${index}-${line}`}>{line}</Text>
         ))}

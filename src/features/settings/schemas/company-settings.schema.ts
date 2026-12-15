@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+  DOCUMENT_HEADER_COMPANY_NAME_MAX_LENGTH,
   DOCUMENT_HEADER_MAX_LENGTH,
   DOCUMENT_HEADER_MAX_LINES,
   splitDocumentHeader,
@@ -45,9 +46,18 @@ const documentHeaderLinesSchema = z
     `Use at most ${DOCUMENT_HEADER_MAX_LINES} lines per header`,
   );
 
+const documentHeaderCompanyNameSchema = z
+  .string()
+  .max(
+    DOCUMENT_HEADER_COMPANY_NAME_MAX_LENGTH,
+    `Header company name must be ${DOCUMENT_HEADER_COMPANY_NAME_MAX_LENGTH} characters or fewer`,
+  );
+
 export const printLetterheadsSchema = z.object({
   documentHeader: documentHeaderLinesSchema,
+  documentHeaderCompanyName: documentHeaderCompanyNameSchema,
   secondDocumentHeader: documentHeaderLinesSchema,
+  secondDocumentHeaderCompanyName: documentHeaderCompanyNameSchema,
   secondLetterheadLogo: companyLogoSchema.nullable(),
   assignments: z.record(printDocumentSchema, letterheadVariantSchema),
 });

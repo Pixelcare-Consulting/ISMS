@@ -49,7 +49,9 @@ export default async function CompanySettingsPage() {
         <PrintLetterheadsForm
           initialValues={{
             documentHeader: tenant?.documentHeader ?? "",
+            documentHeaderCompanyName: tenant?.documentHeaderCompanyName ?? "",
             secondDocumentHeader: tenant?.secondDocumentHeader ?? "",
+            secondDocumentHeaderCompanyName: tenant?.secondDocumentHeaderCompanyName ?? "",
             secondLetterheadLogo: tenant?.secondLetterheadLogo ?? null,
             assignments: resolveLetterheadAssignments(tenant?.printLetterheadAssignments),
           }}

@@ -292,8 +292,12 @@ model Tenant {
   logo       String?
   /// Address and contact lines printed beside the logo on slips, one per line.
   documentHeader String? @map("document_header")
+  /// Header 1 company name, printed above its lines. Null prints no name line.
+  documentHeaderCompanyName String? @map("document_header_company_name")
   /// Header 2: address and contact lines of the company's second letterhead, one per line.
   secondDocumentHeader String? @map("second_document_header")
+  /// Header 2 company name, printed above its lines. Null prints no name line.
+  secondDocumentHeaderCompanyName String? @map("second_document_header_company_name")
   /// Header 2 logo, a data URL. Null prints the company logo.
   secondLetterheadLogo String? @map("second_letterhead_logo")
   /// Which header each printable uses: { PULLOUT_SLIP: "SECONDARY", ... }. Missing keys use Header 1.

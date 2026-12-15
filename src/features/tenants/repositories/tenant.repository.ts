@@ -64,7 +64,9 @@ export const tenantRepository = {
     tenantId: string,
     data: {
       documentHeader: string | null;
+      documentHeaderCompanyName: string | null;
       secondDocumentHeader: string | null;
+      secondDocumentHeaderCompanyName: string | null;
       secondLetterheadLogo: string | null;
       printLetterheadAssignments: LetterheadAssignments;
     },

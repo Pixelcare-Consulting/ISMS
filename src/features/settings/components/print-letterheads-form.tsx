@@ -7,6 +7,7 @@ import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -27,6 +28,7 @@ import {
   type PrintDocument,
 } from "@/features/tenants/types/print-letterheads";
 import {
+  DOCUMENT_HEADER_COMPANY_NAME_MAX_LENGTH,
   DOCUMENT_HEADER_MAX_LENGTH,
   DOCUMENT_HEADER_MAX_LINES,
 } from "@/features/tenants/types/tenant-branding";
@@ -35,7 +37,9 @@ import { processBrandImage } from "@/utils/process-brand-image";
 interface PrintLetterheadsFormProps {
   initialValues: {
     documentHeader: string;
+    documentHeaderCompanyName: string;
     secondDocumentHeader: string;
+    secondDocumentHeaderCompanyName: string;
     secondLetterheadLogo: string | null;
     assignments: LetterheadAssignments;
   };
@@ -56,7 +60,13 @@ export function PrintLetterheadsForm({
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [documentHeader, setDocumentHeader] = useState(initialValues.documentHeader);
+  const [documentHeaderCompanyName, setDocumentHeaderCompanyName] = useState(
+    initialValues.documentHeaderCompanyName,
+  );
   const [secondDocumentHeader, setSecondDocumentHeader] = useState(initialValues.secondDocumentHeader);
+  const [secondDocumentHeaderCompanyName, setSecondDocumentHeaderCompanyName] = useState(
+    initialValues.secondDocumentHeaderCompanyName,
+  );
   const [secondLogo, setSecondLogo] = useState(initialValues.secondLetterheadLogo);
   const [assignments, setAssignments] = useState(initialValues.assignments);
   const [error, setError] = useState<string | null>(null);
@@ -95,7 +105,9 @@ export function PrintLetterheadsForm({
     startTransition(async () => {
       const result = await updatePrintLetterheadsAction({
         documentHeader,
+        documentHeaderCompanyName,
         secondDocumentHeader,
+        secondDocumentHeaderCompanyName,
         secondLetterheadLogo: secondLogo,
         assignments,
       });
@@ -116,6 +128,12 @@ export function PrintLetterheadsForm({
           <legend className="text-sm font-semibold">{LETTERHEAD_VARIANT_LABELS.PRIMARY}</legend>
           <LogoPreview logo={companyLogo} companyName={companyName} />
           <p className="text-xs text-muted-foreground">Uses the company logo above.</p>
+          <HeaderCompanyNameField
+            id="document-header-company-name"
+            value={documentHeaderCompanyName}
+            onChange={setDocumentHeaderCompanyName}
+            invalid={Boolean(error)}
+          />
           <HeaderLinesField
             id="document-header"
             value={documentHeader}
@@ -166,6 +184,12 @@ export function PrintLetterheadsForm({
               ? "Uses its own logo. JPEG, PNG, or WebP up to 512 KB."
               : "Uses the company logo until you upload one."}
           </p>
+          <HeaderCompanyNameField
+            id="second-document-header-company-name"
+            value={secondDocumentHeaderCompanyName}
+            onChange={setSecondDocumentHeaderCompanyName}
+            invalid={Boolean(error)}
+          />
           <HeaderLinesField
             id="second-document-header"
             value={secondDocumentHeader}
@@ -178,8 +202,8 @@ export function PrintLetterheadsForm({
       <fieldset className="space-y-3" disabled={disabled}>
         <legend className="text-sm font-semibold">Header per document</legend>
         <p className="text-xs text-muted-foreground">
-          Header 2 prints only once it has lines or its own logo; until then these documents use
-          Header 1.
+          Header 2 prints only once it has a company name, lines or its own logo; until then these
+          documents use Header 1.
         </p>
         <ul className="divide-y rounded-md border">
           {PRINT_DOCUMENTS.map((document) => {
@@ -249,6 +273,36 @@ function LogoPreview({ logo, companyName }: { logo: string | null; companyName: 
       ) : (
         <span className="truncate text-sm font-semibold">{companyName}</span>
       )}
+    </div>
+  );
+}
+
+function HeaderCompanyNameField({
+  id,
+  value,
+  onChange,
+  invalid,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  invalid: boolean;
+}) {
+  const hintId = `${id}-hint`;
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id}>Company name</Label>
+      <Input
+        id={id}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        maxLength={DOCUMENT_HEADER_COMPANY_NAME_MAX_LENGTH}
+        aria-invalid={invalid ? true : undefined}
+        aria-describedby={hintId}
+      />
+      <p id={hintId} className="text-xs text-muted-foreground">
+        Printed in bold above the lines, and used as the company name in the document text.
+      </p>
     </div>
   );
 }

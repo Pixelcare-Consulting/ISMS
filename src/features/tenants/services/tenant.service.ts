@@ -124,29 +124,30 @@ export const tenantService = {
 
   /**
    * The letterhead Company Settings picks for `document`. Header 2 falls back to Header 1 while it
-   * has no lines and no logo of its own, so picking an unfinished Header 2 never blanks a print.
+   * has no name, lines or logo of its own, so picking an unfinished Header 2 never blanks a print.
    */
   async getPrintLetterhead(tenantId: string, document: PrintDocument): Promise<PrintLetterhead | null> {
     const tenant = await tenantRepository.findById(tenantId);
     if (!tenant) return null;
 
     const variant = resolveLetterheadAssignments(tenant.printLetterheadAssignments)[document];
-    const secondLines = splitDocumentHeader(tenant.secondDocumentHeader);
-    const secondIsSet = secondLines.length > 0 || Boolean(tenant.secondLetterheadLogo);
-
-    if (variant === "SECONDARY" && secondIsSet) {
-      return {
-        logo: tenant.secondLetterheadLogo ?? tenant.logo,
-        companyName: tenant.name,
-        lines: secondLines,
-      };
-    }
-
-    return {
-      logo: tenant.logo,
-      companyName: tenant.name,
-      lines: splitDocumentHeader(tenant.documentHeader),
+    const second = {
+      logo: tenant.secondLetterheadLogo,
+      headerName: tenant.secondDocumentHeaderCompanyName,
+      lines: splitDocumentHeader(tenant.secondDocumentHeader),
     };
+    const secondIsSet = Boolean(second.logo || second.headerName) || second.lines.length > 0;
+
+    const chosen =
+      variant === "SECONDARY" && secondIsSet
+        ? { ...second, logo: second.logo ?? tenant.logo }
+        : {
+            logo: tenant.logo,
+            headerName: tenant.documentHeaderCompanyName,
+            lines: splitDocumentHeader(tenant.documentHeader),
+          };
+
+    return { ...chosen, companyName: chosen.headerName ?? tenant.name };
   },
 
   async updatePrintLetterheads(
@@ -154,7 +155,9 @@ export const tenantService = {
     actorUserId: string,
     input: {
       documentHeader: string;
+      documentHeaderCompanyName: string;
       secondDocumentHeader: string;
+      secondDocumentHeaderCompanyName: string;
       secondLetterheadLogo: string | null;
       assignments: LetterheadAssignments;
     },
@@ -166,14 +169,18 @@ export const tenantService = {
 
     const next = {
       documentHeader: splitDocumentHeader(input.documentHeader).join("\n") || null,
+      documentHeaderCompanyName: input.documentHeaderCompanyName.trim() || null,
       secondDocumentHeader: splitDocumentHeader(input.secondDocumentHeader).join("\n") || null,
+      secondDocumentHeaderCompanyName: input.secondDocumentHeaderCompanyName.trim() || null,
       secondLetterheadLogo: input.secondLetterheadLogo,
       printLetterheadAssignments: resolveLetterheadAssignments(input.assignments),
     };
     const previousAssignments = resolveLetterheadAssignments(before.printLetterheadAssignments);
     const unchanged =
       next.documentHeader === before.documentHeader &&
+      next.documentHeaderCompanyName === before.documentHeaderCompanyName &&
       next.secondDocumentHeader === before.secondDocumentHeader &&
+      next.secondDocumentHeaderCompanyName === before.secondDocumentHeaderCompanyName &&
       next.secondLetterheadLogo === before.secondLetterheadLogo &&
       PRINT_DOCUMENTS.every(
         (document) => next.printLetterheadAssignments[document] === previousAssignments[document],
@@ -190,7 +197,9 @@ export const tenantService = {
       // The logo is a data URL; log whether it changed, not the image.
       metadata: {
         documentHeader: next.documentHeader,
+        documentHeaderCompanyName: next.documentHeaderCompanyName,
         secondDocumentHeader: next.secondDocumentHeader,
+        secondDocumentHeaderCompanyName: next.secondDocumentHeaderCompanyName,
         secondLetterheadLogoChanged: next.secondLetterheadLogo !== before.secondLetterheadLogo,
         assignments: next.printLetterheadAssignments,
       },
