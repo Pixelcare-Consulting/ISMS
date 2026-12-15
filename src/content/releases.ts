@@ -68,6 +68,58 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.120.1",
+    date: "2026-12-15",
+    releasedAt: "2026-12-15T15:45:00+08:00",
+    title: "Filtered price list template, defect pictures and new ATR/ODRF numbers",
+    highlights: [
+      "Download the price list template for just the SKUs, brands, package types or period you need.",
+    ],
+    changes: [
+      {
+        type: "improvement",
+        description:
+          "Download template on Price lists now lets you pick SKUs, brands, package types and a period. Leave a filter blank to include everything.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Reporting a unit as defective from a status change now needs at least one picture as well as the reason.",
+      },
+      {
+        type: "improvement",
+        description:
+          "ATR and ODRF control numbers now read ATR#YYMMDD-XXXX and ODRF#YYMMDD-XXXX: the issue date and that day's running count.",
+      },
+    ],
+  },
+  {
+    version: "0.120.0",
+    date: "2026-12-15",
+    releasedAt: "2026-12-15T15:45:00+08:00",
+    title: "Two letterheads per company, chosen per printout",
+    highlights: [
+      "Each company can keep two letterheads and choose which one each printout uses.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Company Settings has Header 1 and Header 2. Header 2 has its own contact lines and can have its own logo.",
+      },
+      {
+        type: "feature",
+        description:
+          "Pick Header 1 or Header 2 for each printout: pull-out slips, transfer slips, deliveries, Service Center deliveries, the ATR and the ODRF. Printouts without a choice keep Header 1.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Each letterhead has its own company name, shown on the printout when it has no logo.",
+      },
+    ],
+  },
+  {
     version: "0.119.0",
     date: "2026-12-14",
     releasedAt: "2026-12-14T16:30:00+08:00",
