@@ -1060,6 +1060,7 @@ export const scServiceReturnService = {
         tenantId,
         returnRequestId: created.scRequestId,
         data: {
+          form: payload.actionType === "replacement" ? "ODRF" : "ATR",
           actionType: payload.actionType,
           controlNo: atrOdrfControlNo(sale.transactionNo, sequence),
           issuedAt: created.createdAt,
@@ -1251,6 +1252,7 @@ export const scServiceReturnService = {
         tenantId: actor.tenantId,
         returnRequestId: created.id,
         data: {
+          form: payload.actionType === "replacement" ? "ODRF" : "ATR",
           actionType: payload.actionType,
           controlNo: atrOdrfControlNo(sale.transactionNo, sequence),
           issuedAt: created.createdAt,

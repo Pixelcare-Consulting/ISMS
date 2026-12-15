@@ -13,8 +13,9 @@ import { printableLetterhead, type PrintLetterhead } from "@/utils/print-documen
 
 /**
  * ATR (Authorization to Return) and ODRF (Order & Delivery Request Form), laid out after the
- * signed-off samples in docs/ (ATR Version 1, ODRF Version 2). Every request prints the ATR;
- * a replacement adds the ODRF page with its Demand Planning/Logistics and Accounting copies.
+ * signed-off samples in docs/ (ATR Version 1, ODRF Version 2). They belong to different modules
+ * and never share a document: branch returns/replacements print the ATR, service center
+ * replacements print the ODRF (Demand Planning/Logistics and Accounting copies).
  */
 
 // Keep codes, serials and emails whole: react-pdf would otherwise hyphenate them across lines.
@@ -285,8 +286,12 @@ const styles = StyleSheet.create({
 
 export type AtrOdrfActionType = "return" | "replacement";
 
+/** Which form the document holds: the ATR (branch) or the ODRF (service center replacement). */
+export type AtrOdrfForm = "ATR" | "ODRF";
+
 /** What the ATR and ODRF print. Dates are instants; the layout writes them in Manila time. */
 export type AtrOdrfPdfData = {
+  form: AtrOdrfForm;
   actionType: AtrOdrfActionType;
   /** Shared by both forms: printed as ATR#… and ODRF#…. */
   controlNo: string;
@@ -648,11 +653,12 @@ export function AtrOdrfPdfDocument({ letterhead: rawLetterhead, ...data }: AtrOd
   const letterhead = printableLetterhead(rawLetterhead ?? null);
   const companyName = rawLetterhead?.companyName?.trim() || "the company";
   return (
-    <Document title={`ATR#${data.controlNo}`}>
-      <AtrPage data={data} letterhead={letterhead} companyName={companyName} />
-      {data.actionType === "replacement" ? (
+    <Document title={`${data.form}#${data.controlNo}`}>
+      {data.form === "ODRF" ? (
         <OdrfPage data={data} letterhead={letterhead} companyName={companyName} />
-      ) : null}
+      ) : (
+        <AtrPage data={data} letterhead={letterhead} companyName={companyName} />
+      )}
     </Document>
   );
 }

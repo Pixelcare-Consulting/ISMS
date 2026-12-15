@@ -1450,6 +1450,7 @@ export async function requestReturnAction(
       tenantId: session.user.tenantId,
       returnRequestId: created.id,
       data: {
+        form: "ATR",
         actionType: data.actionType,
         controlNo: atrOdrfControlNo(sale.transactionNo, sequence),
         issuedAt: created.createdAt,
