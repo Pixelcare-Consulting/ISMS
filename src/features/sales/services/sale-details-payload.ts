@@ -73,6 +73,8 @@ export interface SaleDetailsSource {
   customerDeliveryMethodId: string | null;
   transactionNo: string;
   transactionDate: Date | null;
+  /** When the sale was entered in ISMS (the transaction date can be backdated). */
+  createdAt: Date;
   customerName: string | null;
   contactNo: string | null;
   siTrans: string | null;
@@ -110,6 +112,9 @@ export interface SaleDetailsSource {
       model: ReplacementSerialModel | null;
     } | null;
     transactedAt?: Date | null;
+    /** Date of purchase of the original unit. */
+    originalInvoiceDate?: Date | null;
+    sale?: { transactionDate: Date | null } | null;
   }>;
   createdBy: { name: string | null; email: string } | null;
   details: Array<{
@@ -198,6 +203,7 @@ export async function toSaleDetailsPayload(tenantId: string, sale: SaleDetailsSo
     replacements: replacementPairs(sale),
     returnStatusCode,
     createdByName: sale.createdBy?.name ?? sale.createdBy?.email ?? null,
+    createdAt: sale.createdAt.toISOString(),
     lines: sale.details.map((detail) => {
       const lineAmount = detail.saleAmount ?? detail.amount;
       return {

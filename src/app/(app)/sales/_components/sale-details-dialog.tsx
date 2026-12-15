@@ -97,6 +97,8 @@ export interface SaleDetailsPayload {
   openReturnRequests: SaleReturnRequestRef[];
   returnStatusCode: SaleStatusCodeRef | null;
   createdByName: string | null;
+  /** ISO datetime the sale was entered in ISMS. */
+  createdAt: string;
   /** Original and new units from the replacement record. The sale line stays the current unit. */
   replacements: ReplacementPairLabels[];
   lines: SaleDetailsLine[];
@@ -444,6 +446,9 @@ export function SaleDetailsDialog({
             {sale.createdByName ? (
               <HeaderField label="Created by">{sale.createdByName}</HeaderField>
             ) : null}
+            <HeaderField label="Date created">
+              {formatOptionalDate(sale.createdAt) ?? "—"}
+            </HeaderField>
             <HeaderField label="Proof">
               <SaleProofReview
                 proofPaths={sale.proofPaths}
@@ -471,10 +476,16 @@ export function SaleDetailsDialog({
                     key={`${pair.originalSerialNo ?? "orig"}-${pair.newSerialNo ?? "new"}-${index}`}
                     className="grid gap-x-4 gap-y-2 rounded-md border bg-muted/30 px-3 py-2 text-sm sm:grid-cols-2"
                   >
-                    <div className="min-w-0 sm:col-span-2">
+                    <div className="min-w-0">
                       <dt className="text-xs text-muted-foreground">Date replaced</dt>
                       <dd className="tabular-nums">
                         {formatOptionalDate(pair.replacedAt) ?? "—"}
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-xs text-muted-foreground">Original DOP</dt>
+                      <dd className="tabular-nums">
+                        {formatOptionalDate(pair.originalPurchasedAt) ?? "—"}
                       </dd>
                     </div>
                     <div className="min-w-0">

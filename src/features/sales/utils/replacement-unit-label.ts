@@ -116,6 +116,8 @@ export interface ReplacementPairLabels {
   newSerialNo: string | null;
   /** ISO datetime the replacement was done. */
   replacedAt: string | null;
+  /** ISO date of purchase of the original unit (the original sale's transaction date). */
+  originalPurchasedAt: string | null;
 }
 
 /** Original and new unit from the two serials stored on a replacement. */
@@ -129,6 +131,9 @@ export function replacementPairFromSerials(input: {
     model: ReplacementSerialModel | null;
   } | null;
   transactedAt?: Date | null;
+  originalInvoiceDate?: Date | null;
+  /** The original sale, for its transaction date when originalInvoiceDate is missing. */
+  sale?: { transactionDate: Date | null } | null;
 }): ReplacementPairLabels | null {
   const originalModel = serialModelText(input.originalSerialNumber);
   const originalSerialNo = input.originalSerialNumber?.serialNo?.trim() || null;
@@ -136,5 +141,7 @@ export function replacementPairFromSerials(input: {
   const newSerialNo = input.replacementSerialNumber?.serialNo?.trim() || null;
   if (!originalModel && !originalSerialNo && !newModel && !newSerialNo) return null;
   const replacedAt = input.transactedAt?.toISOString() ?? null;
-  return { originalModel, originalSerialNo, newModel, newSerialNo, replacedAt };
+  const originalPurchasedAt =
+    (input.originalInvoiceDate ?? input.sale?.transactionDate)?.toISOString() ?? null;
+  return { originalModel, originalSerialNo, newModel, newSerialNo, replacedAt, originalPurchasedAt };
 }
