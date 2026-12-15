@@ -124,7 +124,8 @@ export function StatusConfirmDialog({
   const defective = statusCountByCode(statuses, "DEF", "Defective");
   const preview = units.slice(0, 8);
   const hidden = units.length - preview.length;
-  const reasonMissing = kind === "defect" && reason.trim().length === 0;
+  const defectIncomplete =
+    kind === "defect" && (reason.trim().length === 0 || photos.length === 0);
   const sourceLabel = sourceStatus === "DU" ? "display" : "in-stock";
 
   return (
@@ -236,7 +237,7 @@ export function StatusConfirmDialog({
           </Button>
           <Button
             type="button"
-            disabled={busy || units.length === 0 || reasonMissing}
+            disabled={busy || units.length === 0 || defectIncomplete}
             className={cn(
               (kind === "display" || kind === "stock") &&
                 "bg-teal-600 hover:bg-teal-700 dark:bg-teal-500",
