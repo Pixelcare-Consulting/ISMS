@@ -308,7 +308,7 @@ describe("order type follows the lines that are saved", () => {
     );
   });
 
-  it("makes a Manual order Special when its lines change while Pending SP", async () => {
+  it("keeps a Manual order Manual when a Team Leader changes planogram quantities at Pending SP", async () => {
     findById.mockResolvedValue({
       id: "order-1",
       orderNumber: "SO-9",
@@ -325,20 +325,15 @@ describe("order type follows the lines that are saved", () => {
 
     await orderService.updateLines("tenant-1", "user-1", "order-1", {
       hasFullAccess: true,
-      canCreateManual: true,
+      canCreateManual: false,
       details: [{ modelId: "model-on", quantity: 2 }],
     });
 
-    expect(updateLines).toHaveBeenCalledWith(
-      "tenant-1",
-      "order-1",
-      expect.objectContaining({
-        orderType: "special",
-        fromStatus: "pending_sp",
-        convertedFromType: "manual",
-      }),
-      expect.anything(),
+    const saved = updateLines.mock.calls[0][2];
+    expect(saved).toEqual(
+      expect.objectContaining({ orderType: "manual", fromStatus: "pending_sp" }),
     );
+    expect(saved).not.toHaveProperty("convertedFromType");
   });
 
   it("passes each line's note through to the save", async () => {
@@ -388,7 +383,10 @@ describe("order type follows the lines that are saved", () => {
     await orderService.updateLines("tenant-1", "user-1", "order-1", {
       hasFullAccess: true,
       canCreateManual: true,
-      details: [{ modelId: "model-on", quantity: 3 }],
+      details: [
+        { modelId: "model-on", quantity: 3 },
+        { modelId: "model-off", quantity: 1 },
+      ],
     });
 
     const saved = updateLines.mock.calls[0][2];

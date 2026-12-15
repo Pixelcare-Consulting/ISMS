@@ -126,6 +126,11 @@ export const RELEASES: ReleaseNote[] = [
         description:
           "Return and replacement request notes now show the serial number they are for.",
       },
+      {
+        type: "fix",
+        description:
+          "A Team Leader who changes quantities of planogram models on a Manual order at Pending SP no longer turns it into a Special order. It becomes Special only when a model off the planogram or an additional item is added, and Max Qty still applies to the planogram models.",
+      },
     ],
   },
   {

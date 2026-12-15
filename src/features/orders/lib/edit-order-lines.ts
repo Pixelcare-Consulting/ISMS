@@ -101,18 +101,17 @@ export function editSheetOrderType(
 
 /**
  * Type shown before saving. The server decides on save with `resolveSavedOrderType`:
- * changed lines at Pending SP, or a new extra item, make the order Special.
+ * a new extra item makes the order Special. Quantity changes on planogram lines do not,
+ * including a Team Leader's edit at Pending SP.
  */
 export function editedOrderType(input: {
   orderType: BranchOrderType;
   status: BranchOrderStatus;
-  linesChanged: boolean;
   hasNewExtraItem: boolean;
 }): BranchOrderType {
   if (input.orderType === "auto_replenish" || isClosedOrderStatus(input.status)) {
     return input.orderType;
   }
-  if (input.status === "pending_sp" && input.linesChanged) return "special";
   if (input.hasNewExtraItem) return "special";
   return input.orderType;
 }

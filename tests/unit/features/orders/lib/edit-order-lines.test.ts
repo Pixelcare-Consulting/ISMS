@@ -134,26 +134,24 @@ describe("extra items on Edit Order", () => {
 });
 
 describe("type shown before saving", () => {
-  it("shows Special when a Manual order's lines change at Pending SP", () => {
+  it("keeps Manual when planogram quantities change at Pending SP", () => {
     expect(
       editedOrderType({
         orderType: "manual",
         status: "pending_sp",
-        linesChanged: true,
-        hasNewExtraItem: false,
-      }),
-    ).toBe("special");
-  });
-
-  it("keeps Manual when only notes change at Pending SP", () => {
-    expect(
-      editedOrderType({
-        orderType: "manual",
-        status: "pending_sp",
-        linesChanged: false,
         hasNewExtraItem: false,
       }),
     ).toBe("manual");
+  });
+
+  it("shows Special at Pending SP once an extra item is added", () => {
+    expect(
+      editedOrderType({
+        orderType: "manual",
+        status: "pending_sp",
+        hasNewExtraItem: true,
+      }),
+    ).toBe("special");
   });
 
   it("shows Special on a draft once an extra item is added", () => {
@@ -161,7 +159,6 @@ describe("type shown before saving", () => {
       editedOrderType({
         orderType: "manual",
         status: "draft",
-        linesChanged: true,
         hasNewExtraItem: true,
       }),
     ).toBe("special");
