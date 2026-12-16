@@ -38,6 +38,7 @@ interface PriceListsPanelProps {
   initialRows: PriceListCardRow[];
   models: { id: string; skuCode: string; name: string }[];
   packageTypes: { id: string; name: string }[];
+  brands: { id: string; name: string }[];
 }
 
 function groupByModel(rows: PriceListCardRow[]): PriceListModelGroup[] {
@@ -82,6 +83,7 @@ export function PriceListsPanel({
   initialRows,
   models,
   packageTypes,
+  brands,
 }: PriceListsPanelProps) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -97,6 +99,10 @@ export function PriceListsPanel({
   const [pending, startTransition] = useTransition();
 
   const modelGroups = useMemo(() => groupByModel(initialRows), [initialRows]);
+  const templateOptions = useMemo(
+    () => ({ models, brands, packageTypes }),
+    [models, brands, packageTypes],
+  );
 
   const filteredGroups = useMemo(
     () =>
@@ -359,7 +365,11 @@ export function PriceListsPanel({
         />
       ) : null}
 
-      <ImportPriceListsDialog open={importOpen} onOpenChange={setImportOpen} />
+      <ImportPriceListsDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        templateOptions={templateOptions}
+      />
 
       {deleting ? (
         <DeleteConfirmDialog

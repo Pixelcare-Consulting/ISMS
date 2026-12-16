@@ -485,34 +485,19 @@ export const appNavigation: NavEntry[] = [
             href: "/reports/order-summary",
             label: "Order summary",
             icon: ClipboardList,
-            anyPermissions: [
-              "reports.view",
-              "orders.manual.view",
-              "orders.special.view",
-              "orders.auto_replenish.view",
-            ],
+            permission: "reports.view",
           },
           {
             href: "/reports/processed-orders",
             label: "Processed orders",
             icon: ClipboardList,
-            anyPermissions: [
-              "reports.view",
-              "orders.manual.view",
-              "orders.special.view",
-              "orders.auto_replenish.view",
-            ],
+            permission: "reports.view",
           },
           {
             href: "/reports/daily-stock",
             label: "Daily stock",
             icon: Package,
-            anyPermissions: [
-              "reports.view",
-              "orders.manual.view",
-              "orders.special.view",
-              "orders.auto_replenish.view",
-            ],
+            permission: "reports.view",
           },
         ],
       },
@@ -524,19 +509,13 @@ export const appNavigation: NavEntry[] = [
             href: "/reports/transfers",
             label: "Transfers",
             icon: ArrowLeftRight,
-            anyPermissions: [
-              "reports.view",
-              "logistics.view",
-              "logistics.create",
-              "logistics.manage",
-            ],
+            permission: "reports.view",
           },
           {
             href: "/reports/pull-outs",
             label: "Pull-outs",
             icon: ArrowUpToLine,
-            // Same list as PULLOUT_REPORT_ACCESS.
-            anyPermissions: ["reports.view", "pullouts.view"],
+            permission: "reports.view",
           },
         ],
       },
@@ -548,7 +527,7 @@ export const appNavigation: NavEntry[] = [
             href: "/reports/sales",
             label: "Sales & Returns",
             icon: Store,
-            anyPermissions: ["reports.view", "sales.create"],
+            permission: "reports.view",
           },
           {
             href: "/reports/official-sales",
@@ -560,13 +539,13 @@ export const appNavigation: NavEntry[] = [
             href: "/reports/branch-returns",
             label: "Branch returns",
             icon: ArrowLeftRight,
-            anyPermissions: ["reports.view", "sales.create"],
+            permission: "reports.view",
           },
           {
             href: "/reports/service-returns",
             label: "Service returns",
             icon: ScrollText,
-            anyPermissions: ["reports.view", "sales.create"],
+            permission: "reports.view",
           },
         ],
       },
@@ -585,6 +564,8 @@ export const appNavigation: NavEntry[] = [
             href: "/inventory/warehouse-stock",
             label: "Warehouse stock",
             icon: Warehouse,
+            permission: "reports.view",
+            // Reports module checkbox AND one of these.
             anyPermissions: ["inventory.view", "warehouses.manage"],
           },
         ],
@@ -597,37 +578,37 @@ export const appNavigation: NavEntry[] = [
             href: "/reports/pcount",
             label: "P-Count",
             icon: ClipboardList,
-            anyPermissions: ["reports.view", "inventory.view"],
+            permission: "reports.view",
           },
           {
             href: "/reports/variance-discrepancy",
             label: "Variance & discrepancy",
             icon: ChartColumn,
-            anyPermissions: ["reports.view", "inventory.view"],
+            permission: "reports.view",
           },
           {
             href: "/reports/dii",
             label: "DII",
             icon: CalendarDays,
-            anyPermissions: ["reports.view", "inventory.view"],
+            permission: "reports.view",
           },
           {
             href: "/reports/inventory",
             label: "Inventory report",
             icon: Package,
-            anyPermissions: ["reports.view", "inventory.view"],
+            permission: "reports.view",
           },
           {
             href: "/reports/aging",
             label: "Aging",
             icon: Clock,
-            anyPermissions: ["reports.view", "inventory.view"],
+            permission: "reports.view",
           },
           {
             href: "/reports/consolidated-discrepancy",
             label: "Consolidated discrepancy",
             icon: LayoutGrid,
-            anyPermissions: ["reports.view", "inventory.view"],
+            permission: "reports.view",
           },
         ],
       },
@@ -848,10 +829,12 @@ function hasNavPermission(
   permissions: string[],
   item: { permission?: string; anyPermissions?: readonly string[] },
 ): boolean {
+  // Both set: the item needs `permission` AND one of `anyPermissions`.
+  if (item.permission && !permissions.includes(item.permission)) return false;
   if (item.anyPermissions?.length) {
     return item.anyPermissions.some((p) => permissions.includes(p));
   }
-  return !item.permission || permissions.includes(item.permission);
+  return true;
 }
 
 export function filterNavByPermissions(

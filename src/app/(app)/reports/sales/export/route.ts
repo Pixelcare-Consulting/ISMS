@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 
 import { narrowBranchScope, resolveReportBranchScope } from "@/features/reports/lib/report-branch-scope";
 import { salesReportService } from "@/features/reports/services/sales-report.service";
-import { requireAnyPermission } from "@/lib/auth/permissions";
+import { requirePermission } from "@/lib/auth/permissions";
 
 export async function GET(request: Request) {
-  const session = await requireAnyPermission(["reports.view", "sales.create"]);
+  const session = await requirePermission("reports.view");
   const { searchParams } = new URL(request.url);
   const from = searchParams.get("from");
   const to = searchParams.get("to");

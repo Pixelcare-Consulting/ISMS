@@ -41,7 +41,13 @@ describe("open branch and brand order lookup", () => {
     expect(where.branchId).toBe("branch-1");
     expect(where.OR).toEqual([
       { brandId: "brand-devant" },
-      { details: { some: { model: { brandId: "brand-devant" } } } },
+      { brandId: null, details: { some: { model: { brandId: "brand-devant" } } } },
     ]);
+  });
+
+  it("does not let an open order saved for another brand block this brand", () => {
+    const where = openBranchBrandOrderWhere("tenant-1", "branch-1", "brand-devant");
+    const lineMatch = where.OR.find((clause) => "details" in clause);
+    expect(lineMatch).toEqual(expect.objectContaining({ brandId: null }));
   });
 });

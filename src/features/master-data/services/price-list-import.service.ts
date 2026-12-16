@@ -3,6 +3,8 @@ import { auditService } from "@/features/audit/services/audit.service";
 import {
   PRICE_LIST_IMPORT_FIELD_LABELS,
   PRICE_LIST_SHEET_NAME,
+  PRICE_LIST_TEMPLATE_NO_PACKAGE_TYPE,
+  type PriceListTemplateFilter,
   type PriceListImportChunkProgress,
   type PriceListImportFieldChange,
   type PriceListImportPreview,
@@ -17,6 +19,7 @@ import {
   type SheetRows,
 } from "@/features/master-data/services/price-list-import.workbook";
 import { formatPeriodDate } from "@/features/master-data/types/client-price-list";
+import type { Prisma } from "@/lib/database/generated/prisma/client";
 import { prisma } from "@/lib/database/client";
 import { decimalToNumber } from "@/lib/database/decimal";
 import { mapWithConcurrency } from "@/lib/shared/concurrency";
@@ -139,9 +142,43 @@ function pushChange(
   });
 }
 
-async function loadTemplateRows(tenantId: string): Promise<PriceListTemplateRow[]> {
+/** UTC midnight of a validated YYYY-MM-DD day, matching how periods are stored. */
+function dayStart(ymd: string): Date {
+  const [year, month, day] = ymd.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day));
+}
+
+function packageTypeWhere(packageTypeIds: string[]): Prisma.PriceListWhereInput {
+  const includeNone = packageTypeIds.includes(PRICE_LIST_TEMPLATE_NO_PACKAGE_TYPE);
+  const ids = packageTypeIds.filter((id) => id !== PRICE_LIST_TEMPLATE_NO_PACKAGE_TYPE);
+  const clauses: Prisma.PriceListWhereInput[] = [];
+  if (ids.length > 0) clauses.push({ packageTypeId: { in: ids } });
+  if (includeNone) clauses.push({ packageTypeId: null });
+  return clauses.length === 1 ? clauses[0] : { OR: clauses };
+}
+
+/** Period filters keep rows whose period overlaps [periodFrom, periodTo]. */
+function templateWhere(
+  tenantId: string,
+  filter: PriceListTemplateFilter,
+): Prisma.PriceListWhereInput {
+  return {
+    tenantId,
+    ...(filter.modelIds.length > 0 ? { modelId: { in: filter.modelIds } } : {}),
+    ...(filter.brandIds.length > 0 ? { model: { brandId: { in: filter.brandIds } } } : {}),
+    ...(filter.packageTypeIds.length > 0 ? packageTypeWhere(filter.packageTypeIds) : {}),
+    ...(filter.periodFrom ? { periodEnd: { gte: dayStart(filter.periodFrom) } } : {}),
+    ...(filter.periodTo ? { periodStart: { lte: dayStart(filter.periodTo) } } : {}),
+  };
+}
+
+/** Capped at the import row limit so a downloaded template can always be re-uploaded. */
+async function loadTemplateRows(
+  tenantId: string,
+  filter: PriceListTemplateFilter,
+): Promise<PriceListTemplateRow[]> {
   const rows = await prisma.priceList.findMany({
-    where: { tenantId },
+    where: templateWhere(tenantId, filter),
     select: {
       amount: true,
       periodStart: true,
@@ -150,7 +187,7 @@ async function loadTemplateRows(tenantId: string): Promise<PriceListTemplateRow[
       packageType: { select: { name: true } },
     },
     orderBy: [{ model: { skuCode: "asc" } }, { periodStart: "desc" }],
-    take: 500,
+    take: MAX_ROWS,
   });
 
   return rows.map((row) => ({
@@ -546,8 +583,8 @@ function planExpiredProgress(offset: number): PriceListImportChunkProgress {
 }
 
 export const priceListImportService = {
-  async buildTemplate(tenantId: string): Promise<Buffer> {
-    const rows = await loadTemplateRows(tenantId);
+  async buildTemplate(tenantId: string, filter: PriceListTemplateFilter): Promise<Buffer> {
+    const rows = await loadTemplateRows(tenantId, filter);
     return buildPriceListTemplateWorkbook(rows);
   },
 

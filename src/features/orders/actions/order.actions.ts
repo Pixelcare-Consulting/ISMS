@@ -28,7 +28,6 @@ import { readLinePoNumber } from "@/features/orders/lib/line-po-number";
 import { SapOrderPostRejectedError } from "@/features/orders/lib/sap-order-rejection";
 import { checkOrderingAllowed } from "@/features/orders/utils/order-window";
 import type { OpenBranchBrandOrder } from "@/features/orders/lib/open-branch-brand-order";
-import { lineEditOrderType } from "@/features/orders/lib/special-order-classification";
 import {
   anyOrderTypePermissions,
   hasAnyOrderPermission,
@@ -63,7 +62,7 @@ import { resolveActiveOrderPrice } from "@/features/master-data/utils/resolve-ac
 import { resolveOrderModeOfPayment } from "@/features/orders/constants/order-sap-doc-type";
 import type { OrderHistoryRow } from "@/features/orders/types/order-analytics";
 import { toClientOrderListItem } from "@/features/orders/utils/to-client-order-list";
-import type { BranchOrderStatus, BranchOrderType, Prisma } from "@prisma/client";
+import type { BranchOrderType, Prisma } from "@prisma/client";
 
 function hasFullOrderAccess(permissions: string[] | undefined) {
   return (
@@ -364,14 +363,9 @@ export async function listBranchesForOrderAction(
   });
 }
 
-/**
- * `status` is passed when editing a saved order: a Manual order at Pending SP is
- * listed and window-checked as Special, the type its edit saves as.
- */
 export async function listModelsForOrderAction(
   branchId: string,
   orderType: BranchOrderType = "manual",
-  status?: BranchOrderStatus,
   /** The order's brand: only its models are offered. Saving checks the brand again. */
   brandId?: string | null,
 ) {
@@ -379,16 +373,12 @@ export async function listModelsForOrderAction(
   return orderService.listModelsForOrder(
     session.user.tenantId,
     branchId,
-    status ? lineEditOrderType(orderType, status) : orderType,
+    orderType,
     typeof brandId === "string" ? brandId : null,
   );
 }
 
-export async function checkOrderWindowAction(
-  branchId: string,
-  orderType: BranchOrderType,
-  status?: BranchOrderStatus,
-) {
+export async function checkOrderWindowAction(branchId: string, orderType: BranchOrderType) {
   const session = await requireOrderLineEditor(orderType);
   const [policy, ctx] = await Promise.all([
     orderingPolicyService.getPolicy(session.user.tenantId),
@@ -396,7 +386,7 @@ export async function checkOrderWindowAction(
   ]);
   const reason = checkOrderingAllowed({
     action: "create",
-    orderType: status ? lineEditOrderType(orderType, status) : orderType,
+    orderType,
     policy,
     branchName: ctx?.name,
     schedule: ctx?.deliveryScheduleConfig

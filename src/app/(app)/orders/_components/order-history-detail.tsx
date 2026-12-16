@@ -73,6 +73,7 @@ function orderLines(order: OrderHistoryDetail): OrderRecordLine[] {
     spNote: line.spRemarks,
     poNumber: line.poNumber,
     approvedQty: line.approvedQty,
+    onPlanogram: line.onPlanogram,
   }));
 }
 

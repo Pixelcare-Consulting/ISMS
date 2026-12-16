@@ -5,6 +5,12 @@ import {
   splitDocumentHeader,
   type TenantBranding,
 } from "@/features/tenants/types/tenant-branding";
+import {
+  PRINT_DOCUMENTS,
+  resolveLetterheadAssignments,
+  type LetterheadAssignments,
+  type PrintDocument,
+} from "@/features/tenants/types/print-letterheads";
 import type { PrintLetterhead } from "@/utils/print-document";
 
 function slugify(value: string) {
@@ -116,39 +122,87 @@ export const tenantService = {
     };
   },
 
-  /** Header for printed slips. Lines come from Company Settings, blank ones dropped. */
-  async getPrintLetterhead(tenantId: string): Promise<PrintLetterhead | null> {
+  /**
+   * The letterhead Company Settings picks for `document`. Header 2 falls back to Header 1 while it
+   * has no name, lines or logo of its own, so picking an unfinished Header 2 never blanks a print.
+   */
+  async getPrintLetterhead(tenantId: string, document: PrintDocument): Promise<PrintLetterhead | null> {
     const tenant = await tenantRepository.findById(tenantId);
     if (!tenant) return null;
 
-    return {
-      logo: tenant.logo,
-      companyName: tenant.name,
-      lines: splitDocumentHeader(tenant.documentHeader),
+    const variant = resolveLetterheadAssignments(tenant.printLetterheadAssignments)[document];
+    const second = {
+      logo: tenant.secondLetterheadLogo,
+      headerName: tenant.secondDocumentHeaderCompanyName,
+      lines: splitDocumentHeader(tenant.secondDocumentHeader),
     };
+    const secondIsSet = Boolean(second.logo || second.headerName) || second.lines.length > 0;
+
+    const chosen =
+      variant === "SECONDARY" && secondIsSet
+        ? { ...second, logo: second.logo ?? tenant.logo }
+        : {
+            logo: tenant.logo,
+            headerName: tenant.documentHeaderCompanyName,
+            lines: splitDocumentHeader(tenant.documentHeader),
+          };
+
+    return { ...chosen, companyName: chosen.headerName ?? tenant.name };
   },
 
-  async updateDocumentHeader(
+  async updatePrintLetterheads(
     tenantId: string,
     actorUserId: string,
-    documentHeader: string,
+    input: {
+      documentHeader: string;
+      documentHeaderCompanyName: string;
+      secondDocumentHeader: string;
+      secondDocumentHeaderCompanyName: string;
+      secondLetterheadLogo: string | null;
+      assignments: LetterheadAssignments;
+    },
   ) {
     const before = await tenantRepository.findById(tenantId);
     if (!before) {
       throw new Error("Tenant not found");
     }
 
-    const next = splitDocumentHeader(documentHeader).join("\n") || null;
-    if (next === before.documentHeader) return;
+    const next = {
+      documentHeader: splitDocumentHeader(input.documentHeader).join("\n") || null,
+      documentHeaderCompanyName: input.documentHeaderCompanyName.trim() || null,
+      secondDocumentHeader: splitDocumentHeader(input.secondDocumentHeader).join("\n") || null,
+      secondDocumentHeaderCompanyName: input.secondDocumentHeaderCompanyName.trim() || null,
+      secondLetterheadLogo: input.secondLetterheadLogo,
+      printLetterheadAssignments: resolveLetterheadAssignments(input.assignments),
+    };
+    const previousAssignments = resolveLetterheadAssignments(before.printLetterheadAssignments);
+    const unchanged =
+      next.documentHeader === before.documentHeader &&
+      next.documentHeaderCompanyName === before.documentHeaderCompanyName &&
+      next.secondDocumentHeader === before.secondDocumentHeader &&
+      next.secondDocumentHeaderCompanyName === before.secondDocumentHeaderCompanyName &&
+      next.secondLetterheadLogo === before.secondLetterheadLogo &&
+      PRINT_DOCUMENTS.every(
+        (document) => next.printLetterheadAssignments[document] === previousAssignments[document],
+      );
+    if (unchanged) return;
 
-    await tenantRepository.updateDocumentHeader(tenantId, next);
+    await tenantRepository.updatePrintLetterheads(tenantId, next);
     await auditService.log({
       tenantId,
       userId: actorUserId,
-      action: "company.document_header.updated",
+      action: "company.print_letterheads.updated",
       entityType: "Tenant",
       entityId: tenantId,
-      metadata: { documentHeader: next },
+      // The logo is a data URL; log whether it changed, not the image.
+      metadata: {
+        documentHeader: next.documentHeader,
+        documentHeaderCompanyName: next.documentHeaderCompanyName,
+        secondDocumentHeader: next.secondDocumentHeader,
+        secondDocumentHeaderCompanyName: next.secondDocumentHeaderCompanyName,
+        secondLetterheadLogoChanged: next.secondLetterheadLogo !== before.secondLetterheadLogo,
+        assignments: next.printLetterheadAssignments,
+      },
     });
   },
 

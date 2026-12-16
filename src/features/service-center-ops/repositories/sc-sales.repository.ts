@@ -157,7 +157,7 @@ async function loadIssuingReplacements(
         select: {
           saleId: true,
           completedAt: true,
-          sale: { select: { serviceCenterId: true, transactionNo: true } },
+          sale: { select: { serviceCenterId: true, transactionNo: true, transactionDate: true } },
           saleDetail: { select: { serialNumber: { select: replacementSerialSelect } } },
           replacementSerialNumber: { select: replacementSerialSelect },
         },
@@ -175,6 +175,7 @@ async function loadIssuingReplacements(
       )
       .map((request) => ({
         originalInvoiceNo: request.sale.transactionNo,
+        originalInvoiceDate: request.sale.transactionDate,
         replacementInvoiceNo: request.sale.transactionNo,
         originalSerialNumber: request.saleDetail?.serialNumber ?? null,
         replacementSerialNumber: request.replacementSerialNumber,
@@ -313,6 +314,7 @@ export const scSalesRepository = {
         notes: true,
         proof: true,
         amount: true,
+        createdAt: true,
         serviceCenter: { select: { id: true, name: true } },
         serviceCenterLocation: locationSelect,
         paymentType: { select: { id: true, name: true } },
@@ -369,6 +371,7 @@ export const scSalesRepository = {
                 originalSerialNumber: request.saleDetail?.serialNumber ?? null,
                 replacementSerialNumber: request.replacementSerialNumber,
                 transactedAt: request.completedAt,
+                originalInvoiceDate: sale.transactionDate,
               },
             ]
           : []),

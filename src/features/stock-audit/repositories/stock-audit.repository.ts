@@ -369,12 +369,14 @@ export const stockAuditRepository = {
         data: { status: "closed", closedAt },
       });
 
+      // Counted lines, plus expected units the count did not find, so a missing
+      // unit's serial log still shows this session.
       const countedLines = await tx.stockCountLine.findMany({
         where: {
           sessionId,
-          countedAt: { not: null },
+          OR: [{ countedAt: { not: null } }, { expectedInCount: true }],
         },
-        select: { serialNumberId: true, status: true },
+        select: { serialNumberId: true, status: true, countedAt: true },
       });
 
       if (countedLines.length === 0) return { historyCount: 0 };
@@ -384,7 +386,9 @@ export const stockAuditRepository = {
           tenantId,
           serialNumberId: line.serialNumberId,
           txnType: "pcount" as const,
-          details: `P-Count session ${sessionNo}`,
+          details: line.countedAt
+            ? `P-Count session ${sessionNo}`
+            : `P-Count session ${sessionNo}: not found in the count`,
           status: line.status,
           createdById: userId,
           createdAt: closedAt,
@@ -448,6 +452,17 @@ export const stockAuditRepository = {
         where,
         include: {
           ...sessionListInclude,
+          createdBy: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              userRoles: {
+                where: { role: { tenantId, deletedAt: null } },
+                select: { role: { select: { name: true } } },
+              },
+            },
+          },
           lines: {
             select: { status: true, countedAt: true },
           },
@@ -459,10 +474,17 @@ export const stockAuditRepository = {
       prisma.stockCountSession.count({ where }),
     ]).then(([items, total]) => {
       const mapped = items.map((session) => {
-        const { lines, ...rest } = session;
+        const { lines, createdBy, ...rest } = session;
+        const { userRoles, ...creator } = createdBy;
         const countedCount = lines.filter((l) => l.countedAt != null).length;
         return {
           ...rest,
+          createdBy: creator,
+          /** The creator's role names in this tenant, comma separated. Blank when none. */
+          createdByRole: [...new Set(userRoles.map((membership) => membership.role.name.trim()))]
+            .filter(Boolean)
+            .sort((a, b) => a.localeCompare(b))
+            .join(", "),
           countedCount,
           varianceCount: session._count.variances,
           lineCount: session._count.lines,

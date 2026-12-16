@@ -57,10 +57,7 @@ import {
   projectWorksheetLines,
   type WorksheetDraftInput,
 } from "@/features/orders/lib/order-worksheet-rows";
-import {
-  lineEditOrderType,
-  orderLinesChanged,
-} from "@/features/orders/lib/special-order-classification";
+import { orderLinesChanged } from "@/features/orders/lib/special-order-classification";
 import type { OrderWorksheetPayload } from "@/features/orders/types/order-analytics";
 
 const SPECIAL_ORDER_NOTICE_CLASS =
@@ -141,8 +138,6 @@ export function EditOrderForm({
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [brandFilter, setBrandFilter] = useState(order.brandId ?? "");
 
-  // A Manual order changed at Pending SP is saved as Special: no Max Qty cap on its lines.
-  const sheetType = lineEditOrderType(order.orderType, order.status);
   const orderModelIds = useMemo(() => order.lines.map((line) => line.modelId), [order.lines]);
   const loadIdsKey = [...orderModelIds, ...additionalIds].join("\n");
 
@@ -153,7 +148,7 @@ export function EditOrderForm({
       setLoadingWorksheet(true);
       setWorksheetError(null);
       const [windowRes, worksheetRes] = await Promise.all([
-        checkOrderWindowAction(order.branchId, order.orderType, order.status),
+        checkOrderWindowAction(order.branchId, order.orderType),
         // The order's own type opens the worksheet, so a Manual-only editor can load it.
         getOrderWorksheetAction({
           branchId: order.branchId,
@@ -178,7 +173,7 @@ export function EditOrderForm({
         editOrderDrafts({
           worksheetLines: payload.lines,
           orderLines: order.lines,
-          sheetType,
+          sheetType: order.orderType,
           previous: prev,
           additionalIds: new Set(ids.filter((id) => !orderModelIds.includes(id))),
         }),
@@ -197,7 +192,6 @@ export function EditOrderForm({
     order.orderType,
     order.status,
     orderModelIds,
-    sheetType,
   ]);
 
   useEffect(() => {
@@ -252,7 +246,7 @@ export function EditOrderForm({
     () => editOrderHasNewExtraItem({ extraIds, removedIds: new Set(removedIds), drafts }),
     [drafts, extraIds, removedIds],
   );
-  const projectionType = editSheetOrderType(sheetType, hasNewExtraItem);
+  const projectionType = editSheetOrderType(order.orderType, hasNewExtraItem);
   const projectedLines = useMemo(
     () => (worksheet ? projectWorksheetLines(sheetLines, drafts, projectionType, "create") : []),
     [drafts, projectionType, sheetLines, worksheet],
@@ -265,7 +259,6 @@ export function EditOrderForm({
   const nextType = editedOrderType({
     orderType: order.orderType,
     status: order.status,
-    linesChanged,
     hasNewExtraItem,
   });
   const notesChanged = saveLines.some((line) => {
@@ -390,11 +383,9 @@ export function EditOrderForm({
     saveLines.length === 0 ||
     nothingChanged;
   const editHint =
-    sheetType !== order.orderType
-      ? "Saving changed lines makes this a Special order (no Max Qty). Supply Planning still approves or cancels."
-      : order.status === "pending_sp"
-        ? "You can adjust lines until Supply Planning approves or cancels."
-        : "Saving submits the order for review.";
+    order.status === "pending_sp"
+      ? "You can adjust lines until Supply Planning approves or cancels."
+      : "Saving submits the order for review.";
   const additionalItemAction = (
     <Button
       type="button"

@@ -68,6 +68,261 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.122.3",
+    date: "2026-12-16",
+    releasedAt: "2026-12-16T17:57:00+08:00",
+    title: "Reports access, Processed Orders per document, and P-Count creator columns",
+    highlights: [
+      "The Reports menu now follows the Reports \"View\" checkbox in Roles & Permissions. Seeing Inventory, Sales, Orders or Pull-outs no longer opens Reports by itself.",
+      "Processed Orders shows one ITR or SO per row, and the P-Count download adds when each count was made, who made it and their role.",
+    ],
+    changes: [
+      {
+        type: "improvement",
+        description:
+          "Processed Orders: an order that went to SAP as more than one ITR or SO now lists each line under its own document instead of \"SO 101, 102\". A line split across two documents shows as two rows, each with the units on that document.",
+      },
+      {
+        type: "improvement",
+        description:
+          "P-Count report: the Excel Details sheet adds P-Count date/time, Created by and Role (columns L, M and N). The Summary sheet and the on-screen list add P-Count date/time and Role.",
+      },
+      {
+        type: "fix",
+        description:
+          "People without Reports \"View\" no longer see the Reports menu or open report pages and downloads, even when they can see Inventory, Sales, Orders, Transfers or Pull-outs. Those modules stay as they were. Warehouse stock under Reports needs Reports \"View\" as well. Official Sales keeps its own checkbox.",
+      },
+    ],
+  },
+  {
+    version: "0.122.2",
+    date: "2026-12-16",
+    releasedAt: "2026-12-16T15:40:00+08:00",
+    title: "Order Policy locks no longer stop approvals",
+    highlights: [
+      "Locked ordering days and the daily time lock now only stop new orders from being created or submitted. Supply Planning and the other approvers can still approve orders during a lock.",
+    ],
+    changes: [
+      {
+        type: "fix",
+        description:
+          "During a locked day or the daily time lock, the approve button no longer shows the \"cannot be approved\" message. Orders already placed keep moving through approval.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Settings → Ordering now says that the locks apply to creating and submitting orders, and that approvals still go through.",
+      },
+    ],
+  },
+  {
+    version: "0.122.1",
+    date: "2026-12-16",
+    releasedAt: "2026-12-16T15:10:00+08:00",
+    title: "Order one brand while another brand's order is still open",
+    highlights: [
+      "A branch with an open order for one brand can now create an order for another brand. For example, an open Sonique order no longer stops a new Devant order.",
+    ],
+    changes: [
+      {
+        type: "fix",
+        description:
+          "The \"This branch already has an open order\" check now looks only at the brand the open order is for. A Devant item that ended up on a Sonique order no longer blocks new Devant orders.",
+      },
+    ],
+  },
+  {
+    version: "0.122.0",
+    date: "2026-12-16",
+    releasedAt: "2026-12-16T12:00:00+08:00",
+    title: "Separate Scheduled and Not Scheduled P-COUNT uploads",
+    highlights: [
+      "Monthly SIR now has two upload buttons: Upload P-COUNT (Scheduled) for promodisers and Upload P-COUNT (Not Scheduled) for Team Leaders. The inventory report keeps each count in its own columns.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Upload P-COUNT (Scheduled) is the promodiser upload. It opens only on the scheduled upload days: the 14th to the 16th, the last 3 days of the month, and the 1st.",
+      },
+      {
+        type: "feature",
+        description:
+          "Upload P-COUNT (Not Scheduled) is the Team Leader upload. It has no calendar days. Each person sees only the buttons their role allows.",
+      },
+      {
+        type: "improvement",
+        description:
+          "In Settings → Roles, the Monthly SIR checkboxes are now called Upload P-COUNT (Scheduled) — promodiser and Upload P-COUNT (Not Scheduled) — Team Leader. Roles keep the same ticks, so no one needs to be set up again.",
+      },
+      {
+        type: "fix",
+        description:
+          "The inventory report now fills TL P.COUNT/SIR RESULT and TL P.COUNT/SIR DATE with the latest Team Leader count. P.COUNT/SIR RESULT and DATE keep the latest promodiser count, so a later promodiser count no longer hides the Team Leader result.",
+      },
+    ],
+  },
+  {
+    version: "0.121.2",
+    date: "2026-12-15",
+    releasedAt: "2026-12-15T16:30:00+08:00",
+    title: "P-Count marks units it did not find as Missing",
+    highlights: [
+      "Posting a Missing difference no longer deletes the unit from the branch. It stays there with the new MIS (Missing) status, and its serial history shows which count flagged it.",
+    ],
+    changes: [
+      {
+        type: "fix",
+        description:
+          "When a P-Count does not find an STK unit and its Missing difference is posted, the unit now stays at the branch with the status MIS (Missing (P-Count)) instead of being removed. It cannot be sold while it is MIS, and it is listed again in the next count.",
+      },
+      {
+        type: "fix",
+        description:
+          "If a later count finds a MIS unit with the P-COUNT status STK, posting that count's differences puts the unit back to STK.",
+      },
+      {
+        type: "fix",
+        description:
+          "Each unit marked MIS or put back to STK gets a serial history entry naming the count and the branch, and an audit entry with the serial number and its old and new status.",
+      },
+      {
+        type: "fix",
+        description:
+          "Closing a count now adds a P-Count entry to the serial history of units the count did not find, not only the ones it scanned.",
+      },
+    ],
+  },
+  {
+    version: "0.121.1",
+    date: "2026-12-15",
+    releasedAt: "2026-12-15T16:15:00+08:00",
+    title: "Special orders for new branches, planogram marks and SKU on returns",
+    highlights: [
+      "A branch with nothing on its planogram yet can still place a Special order through Additional item.",
+    ],
+    changes: [
+      {
+        type: "fix",
+        description:
+          "Create order now lists every brand for a branch with an empty planogram, so Additional item shows that brand's active models. A new branch no longer needs one SKU on its planogram first.",
+      },
+      {
+        type: "fix",
+        description:
+          "Submitted orders and Order History now mark models that are not on the branch planogram with a Not on Planogram badge, as Create order already does.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The Branch Return Report download has new columns for the returned unit's SKU and the replacement unit's SKU.",
+      },
+    ],
+  },
+  {
+    version: "0.121.0",
+    date: "2026-12-15",
+    releasedAt: "2026-12-15T16:00:00+08:00",
+    title: "Remove planogram SKUs in bulk",
+    highlights: [
+      "Remove several SKUs from a branch planogram at once, or delete SKUs across branches with the planogram upload.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "On a branch planogram, tick the SKUs you want gone and choose Remove selected. SKUs with open pending orders stay and are listed.",
+      },
+      {
+        type: "feature",
+        description:
+          "The planogram template has a new action column: ADD puts the SKU on that branch, DELETE takes it off. A blank action still means ADD.",
+      },
+      {
+        type: "improvement",
+        description:
+          "To remove one SKU from every branch, filter the template to that SKU, set its rows to DELETE and upload. The preview shows how many rows will be deleted before you apply.",
+      },
+    ],
+  },
+  {
+    version: "0.120.1",
+    date: "2026-12-15",
+    releasedAt: "2026-12-15T15:45:00+08:00",
+    title: "Filtered price list template, defect pictures and new ATR/ODRF numbers",
+    highlights: [
+      "Download the price list template for just the SKUs, brands, package types or period you need.",
+    ],
+    changes: [
+      {
+        type: "improvement",
+        description:
+          "Download template on Price lists now lets you pick SKUs, brands, package types and a period. Leave a filter blank to include everything.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Reporting a unit as defective from a status change now needs at least one picture as well as the reason.",
+      },
+      {
+        type: "improvement",
+        description:
+          "ATR and ODRF control numbers now read ATR#YYMMDD-XXXX and ODRF#YYMMDD-XXXX: the issue date and that day's running count.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Sales Orders sent to SAP from approved outright and service center orders now show the branch name on every line, as transfer requests already do.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Returns / Replacement and Service center returns now show the TL name and the customer on each request.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Sale details now show the date the sale was created. On replacements they also show the Original DOP and the First DOP with its invoice number, carried through earlier replacements. First DOP is recorded on replacements made from today on.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Processing a return, Classification is now Warranty Status, with In-Warranty, Out Warranty, Void Warranty, Goodwill and Others. Nature of transaction adds Trade In.",
+      },
+      {
+        type: "fix",
+        description:
+          "Service Returns now print an ODRF, as Service Replacements already did.",
+      },
+    ],
+  },
+  {
+    version: "0.120.0",
+    date: "2026-12-15",
+    releasedAt: "2026-12-15T15:45:00+08:00",
+    title: "Two letterheads per company, chosen per printout",
+    highlights: [
+      "Each company can keep two letterheads and choose which one each printout uses.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Company Settings has Header 1 and Header 2. Header 2 has its own contact lines and can have its own logo.",
+      },
+      {
+        type: "feature",
+        description:
+          "Pick Header 1 or Header 2 for each printout: pull-out slips, transfer slips, deliveries, Service Center deliveries, the ATR and the ODRF. Printouts without a choice keep Header 1.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Each letterhead has its own company name, shown on the printout when it has no logo.",
+      },
+    ],
+  },
+  {
     version: "0.119.0",
     date: "2026-12-14",
     releasedAt: "2026-12-14T16:30:00+08:00",
@@ -125,6 +380,11 @@ export const RELEASES: ReleaseNote[] = [
         type: "improvement",
         description:
           "Return and replacement request notes now show the serial number they are for.",
+      },
+      {
+        type: "fix",
+        description:
+          "A Team Leader who changes quantities of planogram models on a Manual order at Pending SP no longer turns it into a Special order. It becomes Special only when a model off the planogram or an additional item is added, and Max Qty still applies to the planogram models.",
       },
     ],
   },

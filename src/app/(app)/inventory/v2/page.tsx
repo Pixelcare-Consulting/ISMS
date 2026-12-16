@@ -46,7 +46,7 @@ interface BranchInventoryV2PageProps {
     offPlanogram?: string;
     sku?: string;
     series?: string;
-  }>;
+  }>; 
 }
 
 type V2Screen = { kind: "all" } | { kind: "branch"; branchId: string };

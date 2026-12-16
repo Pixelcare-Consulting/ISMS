@@ -33,7 +33,10 @@ export const VARIANCE_TYPES = {
   status_mismatch: "status_mismatch",
 } as const;
 
-export type VarianceType = (typeof VARIANCE_TYPES)[keyof typeof VARIANCE_TYPES];
+/** Inventory status a posted Missing variance gives an STK unit. The unit stays at the branch. */
+export const MISSING_INVENTORY_STATUS = "MIS";
+
+export type VarianceType =(typeof VARIANCE_TYPES)[keyof typeof VARIANCE_TYPES];
 
 /** Variances included in session-level Post differences. */
 export const POSTABLE_VARIANCE_STATUSES = [

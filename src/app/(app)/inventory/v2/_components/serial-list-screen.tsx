@@ -444,6 +444,10 @@ function SerialListBody({
       toast.error("Describe the problem before sending");
       return;
     }
+    if (kind === "defect" && photos.length === 0) {
+      toast.error("Attach at least one picture before sending");
+      return;
+    }
     setBusy(true);
     const failures: string[] = [];
     for (const unit of selected) {
@@ -464,7 +468,7 @@ function SerialListBody({
           const reported = await reportInventoryDefectAction({
             branchInventoryId: unit.id,
             reason,
-            ...(photos.length > 0 ? { photoPaths: [...photos] } : {}),
+            photoPaths: [...photos],
           });
           const error = actionError(reported);
           if (error) failures.push(error);

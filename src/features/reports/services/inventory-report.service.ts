@@ -1,5 +1,9 @@
 import { wholeDaysBetween } from "@/features/inventory/utils/sku-series";
 import { pcountDisplayRemark } from "@/features/monthly-sir/constants/pcount-upload";
+import {
+  PCOUNT_UPLOAD_SCHEDULED,
+  PCOUNT_UPLOAD_SLOTS,
+} from "@/features/monthly-sir/lib/pcount-upload-allowance";
 import { reportAgeingAnchor, reportAgeingDays } from "@/features/reports/lib/report-ageing";
 import { reportModelName } from "@/features/reports/lib/report-display";
 import {
@@ -43,7 +47,26 @@ type ClosedCountSnapshot = {
   remark: string;
   /** Counted time, else the session close, else the session create. */
   date: Date;
-  countedByIsTl: boolean;
+};
+
+/**
+ * Latest promodiser count and latest Team Leader count for one serial at one branch.
+ * Each fills its own report columns, so a later promodiser count no longer hides
+ * the TL result.
+ */
+type SerialCounts = {
+  promodiser?: ClosedCountSnapshot;
+  teamLead?: ClosedCountSnapshot;
+};
+
+type CounterRoles = {
+  userRoles?: {
+    role: {
+      slug: string;
+      deletedAt: Date | null;
+      rolePermissions?: { permission: { slug: string } }[];
+    };
+  }[];
 };
 
 function formatDate(value: Date | null | undefined): string {
@@ -61,20 +84,33 @@ function inDateRange(
   return true;
 }
 
-function isTeamLead(
-  user:
-    | {
-        userRoles?: { role: { slug: string; deletedAt: Date | null } }[];
-      }
-    | null
-    | undefined,
-): boolean {
-  if (!user?.userRoles) return false;
-  return user.userRoles.some(
-    (membership) =>
-      membership.role.deletedAt == null &&
-      membership.role.slug.trim().toLowerCase() === "tl",
+/**
+ * Fallback for counts that were not saved through an Upload P-COUNT button
+ * (older uploads, manual input inside the P-Count). A counter is a Team Leader
+ * when a role slug is `tl`, or when their roles grant "Upload with free slots"
+ * and not "Upload on scheduled days".
+ */
+export function isTeamLeadCounter(user: CounterRoles | null | undefined): boolean {
+  const roles = (user?.userRoles ?? []).filter((membership) => membership.role.deletedAt == null);
+  if (roles.some((membership) => membership.role.slug.trim().toLowerCase() === "tl")) {
+    return true;
+  }
+  const slugs = new Set(
+    roles.flatMap((membership) =>
+      (membership.role.rolePermissions ?? []).map((grant) => grant.permission.slug),
+    ),
   );
+  return slugs.has(PCOUNT_UPLOAD_SLOTS) && !slugs.has(PCOUNT_UPLOAD_SCHEDULED);
+}
+
+/** Upload button wins. Without one, the counter's roles decide. */
+export function countIsTeamLead(
+  uploadKind: "scheduled" | "non_scheduled" | null | undefined,
+  countedBy: CounterRoles | null | undefined,
+): boolean {
+  if (uploadKind === "non_scheduled") return true;
+  if (uploadKind === "scheduled") return false;
+  return isTeamLeadCounter(countedBy);
 }
 
 const inventoryInclude = {
@@ -155,7 +191,7 @@ async function loadBranchInventory(tenantId: string, filters: InventoryReportFil
  * Session order is close time, then create time. The remark uses `pcountDisplayRemark`.
  */
 async function findLatestClosedCounts(tenantId: string, serialNumberIds: string[]) {
-  const latest = new Map<string, ClosedCountSnapshot>();
+  const latest = new Map<string, SerialCounts>();
   if (serialNumberIds.length === 0) return latest;
 
   for (let i = 0; i < serialNumberIds.length; i += COUNT_LOOKUP_CHUNK) {
@@ -174,12 +210,29 @@ async function findLatestClosedCounts(tenantId: string, serialNumberIds: string[
         status: true,
         notes: true,
         countedAt: true,
-        session: { select: { branchId: true, createdAt: true, closedAt: true } },
+        session: {
+          select: { branchId: true, createdAt: true, closedAt: true, uploadKind: true },
+        },
         variance: { select: { varianceType: true } },
         countedBy: {
           select: {
             userRoles: {
-              select: { role: { select: { slug: true, deletedAt: true } } },
+              select: {
+                role: {
+                  select: {
+                    slug: true,
+                    deletedAt: true,
+                    rolePermissions: {
+                      where: {
+                        permission: {
+                          slug: { in: [PCOUNT_UPLOAD_SCHEDULED, PCOUNT_UPLOAD_SLOTS] },
+                        },
+                      },
+                      select: { permission: { select: { slug: true } } },
+                    },
+                  },
+                },
+              },
             },
           },
         },
@@ -189,9 +242,13 @@ async function findLatestClosedCounts(tenantId: string, serialNumberIds: string[
       const key = `${line.session.branchId}\0${line.serialNumberId}`;
       const closedAt = line.session.closedAt ?? line.session.createdAt;
       const at = closedAt.getTime();
-      const current = latest.get(key);
+      const slot = countIsTeamLead(line.session.uploadKind, line.countedBy)
+        ? "teamLead"
+        : "promodiser";
+      const counts = latest.get(key) ?? {};
+      const current = counts[slot];
       if (current && current.at > at) continue;
-      latest.set(key, {
+      counts[slot] = {
         at,
         remark: pcountDisplayRemark({
           expectedInCount: line.expectedInCount,
@@ -200,8 +257,8 @@ async function findLatestClosedCounts(tenantId: string, serialNumberIds: string[
           notes: line.notes,
         }),
         date: line.countedAt ?? closedAt,
-        countedByIsTl: isTeamLead(line.countedBy),
-      });
+      };
+      latest.set(key, counts);
     }
   }
 
@@ -213,8 +270,16 @@ type InventoryItem = Awaited<ReturnType<typeof loadBranchInventory>>[number];
 type PreparedLine = {
   item: InventoryItem;
   delivery: LatestDeliveryReceipt | undefined;
-  count: ClosedCountSnapshot | undefined;
+  counts: SerialCounts | undefined;
 };
+
+/** The newer of the promodiser and TL counts, for the one-column preview. */
+function latestOfCounts(counts: SerialCounts | undefined): ClosedCountSnapshot | undefined {
+  const { promodiser, teamLead } = counts ?? {};
+  if (!promodiser) return teamLead;
+  if (!teamLead) return promodiser;
+  return teamLead.at > promodiser.at ? teamLead : promodiser;
+}
 
 async function prepareInventory(
   tenantId: string,
@@ -243,7 +308,7 @@ async function prepareInventory(
     lines.push({
       item,
       delivery,
-      count: counts.get(`${item.branchId}\0${item.serialNumberId}`),
+      counts: counts.get(`${item.branchId}\0${item.serialNumberId}`),
     });
   }
 
@@ -265,7 +330,8 @@ async function prepareInventory(
 
 /** Preview row. Positional match for `INVENTORY_REPORT_DETAIL_HEADERS`. */
 function previewDetailRow(line: PreparedLine): InventoryReportCell[] {
-  const { item, delivery, count } = line;
+  const { item, delivery } = line;
+  const count = latestOfCounts(line.counts);
   const dealer = item.branch.dealer;
   const agingAnchor = delivery?.deliveryDate ?? item.createdAt;
   return [
@@ -293,12 +359,14 @@ function workbookDetailRow(
   orgDealerName: string,
   orgCells: string[],
 ): InventoryReportCell[] {
-  const { item, delivery, count } = line;
+  const { item, delivery } = line;
   const model = item.serialNumber.model;
-  const pcountResult = count?.remark ?? "";
-  const pcountDate = count ? formatDate(count.date) : "";
-  const tlResult = count?.countedByIsTl ? pcountResult : "";
-  const tlDate = count?.countedByIsTl ? pcountDate : "";
+  const promodiser = line.counts?.promodiser;
+  const teamLead = line.counts?.teamLead;
+  const pcountResult = promodiser?.remark ?? "";
+  const pcountDate = promodiser ? formatDate(promodiser.date) : "";
+  const tlResult = teamLead?.remark ?? "";
+  const tlDate = teamLead ? formatDate(teamLead.date) : "";
   return [
     orgDealerName,
     item.branch.name,
@@ -337,7 +405,8 @@ export async function buildInventoryReportRows(
 
 /**
  * Same branch inventory as the preview, with the workbook's 26 detail columns.
- * Branch rows only. TL count columns are filled only when `countedBy` has role `tl`.
+ * Branch rows only. P.COUNT/SIR holds the latest promodiser (Scheduled) count and
+ * TL P.COUNT/SIR the latest Team Leader (Not Scheduled) count, each on its own.
  */
 export async function buildInventoryWorkbookRows(
   tenantId: string,

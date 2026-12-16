@@ -1,8 +1,8 @@
 import { VarianceDiscrepancyReportPanel } from "@/app/(app)/reports/variance-discrepancy/_components/variance-discrepancy-report-panel";
-import { requireAnyPermission } from "@/lib/auth/permissions";
+import { requirePermission } from "@/lib/auth/permissions";
 
 export default async function VarianceDiscrepancyReportPage() {
-  await requireAnyPermission(["reports.view", "inventory.view"]);
+  await requirePermission("reports.view");
 
   return <VarianceDiscrepancyReportPanel />;
 }

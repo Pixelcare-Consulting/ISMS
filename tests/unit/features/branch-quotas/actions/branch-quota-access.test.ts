@@ -56,7 +56,7 @@ const managerOnlyActions: Array<[string, () => Promise<unknown>]> = [
   ["create", () => createBranchQuotaAction({})],
   ["update", () => updateBranchQuotaAction({})],
   ["delete", () => deleteBranchQuotaAction("quota-1")],
-  ["import template", () => downloadBranchQuotaImportTemplateAction()],
+  ["import template", () => downloadBranchQuotaImportTemplateAction({})],
   ["import preview", () => previewBranchQuotaImportAction(new FormData())],
   ["import chunk", () => applyBranchQuotaImportChunkAction(new FormData())],
   ["import apply", () => applyBranchQuotaImportAction(new FormData())],

@@ -21,6 +21,9 @@ export const reviewMonthlySirRequestSchema = z.object({
 
 export const monthlySirUploadSchema = z.object({
   requestId: z.string().min(1),
+  kind: z.enum(["scheduled", "non_scheduled"], {
+    message: "Choose Upload P-COUNT (Scheduled) or (Not Scheduled)",
+  }),
 });
 
 export const monthlySirScansSchema = z.object({

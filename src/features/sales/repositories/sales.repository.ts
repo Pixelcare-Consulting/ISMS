@@ -157,10 +157,15 @@ const replacementSerialSelect = {
 
 const saleReplacementPairSelect = {
   originalInvoiceNo: true,
+  originalInvoiceDate: true,
+  firstInvoiceDate: true,
+  firstInvoiceNo: true,
   replacementInvoiceNo: true,
   originalSerialNumber: { select: replacementSerialSelect },
   replacementSerialNumber: { select: replacementSerialSelect },
   transactedAt: true,
+  // Original sale: its date is the DOP when originalInvoiceDate was not stored.
+  sale: { select: { transactionDate: true } },
 } as const;
 
 const salesDetailListInclude = {
@@ -413,6 +418,7 @@ export const salesRepository = {
           actualDateReturned: true,
           atrOdrfPdfPath: true,
           saleDetailId: true,
+          customerDealerBranch: true,
           createdAt: true,
           documentType: { select: { id: true, name: true } },
           sale: {
@@ -485,6 +491,7 @@ export const salesRepository = {
         notes: true,
         proof: true,
         amount: true,
+        createdAt: true,
         branch: { select: { id: true, name: true } },
         stockSourceBranch: { select: { id: true, name: true } },
         paymentType: { select: { id: true, name: true } },

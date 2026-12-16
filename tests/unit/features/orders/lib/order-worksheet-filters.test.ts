@@ -8,6 +8,8 @@ import {
   worksheetOrderTotals,
   worksheetRequestedFooter,
   type WorksheetFilterableLine,
+  createOrderBrandChoices,
+  planogramBrandOptions,
 } from "@/features/orders/lib/order-worksheet-filters";
 
 interface StoredLine extends WorksheetFilterableLine {
@@ -194,5 +196,37 @@ describe("defaultCreateOrderBrandId", () => {
       ]),
     ).toBe("lg");
     expect(defaultCreateOrderBrandId([])).toBe("");
+  });
+});
+
+describe("brands for a branch with an empty planogram", () => {
+  const catalog = [
+    { brandId: "b-dev", brandName: "Devant" },
+    { brandId: "b-inf", brandName: "Infinity" },
+    { brandId: "b-dev", brandName: "Devant" },
+  ];
+
+  it("offers every catalog brand when nothing is on the planogram", () => {
+    const brands = createOrderBrandChoices([], [], catalog);
+    expect(brands).toEqual([
+      { id: "b-dev", name: "Devant" },
+      { id: "b-inf", name: "Infinity" },
+    ]);
+    expect(planogramBrandOptions(brands, [])).toEqual(brands);
+  });
+
+  it("keeps every brand after an additional item joins the sheet", () => {
+    const lines = [{ brandId: "b-inf", brandName: "Infinity", onPlanogram: false }];
+    const brands = createOrderBrandChoices([{ id: "b-inf", name: "Infinity" }], lines, catalog);
+    expect(planogramBrandOptions(brands, lines).map((brand) => brand.id)).toEqual([
+      "b-dev",
+      "b-inf",
+    ]);
+  });
+
+  it("still limits brands to the planogram when the branch has planogram lines", () => {
+    const lines = [{ brandId: "b-dev", brandName: "Devant", onPlanogram: true }];
+    const brands = createOrderBrandChoices([{ id: "b-dev", name: "Devant" }], lines, catalog);
+    expect(planogramBrandOptions(brands, lines)).toEqual([{ id: "b-dev", name: "Devant" }]);
   });
 });

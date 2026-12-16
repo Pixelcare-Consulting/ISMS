@@ -143,8 +143,8 @@ export function OrderingPolicyForm({
       <div className="space-y-2 border-t pt-4">
         <p className="text-sm font-medium">Locked ordering days</p>
         <p className="text-sm text-muted-foreground">
-          On these days selected modules cannot be created, submitted for approval, or approved —
-          for every branch. Leave Sunday selected to keep the standard weekend lock.
+          On these days selected modules cannot be created or submitted, for every branch.
+          Approvals still go through. Leave Sunday selected to keep the standard weekend lock.
         </p>
         <WeekdayPicker
           value={lockedWeekdays}
@@ -162,8 +162,8 @@ export function OrderingPolicyForm({
         <div className="space-y-1">
           <p className="text-sm font-medium">Daily time lock</p>
           <p className="text-sm text-muted-foreground">
-            Block create, submit, and approve for selected modules during a daily window in Manila
-            time. At the end time, ordering is allowed again. Locked weekdays still apply for the
+            Block creating and submitting orders for selected modules during a daily window in
+            Manila time. Approvals still go through. At the end time, ordering is allowed again. Locked weekdays still apply for the
             whole day.
           </p>
         </div>
@@ -203,7 +203,7 @@ export function OrderingPolicyForm({
         <p className="text-xs text-muted-foreground">
           {dailyLockEnabled
             ? timeWindowLabel
-              ? `${subject} cannot be created, submitted, or approved between ${timeWindowLabel} (Asia/Manila).`
+              ? `${subject} cannot be created or submitted between ${timeWindowLabel} (Asia/Manila). Approvals still go through.`
               : "Choose a same-day start earlier than end."
             : "Daily time lock is off — only weekday locks and branch schedules apply."}
         </p>

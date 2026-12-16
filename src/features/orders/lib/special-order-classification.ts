@@ -33,36 +33,23 @@ export function isClosedOrderStatus(status: BranchOrderStatus): boolean {
 /**
  * Type for the lines about to be saved.
  * Auto replenish is left alone. A closed order is left alone.
- * Lines changed while Pending SP (the Team Leader's edit), or any off-planogram or
- * Additional item line, make it Special. Otherwise someone who can create Manual
- * orders gets Manual. A special-only creator stays Special.
+ * An off-planogram or Additional item line makes it Special. Otherwise someone who can
+ * create Manual orders gets Manual, including a Team Leader editing at Pending SP who
+ * only changes planogram quantities. A special-only creator stays Special.
  */
 export function resolveSavedOrderType(input: {
   orderType: BranchOrderType;
   status?: BranchOrderStatus;
   /** An off-planogram line or a line added through Additional item. */
   hasSpecialLine: boolean;
-  /** Lines differ from the saved ones and the order is Pending SP. */
-  editedWhilePending?: boolean;
   canCreateManual: boolean;
 }): BranchOrderType {
   if (input.orderType === "auto_replenish") return "auto_replenish";
   if (input.status && isClosedOrderStatus(input.status)) return input.orderType;
-  if (input.editedWhilePending || input.hasSpecialLine) return "special";
+  if (input.hasSpecialLine) return "special";
   if (input.canCreateManual) return "manual";
   if (input.orderType === "special") return "special";
   return "manual";
-}
-
-/**
- * Type the edit dialog lists SKUs and checks the ordering window for. A Manual order
- * changed while Pending SP is saved as Special, so it gets Special's SKUs and no Max Qty.
- */
-export function lineEditOrderType(
-  orderType: BranchOrderType,
-  status: BranchOrderStatus,
-): BranchOrderType {
-  return orderType === "manual" && status === "pending_sp" ? "special" : orderType;
 }
 
 /** Whether the lines being saved differ (model or quantity) from the order's lines. */

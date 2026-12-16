@@ -20,6 +20,7 @@ import { resolveOrderBrandId } from "@/features/orders/lib/open-branch-brand-ord
 import { mayOpenOrder } from "@/features/orders/lib/manual-special-order-scope";
 import { readOrderCreationSnapshot } from "@/features/orders/lib/order-creation-snapshot";
 import { orderRepository } from "@/features/orders/repositories/order.repository";
+import { planogramRepository } from "@/features/planogram/repositories/planogram.repository";
 import { orderAttachmentStoragePrefix } from "@/features/orders/utils/order-attachment-paths";
 import {
   parseSaleProofPaths,
@@ -151,6 +152,10 @@ export async function getOrderHistoryDetail(
     }),
   ]);
   const attachments = parseSaleProofPaths(order.attachments);
+  const onPlanogram = await planogramRepository.findOnPlanogramPairs(
+    session.user.tenantId,
+    order.details.map((detail) => ({ branchId: order.branchId, modelId: detail.model.id })),
+  );
 
   let orderQty = 0;
   let appQty = 0;
@@ -176,6 +181,7 @@ export async function getOrderHistoryDetail(
       amount: detail.quantity * srp,
       approvedAmount: detail.approvedQty == null ? null : detail.approvedQty * srp,
       unitCbm: decimalToNumberOrNull(detail.model.cbm),
+      onPlanogram: onPlanogram.has(`${order.branchId}:${detail.model.id}`),
     };
   });
 
@@ -250,6 +256,8 @@ export interface SubmittedOrderLine {
   note: string | null;
   spNote: string | null;
   poNumber: string | null;
+  /** The model is on this branch's planogram (shelf plan) right now. */
+  onPlanogram: boolean;
 }
 
 export interface SubmittedOrderSummary {
@@ -318,6 +326,10 @@ export async function getSubmittedOrderSummary(
   }
 
   const attachments = parseSaleProofPaths(order.attachments);
+  const onPlanogramPairs = await planogramRepository.findOnPlanogramPairs(
+    session.user.tenantId,
+    order.details.map((detail) => ({ branchId: order.branchId, modelId: detail.modelId })),
+  );
   const orderPayment = order.modeOfPayment?.name?.trim() || null;
   const dealerPayment = order.branch.dealer?.modeOfPayment?.name?.trim() || null;
   const paymentLabel =
@@ -361,6 +373,7 @@ export async function getSubmittedOrderSummary(
       note: detail.remarks,
       spNote: detail.spRemarks,
       poNumber: readLinePoNumber(detail),
+      onPlanogram: onPlanogramPairs.has(`${order.branchId}:${detail.modelId}`),
     })),
     approvalLevels: order.approvalLevels.map((level) => ({
       level: level.level,

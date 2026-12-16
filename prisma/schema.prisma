@@ -79,6 +79,13 @@ enum AtrStatus {
   closed
 }
 
+/// Upload P-COUNT button used for a session. Scheduled: promodiser calendar days.
+/// Non-scheduled: Team Leader upload.
+enum PcountUploadKind {
+  scheduled
+  non_scheduled
+}
+
 enum StockCountSessionStatus {
   draft
   in_progress
@@ -292,6 +299,17 @@ model Tenant {
   logo       String?
   /// Address and contact lines printed beside the logo on slips, one per line.
   documentHeader String? @map("document_header")
+  /// Header 1 company name, printed above its lines. Null prints no name line.
+  documentHeaderCompanyName String? @map("document_header_company_name")
+  /// Header 2: address and contact lines of the company's second letterhead, one per line.
+  secondDocumentHeader String? @map("second_document_header")
+  /// Header 2 company name, printed above its lines. Null prints no name line.
+  secondDocumentHeaderCompanyName String? @map("second_document_header_company_name")
+  /// Header 2 logo, a data URL. Null prints the company logo.
+  secondLetterheadLogo String? @map("second_letterhead_logo")
+  /// Which header each printable uses: { PULLOUT_SLIP: "SECONDARY", ... }. Missing keys use Header 1.
+  /// Keys and values: src/features/tenants/types/print-letterheads.ts.
+  printLetterheadAssignments Json? @map("print_letterhead_assignments")
   /// When true, Add user and Edit user omit built-in roles. A role already on the user stays visible.
   hideSystemRolesOnUsers Boolean @default(true) @map("hide_system_roles_on_users")
   /// Reserved home tenant for platform operators (Pixelcare). Never listed as a customer.
@@ -2925,6 +2943,9 @@ model StockCountSession {
   status      StockCountSessionStatus @default(draft)
   createdById String                  @map("created_by_id")
   closedAt    DateTime?               @map("closed_at")
+  /// Which Upload P-COUNT button filled this session. Scheduled fills the report's
+  /// P.COUNT/SIR columns, non-scheduled fills the TL P.COUNT/SIR columns. Null before upload.
+  uploadKind  PcountUploadKind?       @map("upload_kind")
   createdAt   DateTime                @default(now()) @map("created_at")
   updatedAt   DateTime                @updatedAt @map("updated_at")
 
@@ -3537,6 +3558,9 @@ model SalesReplacement {
   originalModelPrice        Decimal?  @map("original_model_price") @db.Decimal(12, 2)
   originalInvoiceDate       DateTime? @map("original_invoice_date")
   originalInvoiceNo         String?   @map("original_invoice_no")
+  /// First purchase of the unit: carried forward through a chain of replacements. Null before 2026-12-15.
+  firstInvoiceDate          DateTime? @map("first_invoice_date")
+  firstInvoiceNo            String?   @map("first_invoice_no")
   replacementSerialNumberId String?   @map("replacement_serial_number_id")
   replacementDealerId       String?   @map("replacement_dealer_id")
   replacementBranchId       String?   @map("replacement_branch_id")

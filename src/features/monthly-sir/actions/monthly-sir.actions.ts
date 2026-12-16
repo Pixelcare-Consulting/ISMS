@@ -254,6 +254,7 @@ export async function previewMonthlySirUploadAction(formData: FormData) {
   const session = await requirePermission(MONTHLY_SIR_UPLOAD_SLUG);
   const parsed = monthlySirUploadSchema.safeParse({
     requestId: formData.get("requestId"),
+    kind: formData.get("kind"),
   });
   if (!parsed.success) return { error: "Invalid Monthly SIR request" };
   try {
@@ -262,6 +263,7 @@ export async function previewMonthlySirUploadAction(formData: FormData) {
       tenantId: session.user.tenantId,
       userId: session.user.id,
       requestId: parsed.data.requestId,
+      kind: parsed.data.kind,
       unrestricted: isUnrestricted(session.user.permissions),
       permissions: session.user.permissions,
       file,
@@ -275,6 +277,7 @@ export async function applyMonthlySirUploadAction(formData: FormData) {
   const session = await requirePermission(MONTHLY_SIR_UPLOAD_SLUG);
   const parsed = monthlySirUploadSchema.safeParse({
     requestId: formData.get("requestId"),
+    kind: formData.get("kind"),
   });
   if (!parsed.success) return { error: "Invalid Monthly SIR request" };
   try {
@@ -283,6 +286,7 @@ export async function applyMonthlySirUploadAction(formData: FormData) {
       tenantId: session.user.tenantId,
       userId: session.user.id,
       requestId: parsed.data.requestId,
+      kind: parsed.data.kind,
       unrestricted: isUnrestricted(session.user.permissions),
       permissions: session.user.permissions,
       file,

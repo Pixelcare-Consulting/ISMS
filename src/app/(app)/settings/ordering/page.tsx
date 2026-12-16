@@ -23,7 +23,7 @@ export default async function OrderingSettingsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Ordering policy"
-        description="Company-wide days and hours when selected order modules cannot be created, submitted, or approved, plus the reusable delivery-frequency codes branches select from."
+        description="Company-wide days and hours when selected order modules cannot be created or submitted (approvals still go through), plus the reusable delivery-frequency codes branches select from."
       />
       <SettingsSection
         title="Global order lock"

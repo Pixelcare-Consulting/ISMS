@@ -1,5 +1,4 @@
 import {
-  lineEditOrderType,
   orderLinesChanged,
   refreshSpecialOrderNote,
   resolveSavedOrderType,
@@ -39,26 +38,24 @@ describe("resolveSavedOrderType", () => {
     ).toBe("special");
   });
 
-  it("makes a Manual order edited while Pending SP Special, even on the shelf plan", () => {
+  it("keeps a Manual order Manual when a Team Leader without Manual create changes planogram quantities at Pending SP", () => {
     expect(
       resolveSavedOrderType({
         orderType: "manual",
         status: "pending_sp",
         hasSpecialLine: false,
-        editedWhilePending: true,
-        canCreateManual: true,
+        canCreateManual: false,
       }),
-    ).toBe("special");
+    ).toBe("manual");
   });
 
-  it("keeps a Special order Special after a Pending SP edit", () => {
+  it("makes a Manual order Special when a Pending SP edit adds an off-planogram line", () => {
     expect(
       resolveSavedOrderType({
-        orderType: "special",
+        orderType: "manual",
         status: "pending_sp",
-        hasSpecialLine: false,
-        editedWhilePending: true,
-        canCreateManual: true,
+        hasSpecialLine: true,
+        canCreateManual: false,
       }),
     ).toBe("special");
   });
@@ -112,20 +109,6 @@ describe("refreshSpecialOrderNote", () => {
     expect(
       refreshSpecialOrderNote("[Special order — off-planogram: OLD-1]", []),
     ).toBeNull();
-  });
-});
-
-describe("lineEditOrderType", () => {
-  it("edits a Pending SP Manual order as Special", () => {
-    expect(lineEditOrderType("manual", "pending_sp")).toBe("special");
-  });
-
-  it.each([
-    ["manual", "draft"],
-    ["special", "pending_sp"],
-    ["auto_replenish", "pending_sp"],
-  ] as const)("keeps %s at %s", (orderType, status) => {
-    expect(lineEditOrderType(orderType, status)).toBe(orderType);
   });
 });
 

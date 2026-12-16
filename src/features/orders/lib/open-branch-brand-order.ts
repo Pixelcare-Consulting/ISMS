@@ -68,14 +68,19 @@ export function isOpenBranchOrderStatus(status: BranchOrderStatus): boolean {
   }
 }
 
-/** Orders that block a new Manual or Special order for this branch and brand. */
+/**
+ * Orders that block a new Manual or Special order for this branch and brand.
+ * An order saved with a brand blocks only that brand, so an open Sonique order never
+ * blocks Devant, even if a Devant line ended up on it. Lines decide only for orders
+ * saved without a brand (older or SAP-imported orders).
+ */
 export function openBranchBrandOrderWhere(tenantId: string, branchId: string, brandId: string) {
   return {
     tenantId,
     branchId,
     orderType: { in: [...BLOCKING_BRANCH_ORDER_TYPES] },
     status: { in: [...OPEN_BRANCH_ORDER_STATUSES] },
-    OR: [{ brandId }, { details: { some: { model: { brandId } } } }],
+    OR: [{ brandId }, { brandId: null, details: { some: { model: { brandId } } } }],
   };
 }
 

@@ -8,6 +8,7 @@ import {
   getLatestDefectReportForInventoryAction,
   listActiveProblemDescriptionsAction,
   reportInventoryDefectAction,
+  uploadDefectReportPhotoDraftAction,
 } from "@/features/inventory/actions/defect.actions";
 import {
   InventoryApprovalBranchIdsProvider,
@@ -46,6 +47,7 @@ jest.mock("@/features/inventory/actions/defect.actions", () => ({
 
 const listProblems = jest.mocked(listActiveProblemDescriptionsAction);
 const reportDefect = jest.mocked(reportInventoryDefectAction);
+const uploadPhoto = jest.mocked(uploadDefectReportPhotoDraftAction);
 const getLatestReport = jest.mocked(getLatestDefectReportForInventoryAction);
 
 const updateStatus = jest.mocked(updateInventoryStatusAction);
@@ -124,7 +126,14 @@ describe("InventoryUnitStatusCell", () => {
     expect(reportDefect).not.toHaveBeenCalled();
   });
 
-  it("saves the checked problem names on the defect report", async () => {
+  it("saves the checked problem names and picture on the defect report", async () => {
+    const photo = {
+      storagePath: "drafts/crack.jpg",
+      fileName: "crack.jpg",
+      mimeType: "image/jpeg",
+      sizeBytes: 1024,
+    };
+    uploadPhoto.mockResolvedValue({ success: true, draftId: "draft-1", photos: [photo] });
     listProblems.mockResolvedValue({
       items: [
         { id: "p1", name: "Cracked panel" },
@@ -144,13 +153,19 @@ describe("InventoryUnitStatusCell", () => {
 
     fireEvent.click(await screen.findByRole("checkbox", { name: "No power" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Cracked panel" }));
-    expect(send).toBeEnabled();
+    expect(send).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText("Picture"), {
+      target: { files: [new File(["x"], "crack.jpg", { type: "image/jpeg" })] },
+    });
+    await waitFor(() => expect(send).toBeEnabled());
     fireEvent.click(send);
 
     await waitFor(() => {
       expect(reportDefect).toHaveBeenCalledWith({
         branchInventoryId: "inv-1",
         reason: "Cracked panel; No power",
+        photoPaths: [photo],
       });
     });
   });

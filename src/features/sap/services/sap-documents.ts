@@ -209,8 +209,8 @@ const SAP_BUSINESS_TYPE_OUTRIGHT = "OUTRIGHT";
 /**
  * An approved outright order as a Sales Order. SAP requires its Delivery Date, so the
  * caller always sends one (the order's delivery due date, else today). Every line is
- * tagged with the Branch dimension (when given) and the Outright business type. SO lines
- * carry no branch name UDFs: the client wants only the Branch dimension filled on SOs.
+ * tagged with the Branch dimension (when given), the Outright business type, the order
+ * number and the full branch name (Branch Namelong), like an ITR line.
  */
 export function buildSoBody(
   i: OrderDocumentText & {
@@ -236,7 +236,7 @@ export function buildSoBody(
       WarehouseCode: i.whs,
       ...(i.branchCode ? { [SAP_LINE_DIMENSION.branch]: i.branchCode } : {}),
       [SAP_LINE_DIMENSION.businessType]: SAP_BUSINESS_TYPE_OUTRIGHT,
-      ...ismsRefLineText(i.ismsRef),
+      ...text.line,
       ...i.extra?.line,
       ...linePoNumber(l.poNumber),
     })),

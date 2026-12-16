@@ -8,7 +8,7 @@ jest.mock("@/lib/database/client", () => ({
       createMany: jest.fn(),
     },
     branchInventory: { findMany: jest.fn() },
-    stockCountSession: { findFirst: jest.fn() },
+    stockCountSession: { findFirst: jest.fn(), update: jest.fn() },
     serialNumber: { findMany: jest.fn() },
     stockVariance: { create: jest.fn() },
     $transaction: jest.fn(),
@@ -43,6 +43,7 @@ jest.mock("@/features/monthly-sir/services/monthly-sir.workbook", () => ({
 }));
 
 import { prisma } from "@/lib/database/client";
+import { aorService } from "@/features/aors/services/aor.service";
 import { auditService } from "@/features/audit/services/audit.service";
 import { monthlySirRepository } from "@/features/monthly-sir/repositories/monthly-sir.repository";
 import { monthlySirService } from "@/features/monthly-sir/services/monthly-sir.service";
@@ -80,6 +81,7 @@ describe("monthlySirService.previewUpload", () => {
       tenantId: "tenant-1",
       userId: "user-1",
       requestId: "req-1",
+      kind: "non_scheduled",
       unrestricted: true,
       permissions: ["inventory.view", "inventory.monthly_sir.upload_slots"],
       file: Buffer.from("xlsx"),
@@ -102,6 +104,7 @@ describe("monthlySirService.applyUpload", () => {
     tenantId: "tenant-1",
     userId: "user-1",
     requestId: "req-1",
+    kind: "non_scheduled" as const,
     unrestricted: true,
     permissions: ["inventory.view", "inventory.monthly_sir.upload_slots"],
     file: Buffer.from("xlsx"),
@@ -223,5 +226,26 @@ describe("monthlySirService.applyUpload", () => {
       where: { id: "line-missing" },
       data: { notes: "RSV NOT IN FILE" },
     });
+  });
+
+  it("saves which upload button filled the session", async () => {
+    await monthlySirService.applyUpload(caller);
+
+    expect(prisma.stockCountSession.update).toHaveBeenCalledWith({
+      where: { id: "sess-1" },
+      data: { uploadKind: "non_scheduled" },
+    });
+  });
+
+  it("refuses the Scheduled upload for a Team Leader without scheduled days", async () => {
+    (aorService.getBranchIdsForUser as jest.Mock).mockResolvedValue(["branch-1"]);
+    await expect(
+      monthlySirService.applyUpload({
+        ...caller,
+        kind: "scheduled",
+        unrestricted: false,
+      }),
+    ).rejects.toThrow("You cannot use the Scheduled P-COUNT upload");
+    expect(prisma.stockCountSession.update).not.toHaveBeenCalled();
   });
 });

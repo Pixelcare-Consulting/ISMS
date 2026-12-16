@@ -15,6 +15,7 @@ import type {
   StockCountListSortDir,
 } from "@/features/stock-audit/repositories/stock-audit.repository";
 import {
+  MISSING_INVENTORY_STATUS,
   POSTABLE_VARIANCE_STATUSES,
   STOCK_COUNT_SESSION_LABELS,
   VARIANCE_TYPES,
@@ -654,8 +655,32 @@ export const stockAuditService = {
       "STK",
     );
     if (!stkCode) throw new Error("STK inventory status code is not configured");
+    const hasMissing = variances.some(
+      (variance) => variance.varianceType === VARIANCE_TYPES.missing,
+    );
+    const missingCode = await reasonStatusRepository.findCodeId(
+      tenantId,
+      "inventory_system",
+      MISSING_INVENTORY_STATUS,
+    );
+    if (hasMissing && !missingCode) {
+      throw new Error(
+        `${MISSING_INVENTORY_STATUS} inventory status code is not configured`,
+      );
+    }
 
     await stockAuditRepository.updateSessionStatus(tenantId, sessionId, "posting");
+
+    // STK units a Missing post marks MIS. They stay at the branch for follow-up, and each
+    // gets a serial history row and an audit entry naming the count that flagged it.
+    const flaggedUnits: {
+      serialNumberId: string;
+      serialNo: string;
+      branchInventoryId: string;
+      varianceId: string;
+    }[] = [];
+    // MIS units a later count found again with P-COUNT STK. Posting puts them back to STK.
+    const restoredUnits: typeof flaggedUnits = [];
 
     // Local STK corrections first (portal stock effect)
     await prisma.$transaction(async (tx) => {
@@ -664,15 +689,86 @@ export const stockAuditService = {
         if (!line) continue;
 
         await lockSerialNumbers(tx, [line.serialNumberId]);
-        if (variance.varianceType === VARIANCE_TYPES.missing) {
-          await tx.branchInventory.deleteMany({
+        if (variance.varianceType === VARIANCE_TYPES.missing && missingCode) {
+          const stkRows = await tx.branchInventory.findMany({
             where: {
               tenantId,
               branchId: session.branchId,
               serialNumberId: line.serialNumberId,
               statusCodeId: stkCode.id,
             },
+            select: { id: true },
           });
+          if (stkRows.length > 0) {
+            await tx.branchInventory.updateMany({
+              where: { id: { in: stkRows.map((row) => row.id) }, tenantId },
+              data: {
+                statusCodeId: missingCode.id,
+                updatedById: userId,
+                ...statusUpdatedStamp("STK", MISSING_INVENTORY_STATUS),
+              },
+            });
+            await tx.serialNumberHistory.create({
+              data: {
+                tenantId,
+                serialNumberId: line.serialNumberId,
+                txnType: "pcount",
+                details: `P-Count session ${session.sessionNo}: not found in the count, status changed from STK to ${MISSING_INVENTORY_STATUS} at ${session.branch?.name ?? "the branch"} by Post differences`,
+                status: MISSING_INVENTORY_STATUS,
+                createdById: userId,
+              },
+            });
+            for (const row of stkRows) {
+              flaggedUnits.push({
+                serialNumberId: line.serialNumberId,
+                serialNo: line.serialNumber?.serialNo ?? "",
+                branchInventoryId: row.id,
+                varianceId: variance.id,
+              });
+            }
+          }
+        } else if (
+          variance.varianceType === VARIANCE_TYPES.status_mismatch &&
+          missingCode &&
+          line.countedStatusCode?.trim().toUpperCase() === "STK"
+        ) {
+          const misRows = await tx.branchInventory.findMany({
+            where: {
+              tenantId,
+              branchId: session.branchId,
+              serialNumberId: line.serialNumberId,
+              statusCodeId: missingCode.id,
+            },
+            select: { id: true },
+          });
+          if (misRows.length > 0) {
+            await tx.branchInventory.updateMany({
+              where: { id: { in: misRows.map((row) => row.id) }, tenantId },
+              data: {
+                statusCodeId: stkCode.id,
+                updatedById: userId,
+                ...statusUpdatedStamp(MISSING_INVENTORY_STATUS, "STK"),
+              },
+            });
+            await tx.serialNumberHistory.create({
+              data: {
+                tenantId,
+                serialNumberId: line.serialNumberId,
+                txnType: "pcount",
+                details: `P-Count session ${session.sessionNo}: found in the count, status changed from ${MISSING_INVENTORY_STATUS} to STK at ${session.branch?.name ?? "the branch"} by Post differences`,
+                status: "STK",
+                createdById: userId,
+              },
+            });
+            for (const row of misRows) {
+              restoredUnits.push({
+                serialNumberId: line.serialNumberId,
+                serialNo: line.serialNumber?.serialNo ?? "",
+                branchInventoryId: row.id,
+                varianceId: variance.id,
+              });
+            }
+          }
         } else if (variance.varianceType === VARIANCE_TYPES.surplus) {
           const occupied = await loadCurrentPlacements(tx, [line.serialNumberId]);
           const existing = occupied.find(
@@ -735,8 +831,45 @@ export const stockAuditService = {
       metadata: {
         sessionNo: session.sessionNo,
         postedCount: variances.length,
+        markedMissing: flaggedUnits.map((unit) => unit.serialNo),
+        restoredToStk: restoredUnits.map((unit) => unit.serialNo),
       },
     });
+    const unitEntries = [
+      ...flaggedUnits.map((unit) => ({
+        unit,
+        action: "stock_count.missing_unit_flagged",
+        previousStatus: "STK",
+        newStatus: MISSING_INVENTORY_STATUS,
+      })),
+      ...restoredUnits.map((unit) => ({
+        unit,
+        action: "stock_count.missing_unit_restored",
+        previousStatus: MISSING_INVENTORY_STATUS,
+        newStatus: "STK",
+      })),
+    ];
+    if (unitEntries.length > 0) {
+      await auditService.logMany(
+        unitEntries.map(({ unit, action, previousStatus, newStatus }) => ({
+          tenantId,
+          userId,
+          action,
+          entityType: "SerialNumber",
+          entityId: unit.serialNumberId,
+          metadata: {
+            serialNo: unit.serialNo,
+            sessionId,
+            sessionNo: session.sessionNo,
+            branchId: session.branchId,
+            previousStatus,
+            newStatus,
+            branchInventoryId: unit.branchInventoryId,
+            varianceId: unit.varianceId,
+          },
+        })),
+      );
+    }
 
     return {
       postedCount: variances.length,

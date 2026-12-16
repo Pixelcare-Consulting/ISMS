@@ -3,6 +3,7 @@ import {
   formatWasReplacedLine,
   replacementForLine,
   replacementModelText,
+  replacementPairFromSerials,
   wasLineForReplacement,
 } from "@/features/sales/utils/replacement-unit-label";
 
@@ -110,5 +111,34 @@ describe("replacement unit labels", () => {
         replacements: [issued(new Date("2026-12-01T00:00:00Z")), latest],
       }),
     ).toBe(latest);
+  });
+});
+
+describe("replacementPairFromSerials", () => {
+  const serials = {
+    originalSerialNumber: originalSerial,
+    replacementSerialNumber: { serialNo: "NEW-200", model: null },
+  };
+
+  it("uses the stored original invoice date as the DOP", () => {
+    const pair = replacementPairFromSerials({
+      ...serials,
+      originalInvoiceDate: new Date("2026-10-01T00:00:00Z"),
+      sale: { transactionDate: new Date("2026-11-01T00:00:00Z") },
+    });
+    expect(pair?.originalPurchasedAt).toBe("2026-10-01T00:00:00.000Z");
+  });
+
+  it("falls back to the original sale's transaction date", () => {
+    const pair = replacementPairFromSerials({
+      ...serials,
+      originalInvoiceDate: null,
+      sale: { transactionDate: new Date("2026-11-01T00:00:00Z") },
+    });
+    expect(pair?.originalPurchasedAt).toBe("2026-11-01T00:00:00.000Z");
+  });
+
+  it("leaves the DOP empty when neither date is known", () => {
+    expect(replacementPairFromSerials(serials)?.originalPurchasedAt).toBeNull();
   });
 });

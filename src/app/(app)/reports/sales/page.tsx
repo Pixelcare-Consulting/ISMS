@@ -1,5 +1,5 @@
 import { SalesReportPanel } from "@/app/(app)/reports/sales/_components/sales-report-panel";
-import { requireAnyPermission } from "@/lib/auth/permissions";
+import { requirePermission } from "@/lib/auth/permissions";
 import { pageMetadata } from "@/lib/shared/seo";
 
 export const metadata = pageMetadata(
@@ -8,7 +8,7 @@ export const metadata = pageMetadata(
 );
 
 export default async function SalesReportPage() {
-  await requireAnyPermission(["reports.view", "sales.create"]);
+  await requirePermission("reports.view");
 
   return <SalesReportPanel />;
 }

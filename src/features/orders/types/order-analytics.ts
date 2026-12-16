@@ -273,6 +273,8 @@ export interface OrderHistoryDetailLine extends OrderHistoryLine {
   approvedAmount: number | null;
   /** Unit CBM stored on the model. Null when the model has none. */
   unitCbm: number | null;
+  /** The model is on this branch's planogram (shelf plan) right now. */
+  onPlanogram: boolean;
 }
 
 /** The one delivery linked to an order. Display and link only. */

@@ -61,6 +61,8 @@ export interface OrderRecordLine {
   poNumber?: string | null;
   /** Supply Planning's approved qty. Null until the order is approved. */
   approvedQty?: number | null;
+  /** On the branch planogram now. Omitted when unknown. */
+  onPlanogram?: boolean;
 }
 
 /** Data for the read-only Review layout toggle. Pages without it show the record only. */
@@ -168,6 +170,8 @@ export function OrderRecordPage({
           name: line.name,
           quantity: line.quantity,
           amount: line.amount,
+          // Saved at creation when the order has it; otherwise the planogram today.
+          onPlanogram: saved ? saved.onPlanogram : line.onPlanogram,
           approvedQty: showApproval ? approvedQty : null,
           approvedAmount:
             showApproval && approvedQty != null && saved

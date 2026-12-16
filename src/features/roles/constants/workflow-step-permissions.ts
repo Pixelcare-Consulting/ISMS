@@ -25,8 +25,8 @@ export const WORKFLOW_STEP_PERMISSION_CATALOG = [
   { slug: "orders.auto_replenish.force_cancel", name: "Cancel any pending auto-replenish order" },
   { slug: "service_centers.orders.approve_sp", name: "Supply Planning approval (service center orders)" },
   { slug: "inventory.defect.approve", name: "Approve defect reports" },
-  { slug: "inventory.monthly_sir.upload_scheduled", name: "Upload P-COUNT on scheduled days" },
-  { slug: "inventory.monthly_sir.upload_slots", name: "Upload P-COUNT with free slots" },
+  { slug: "inventory.monthly_sir.upload_scheduled", name: "Upload P-COUNT (Scheduled) — promodiser" },
+  { slug: "inventory.monthly_sir.upload_slots", name: "Upload P-COUNT (Not Scheduled) — Team Leader" },
 ] as const;
 
 export type WorkflowStepPermission = (typeof WORKFLOW_STEP_PERMISSION_CATALOG)[number]["slug"];

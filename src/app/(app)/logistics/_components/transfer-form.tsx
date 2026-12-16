@@ -1023,7 +1023,7 @@ export const TransferForm = forwardRef<TransferFormHandle, TransferFormProps>(
       }
       const slip = action.type === "approve" ? approvedSlip(result) : null;
       if (slip) {
-        printSlips(transferSlipDocuments(detail, slip), await loadPrintLetterhead());
+        printSlips(transferSlipDocuments(detail, slip), await loadPrintLetterhead("TRANSFER_SLIPS"));
       }
       toast.success(successMessage(action));
       setPendingConfirm(null);
@@ -1585,7 +1585,7 @@ function approvedSlip(result: object): { rsNo: string; drNo: string } | null {
 
 async function printCurrentSlips(detail: TransferDetail) {
   if (!detail.rsNo || !detail.drNo) return;
-  printSlips(transferSlipDocuments(detail), await loadPrintLetterhead());
+  printSlips(transferSlipDocuments(detail), await loadPrintLetterhead("TRANSFER_SLIPS"));
 }
 
 function runTransferAction(id: string, action: PendingConfirm, remarks: string) {

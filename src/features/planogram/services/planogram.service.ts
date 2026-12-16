@@ -373,6 +373,54 @@ export const planogramService = {
     });
   },
 
+  /**
+   * Remove several entries from one branch's planogram. Entries with open
+   * pending orders (or not on this branch) are skipped and reported back; the
+   * rest are removed.
+   */
+  async removeModels(input: {
+    tenantId: string;
+    actorUserId: string;
+    branchId: string;
+    planogramIds: string[];
+  }): Promise<{ removed: number; errors: { planogramId: string; message: string }[] }> {
+    const ids = [...new Set(input.planogramIds)];
+    const errors: { planogramId: string; message: string }[] = [];
+    let removed = 0;
+
+    for (const planogramId of ids) {
+      const entry = await planogramRepository.findPlanogramEntryById(input.tenantId, planogramId);
+      if (!entry || entry.branchId !== input.branchId) {
+        errors.push({ planogramId, message: "Planogram entry not found" });
+        continue;
+      }
+      const openOrder = await planogramRepository.hasOpenOrdersForModel(
+        input.tenantId,
+        entry.branchId,
+        entry.modelId,
+      );
+      if (openOrder) {
+        errors.push({ planogramId, message: "Has open pending orders" });
+        continue;
+      }
+
+      await planogramRepository.deleteMil(input.tenantId, entry.branchId, entry.modelId);
+      await planogramRepository.deleteEntry(input.tenantId, planogramId);
+      removed += 1;
+
+      await auditService.log({
+        tenantId: input.tenantId,
+        userId: input.actorUserId,
+        action: "planogram.model_removed",
+        entityType: "BranchPlanogram",
+        entityId: planogramId,
+        metadata: { branchId: entry.branchId, modelId: entry.modelId, source: "bulk-remove" },
+      });
+    }
+
+    return { removed, errors };
+  },
+
   async listActiveModelsForAdd(
     tenantId: string,
     branchId: string,

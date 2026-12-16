@@ -6,8 +6,11 @@ import { Download, Upload } from "lucide-react";
 import { toast } from "sonner";
 
 import {
+  PriceListTemplateDialog,
+  type PriceListTemplateOptions,
+} from "@/app/(app)/settings/master-data/_components/price-list-template-dialog";
+import {
   applyPriceListImportChunkAction,
-  downloadPriceListImportTemplateAction,
   previewPriceListImportAction,
 } from "@/features/master-data/actions/price-list-import.actions";
 import type { PriceListImportPreview } from "@/features/master-data/schemas/price-list-import.schema";
@@ -29,20 +32,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-
-function downloadWorkbook(base64: string, filename: string) {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-  const url = URL.createObjectURL(new Blob([bytes], { type: XLSX_MIME }));
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
-}
-
 function actionLabel(action: "create" | "update" | "skip"): string {
   switch (action) {
     case "create":
@@ -61,14 +50,17 @@ function actionLabel(action: "create" | "update" | "skip"): string {
 export function ImportPriceListsDialog({
   open,
   onOpenChange,
+  templateOptions,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  templateOptions: PriceListTemplateOptions;
 }) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<PriceListImportPreview | null>(null);
+  const [templateOpen, setTemplateOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [applyProgress, setApplyProgress] = useState<{
     processed: number;
@@ -90,13 +82,6 @@ export function ImportPriceListsDialog({
     if (applying) return;
     if (!next) reset();
     onOpenChange(next);
-  }
-
-  function handleTemplate() {
-    startTransition(async () => {
-      const base64 = await downloadPriceListImportTemplateAction();
-      downloadWorkbook(base64, "price-lists-import-template.xlsx");
-    });
   }
 
   function handleFile(selected: File) {
@@ -219,8 +204,9 @@ export function ImportPriceListsDialog({
         <div className="space-y-4">
           <div className="text-muted-foreground space-y-2 text-sm">
             <p>
-              Download the <strong>Price lists</strong> template, fill in SKU, amount, and
-              period dates (optional package type), then upload that same file. Excel date
+              Download the <strong>Price lists</strong> template (it lists the price rows that
+              match the SKUs, brands, package types and period you pick), edit or add rows with
+              SKU, amount, and period dates (optional package type), then upload that same file. Excel date
               cells are accepted; CSV dates should be YYYY-MM-DD.
             </p>
             <p>
@@ -250,7 +236,12 @@ export function ImportPriceListsDialog({
               <Upload className="mr-1 size-4" />
               {file ? "Choose another file" : "Choose file"}
             </Button>
-            <Button variant="outline" size="sm" disabled={busy} onClick={handleTemplate}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => setTemplateOpen(true)}
+            >
               <Download className="mr-1 size-4" />
               Download template
             </Button>
@@ -374,6 +365,11 @@ export function ImportPriceListsDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+      <PriceListTemplateDialog
+        open={templateOpen}
+        onOpenChange={setTemplateOpen}
+        options={templateOptions}
+      />
     </Dialog>
   );
 }

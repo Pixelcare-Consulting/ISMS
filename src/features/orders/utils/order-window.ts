@@ -132,15 +132,16 @@ export function checkOrderingAllowed(params: {
   const appliesTo = params.policy?.lockAppliesToOrderTypes?.length
     ? params.policy.lockAppliesToOrderTypes
     : DEFAULT_LOCK_APPLIES_TO;
-  const companyLocksApply = appliesTo.includes(params.orderType);
+  // Company weekday and daily time locks only stop new orders. Approvals (PS, TL, SP,
+  // Logistics) still go through during a lock, so orders already placed keep moving.
+  const companyLocksApply = params.action === "create" && appliesTo.includes(params.orderType);
   const subject = orderTypeSubject(params.orderType);
 
   if (companyLocksApply) {
     const locked = params.policy?.globalLockedWeekdays ?? DEFAULT_LOCKED_WEEKDAYS;
 
     if (locked.includes(weekday)) {
-      const verb = params.action === "create" ? "created or submitted" : "approved";
-      return `${subject} cannot be ${verb} on ${WEEKDAY_LABELS[weekday]} (company ordering policy).`;
+      return `${subject} cannot be created or submitted on ${WEEKDAY_LABELS[weekday]} (company ordering policy).`;
     }
 
     const dailyEnabled = params.policy?.dailyLockEnabled === true;
@@ -158,8 +159,7 @@ export function checkOrderingAllowed(params: {
     ) {
       const nowMinutes = manilaMinutesOfDay(params.now);
       if (nowMinutes >= start && nowMinutes < end) {
-        const verb = params.action === "create" ? "created or submitted" : "approved";
-        return `${subject} cannot be ${verb} between ${formatMinutesAsClock(start)} and ${formatMinutesAsClock(end)} (company ordering policy).`;
+        return `${subject} cannot be created or submitted between ${formatMinutesAsClock(start)} and ${formatMinutesAsClock(end)} (company ordering policy).`;
       }
     }
   }

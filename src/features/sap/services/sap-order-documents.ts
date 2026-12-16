@@ -11,6 +11,7 @@ import { sapErrorMessage, sapText } from "@/features/sap/services/sap-master-dat
 import { sapServiceLayerClient } from "@/features/sap/services/sap-service-layer-client";
 import type { SapServiceLayerCredentials } from "@/features/sap/types/sap-service-layer";
 import { logger } from "@/lib/shared/logger";
+import { SAP_ORDER_DOC_MAX_UNITS, splitOrderLines } from "@/features/sap/services/sap-order-split";
 
 /**
  * Posts an approved order (branch or service center) as one or more ITRs or SOs. The
@@ -19,7 +20,7 @@ import { logger } from "@/lib/shared/logger";
  * Copy To passes on to the IT / DR.
  */
 
-export const SAP_ORDER_DOC_MAX_UNITS = 30;
+export { SAP_ORDER_DOC_MAX_UNITS, splitOrderLines };
 
 /** The document a Copy To from each order document makes. */
 const COPY_TARGET = { ITR: "IT", SO: "DR" } as const;
@@ -37,29 +38,6 @@ export interface PostedSapOrderDocument<T extends OrderLine> {
   ref: SapDocRef;
   /** The order lines (with their share of the quantity) on this document, in SAP line order. */
   lines: T[];
-}
-
-/**
- * Lines grouped into documents of at most `SAP_ORDER_DOC_MAX_UNITS` units, filled in order.
- * A line that does not fit is split, its remainder opening the next document.
- */
-export function splitOrderLines<T extends OrderLine>(lines: readonly T[]): T[][] {
-  const parts: T[][] = [];
-  let room = 0;
-  for (const line of lines) {
-    let remaining = line.quantity;
-    while (remaining > 0) {
-      if (room === 0) {
-        parts.push([]);
-        room = SAP_ORDER_DOC_MAX_UNITS;
-      }
-      const quantity = Math.min(remaining, room);
-      parts[parts.length - 1].push({ ...line, quantity });
-      remaining -= quantity;
-      room -= quantity;
-    }
-  }
-  return parts;
 }
 
 interface ExistingDocument {

@@ -60,7 +60,11 @@ export type ClosedCountSession = {
   branchSapCode: string;
   dealerName: string | null;
   closedAt: Date | null;
+  /** When the P-Count was created. */
+  createdAt: Date;
   createdByName: string;
+  /** The creator's role names in this tenant, comma separated. Blank when none. */
+  createdByRole: string;
   lines: CountLine[];
 };
 
@@ -163,7 +167,16 @@ export async function loadClosedCountSessions(
       branch: {
         select: { id: true, name: true, sapCode: true, dealer: { select: { name: true } } },
       },
-      createdBy: { select: { name: true, email: true } },
+      createdBy: {
+        select: {
+          name: true,
+          email: true,
+          userRoles: {
+            where: { role: { tenantId, deletedAt: null } },
+            select: { role: { select: { name: true } } },
+          },
+        },
+      },
       lines: { select: lineSelect },
     },
   });
@@ -179,7 +192,12 @@ export async function loadClosedCountSessions(
         branchSapCode: session.branch.sapCode,
         dealerName: session.branch.dealer?.name ?? null,
         closedAt: session.closedAt,
+        createdAt: session.createdAt,
         createdByName: session.createdBy.name ?? session.createdBy.email,
+        createdByRole: [...new Set(session.createdBy.userRoles.map((membership) => membership.role.name.trim()))]
+          .filter(Boolean)
+          .sort((a, b) => a.localeCompare(b))
+          .join(", "),
         lines: session.lines
           .map((line) => ({
             branchName: session.branch.name,

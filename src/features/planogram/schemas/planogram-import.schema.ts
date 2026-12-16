@@ -6,21 +6,27 @@
  * branch SAP code does not match these columns.
  *
  * SKUs and branch names must already exist. Names match after trim, ignoring
- * case. More than one branch with that name is an error. Rows not in the file
- * are not deleted. Extra columns (including leftover mil_days and shelf_max) are
+ * case. More than one branch with that name is an error. Optional column
+ * "action": ADD (default when blank) puts the SKU on the branch planogram;
+ * DELETE takes it off. Rows not in the file are not deleted. Extra columns (including leftover mil_days and shelf_max) are
  * ignored. Max Qty comes only from the forecast upload, so this file never sets it.
  * Branch Target Quota uses the SFE Forecast template on Planning.
  */
 
 export const PLANOGRAM_SHEET_NAME = "Planogram";
 
-export const PLANOGRAM_SHEET_HEADERS = ["branch_name", "sku"] as const;
+export const PLANOGRAM_SHEET_HEADERS = ["branch_name", "sku", "action"] as const;
 
 /** Download header shown when a required canonical column is missing. */
 export const PLANOGRAM_IMPORT_COLUMN_LABELS: Record<string, string> = {
   branch_name: "branch_name",
   sku: "sku",
+  action: "action",
 };
+
+/** Values accepted in the optional "action" column. Blank means ADD. */
+export const PLANOGRAM_IMPORT_ACTIONS = ["ADD", "DELETE"] as const;
+export type PlanogramImportFileAction = (typeof PLANOGRAM_IMPORT_ACTIONS)[number];
 
 /**
  * Normalized header → canonical key for our template columns only.
@@ -33,6 +39,7 @@ export const PLANOGRAM_IMPORT_ALIAS_MAP: Record<string, string> = {
   skucode: "sku",
   itemcode: "sku",
   itemno: "sku",
+  action: "action",
 };
 
 export const PLANOGRAM_IMPORT_REQUIRED_COLUMNS = ["branch_name", "sku"] as const;
@@ -58,7 +65,7 @@ export interface PlanogramImportFieldChange {
   to: string;
 }
 
-export type PlanogramImportRowAction = "create" | "update" | "skip";
+export type PlanogramImportRowAction = "create" | "update" | "delete" | "skip";
 
 export interface PlanogramImportRowPlan {
   rowNumber: number;
@@ -81,6 +88,7 @@ export interface PlanogramImportPreview {
   rowCount: number;
   createCount: number;
   updateCount: number;
+  deleteCount: number;
   unchangedCount: number;
   allowedModelAddCount: number;
   canApply: boolean;
@@ -91,6 +99,7 @@ export interface PlanogramImportPreview {
 export interface PlanogramImportResult {
   created: number;
   updated: number;
+  deleted: number;
   unchanged: number;
   allowedModelsAdded: number;
 }
@@ -104,6 +113,7 @@ export interface PlanogramImportChunkProgress {
   /** Counts written in this chunk only — client accumulates across the loop. */
   created: number;
   updated: number;
+  deleted: number;
   allowedModelsAdded: number;
   /** Present on every chunk from the pre-write plan. */
   unchanged?: number;

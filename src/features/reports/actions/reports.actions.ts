@@ -2,13 +2,6 @@
 
 import { branchService } from "@/features/branches/services/branch.service";
 import { manilaDayWindow } from "@/features/orders/utils/manila-calendar";
-import {
-  INVENTORY_REPORT_ACCESS,
-  PULLOUT_REPORT_ACCESS,
-  REPORT_ACCESS,
-  SALES_REPORT_ACCESS,
-  TRANSFER_REPORT_ACCESS,
-} from "@/features/reports/constants/report-access";
 import { exportInventoryReportSchema } from "@/features/reports/schemas/inventory-report.schema";
 import { reportsService } from "@/features/reports/services/reports.service";
 import { requirePermission } from "@/lib/auth/permissions";
@@ -21,7 +14,6 @@ import { processedOrdersReportService } from "@/features/reports/services/proces
 import { transferReportService } from "@/features/reports/services/transfer-report.service";
 import { salesReportService } from "@/features/reports/services/sales-report.service";
 import { reasonStatusService } from "@/features/reason-status/services/reason-status.service";
-import { requireAnyPermission } from "@/lib/auth/permissions";
 import {
   narrowBranchScope,
   resolveReportBranchScope,
@@ -74,7 +66,7 @@ export async function exportProcessedOrdersCsvAction(input: {
   processedFrom?: string;
   processedTo?: string;
 }) {
-  const session = await requireAnyPermission([...REPORT_ACCESS]);
+  const session = await requirePermission("reports.view");
   const branchIds = await resolveReportBranchIds(session);
 
   const csv = await processedOrdersReportService.generateCsv(session.user.tenantId, {
@@ -98,7 +90,7 @@ export async function exportDailyStockCsvAction(input: {
   to?: string;
   branchId?: string;
 }) {
-  const session = await requireAnyPermission([...REPORT_ACCESS]);
+  const session = await requirePermission("reports.view");
   const fromIso = input.from?.trim() || input.date?.trim() || "";
   const range = resolveDailyStockRange(fromIso, input.to);
   if ("error" in range) return { error: range.error };
@@ -127,7 +119,7 @@ export async function exportTransferReportCsvAction(input?: {
   from?: string;
   to?: string;
 }) {
-  const session = await requireAnyPermission([...TRANSFER_REPORT_ACCESS]);
+  const session = await requirePermission("reports.view");
   const branchIds = await resolveReportBranchIds(session);
 
   const csv = await transferReportService.generateCsv(session.user.tenantId, {
@@ -148,7 +140,7 @@ export async function exportSalesReportCsvAction(input?: {
   to?: string;
   branchId?: string;
 }) {
-  const session = await requireAnyPermission([...SALES_REPORT_ACCESS]);
+  const session = await requirePermission("reports.view");
   const branchIds = narrowBranchScope(
     await resolveReportBranchIds(session),
     input?.branchId?.trim() || undefined,
@@ -169,7 +161,7 @@ export async function exportSalesReportCsvAction(input?: {
 }
 
 export async function listInventoryReportBranchesAction() {
-  const session = await requireAnyPermission([...INVENTORY_REPORT_ACCESS]);
+  const session = await requirePermission("reports.view");
   const scope = await resolveReportBranchIds(session, "ALL_BRANCHES");
   const all = await branchService.listBranches(session.user.tenantId);
   const branches = scope === undefined ? all : all.filter((b) => scope.includes(b.id));
@@ -177,7 +169,7 @@ export async function listInventoryReportBranchesAction() {
 }
 
 export async function listInventoryReportStatusOptionsAction() {
-  const session = await requireAnyPermission([...INVENTORY_REPORT_ACCESS]);
+  const session = await requirePermission("reports.view");
   const codes = await reasonStatusService.listActiveCodes(
     session.user.tenantId,
     "inventory_system",
@@ -203,18 +195,18 @@ async function listScopedBranchOptions(session: AppSession) {
 
 /** Branch filter choices for Order summary and Daily stock. */
 export async function listReportBranchOptionsAction() {
-  const session = await requireAnyPermission([...REPORT_ACCESS]);
+  const session = await requirePermission("reports.view");
   return listScopedBranchOptions(session);
 }
 
 /** Branch filter for Sales & Returns. Includes people who can create a sale. */
 export async function listSalesReportBranchOptionsAction() {
-  const session = await requireAnyPermission([...SALES_REPORT_ACCESS]);
+  const session = await requirePermission("reports.view");
   return listScopedBranchOptions(session);
 }
 
 export async function listPulloutReportFilterOptionsAction() {
-  const session = await requireAnyPermission([...PULLOUT_REPORT_ACCESS]);
+  const session = await requirePermission("reports.view");
   const [branches, reasons] = await Promise.all([
     listScopedBranchOptions(session),
     reasonStatusService.listActiveCodes(session.user.tenantId, "pullout_reason"),
@@ -226,7 +218,7 @@ export async function listPulloutReportFilterOptionsAction() {
 }
 
 export async function exportInventoryReportXlsxAction(input?: unknown) {
-  const session = await requireAnyPermission([...INVENTORY_REPORT_ACCESS]);
+  const session = await requirePermission("reports.view");
   const parsed = exportInventoryReportSchema.safeParse(input ?? {});
   if (!parsed.success) {
     return { error: "Invalid export filters" as const };

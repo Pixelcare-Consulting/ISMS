@@ -8,7 +8,8 @@ export const PLANOGRAM_MODULE_GUIDE: ModuleGuideContent = {
     { label: "Click the cards to list branches with a planogram or none yet — click the same card again or Total branches to clear" },
     { label: "Each row shows allowed SKUs as tags — Open a branch to add or remove one SKU; the wait message names that branch" },
     { label: "Use Import for many branches at once: download the template, then upload the same file to preview and apply" },
-    { label: "Each import row is a branch name plus a SKU" },
+    { label: "Each import row is a branch name, a SKU and an action: ADD (or blank) puts it on the planogram, DELETE takes it off" },
+    { label: "On a branch planogram, tick several SKUs and choose Remove selected to take them off at once" },
     { label: "SKUs must already exist — this file does not create products" },
     { label: "Use Planning → Import forecast (SFE) for period and Target Quota, not this page" },
     { label: "Add model on a branch needs Allowed models first" },
@@ -25,7 +26,7 @@ export const BRANCH_PLANOGRAM_MODULE_GUIDE: ModuleGuideContent = {
   tips: [
     { label: "Add or remove models the branch is allowed to carry — Add model requires Allowed models first" },
     { label: "Price and date come from Models; series is the series assigned to that SKU in Master data" },
-    { label: "Bulk assignment uses Import on Settings → Planogram (official template: branch name and SKU)" },
+    { label: "Bulk assignment uses Import on Settings → Planogram (official template: branch name, SKU and action)" },
   ],
   storageKey: "module-guide.planogram",
 };

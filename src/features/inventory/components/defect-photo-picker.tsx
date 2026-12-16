@@ -55,7 +55,7 @@ export function DefectPhotoPicker({
     <div className="space-y-2">
       <Label htmlFor={inputId}>Picture</Label>
       <p className="text-xs text-muted-foreground">
-        Optional. The team leader sees this picture when they approve or reject.
+        Required. The team leader sees this picture when they approve or reject.
       </p>
       <input
         id={inputId}

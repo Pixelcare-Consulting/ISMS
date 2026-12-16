@@ -3,6 +3,7 @@ import { auditService } from "@/features/audit/services/audit.service";
 import {
   BRANCH_QUOTA_IMPORT_FIELD_LABELS,
   BRANCH_QUOTA_SHEET_NAME,
+  type BranchQuotaTemplateFilter,
   type BranchQuotaImportChunkProgress,
   type BranchQuotaImportFieldChange,
   type BranchQuotaImportPreview,
@@ -25,6 +26,7 @@ import {
   type BranchQuotaTemplateRow,
   type SheetRows,
 } from "@/features/branch-quotas/services/branch-quota-import.workbook";
+import type { Prisma } from "@/lib/database/generated/prisma/client";
 import { prisma } from "@/lib/database/client";
 import { mapWithConcurrency } from "@/lib/shared/concurrency";
 import { indexBranchesByName, resolveBranchByName } from "@/lib/shared/match-branch-by-name";
@@ -91,9 +93,34 @@ function monthLabelFromDate(date: Date): string {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
-async function loadTemplateRows(tenantId: string): Promise<BranchQuotaTemplateRow[]> {
+/** First day of a YYYY-MM month (UTC); `offsetMonths` shifts it, e.g. 1 for the next month. */
+function monthStartFromLabel(label: string, offsetMonths = 0): Date {
+  const [year, month] = label.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1 + offsetMonths, 1));
+}
+
+function templateWhere(
+  tenantId: string,
+  filter: BranchQuotaTemplateFilter,
+): Prisma.BranchQuotaWhereInput {
+  const quotaDate: Prisma.DateTimeFilter = {};
+  if (filter.monthFrom) quotaDate.gte = monthStartFromLabel(filter.monthFrom);
+  if (filter.monthTo) quotaDate.lt = monthStartFromLabel(filter.monthTo, 1);
+
+  return {
+    tenantId,
+    ...(filter.branchIds.length > 0 ? { branchId: { in: filter.branchIds } } : {}),
+    ...(filter.brandIds.length > 0 ? { brandId: { in: filter.brandIds } } : {}),
+    ...(filter.monthFrom || filter.monthTo ? { quotaDate } : {}),
+  };
+}
+
+async function loadTemplateRows(
+  tenantId: string,
+  filter: BranchQuotaTemplateFilter,
+): Promise<BranchQuotaTemplateRow[]> {
   const quotas = await prisma.branchQuota.findMany({
-    where: { tenantId },
+    where: templateWhere(tenantId, filter),
     select: {
       quotaDate: true,
       quotaAmount: true,
@@ -453,8 +480,8 @@ function planExpiredProgress(offset: number): BranchQuotaImportChunkProgress {
 }
 
 export const branchQuotaImportService = {
-  async buildTemplate(tenantId: string): Promise<Buffer> {
-    const rows = await loadTemplateRows(tenantId);
+  async buildTemplate(tenantId: string, filter: BranchQuotaTemplateFilter): Promise<Buffer> {
+    const rows = await loadTemplateRows(tenantId, filter);
     return buildBranchQuotaTemplateWorkbook(rows);
   },
 
