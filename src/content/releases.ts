@@ -68,6 +68,22 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.122.1",
+    date: "2026-12-16",
+    releasedAt: "2026-12-16T15:10:00+08:00",
+    title: "Order one brand while another brand's order is still open",
+    highlights: [
+      "A branch with an open order for one brand can now create an order for another brand. For example, an open Sonique order no longer stops a new Devant order.",
+    ],
+    changes: [
+      {
+        type: "fix",
+        description:
+          "The \"This branch already has an open order\" check now looks only at the brand the open order is for. A Devant item that ended up on a Sonique order no longer blocks new Devant orders.",
+      },
+    ],
+  },
+  {
     version: "0.122.0",
     date: "2026-12-16",
     releasedAt: "2026-12-16T12:00:00+08:00",
