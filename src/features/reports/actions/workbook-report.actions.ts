@@ -2,7 +2,6 @@
 
 import { branchService } from "@/features/branches/services/branch.service";
 import { manilaTodayIso } from "@/features/orders/utils/manila-calendar";
-import { INVENTORY_REPORT_ACCESS, SALES_REPORT_ACCESS } from "@/features/reports/constants/report-access";
 import {
   resolveReportBranchScope,
   type UnassignedBranchRule,
@@ -21,7 +20,7 @@ import { agingReportService } from "@/features/reports/services/aging-report.ser
 import { diiReportService } from "@/features/reports/services/dii-report.service";
 import { returnReportService } from "@/features/reports/services/return-report.service";
 import { varianceReportService } from "@/features/reports/services/variance-report.service";
-import { requireAnyPermission } from "@/lib/auth/permissions";
+import { requirePermission } from "@/lib/auth/permissions";
 import type { AppSession } from "@/lib/auth/session";
 
 function resolveReportBranchIds(session: AppSession, unassigned: UnassignedBranchRule = "NO_BRANCHES") {
@@ -40,12 +39,12 @@ function stamp() {
 }
 
 export async function listDiiReportBrandsAction() {
-  const session = await requireAnyPermission([...INVENTORY_REPORT_ACCESS]);
+  const session = await requirePermission("reports.view");
   return diiReportService.listBrands(session.user.tenantId);
 }
 
 export async function exportDiiReportCsvAction(input?: { from?: string; to?: string; brandId?: string }) {
-  const session = await requireAnyPermission([...INVENTORY_REPORT_ACCESS]);
+  const session = await requirePermission("reports.view");
   const bounded = requireBoundedReportRange(input?.from, input?.to);
   if (!bounded.ok) return { error: bounded.error };
 
@@ -67,7 +66,7 @@ export async function exportDiiReportCsvAction(input?: { from?: string; to?: str
 }
 
 export async function exportAgingReportXlsxAction(input?: { from?: string; to?: string }) {
-  const session = await requireAnyPermission([...INVENTORY_REPORT_ACCESS]);
+  const session = await requirePermission("reports.view");
   const parsed = parseReportDateRange(input?.from, input?.to);
   if (!parsed.ok) return { error: parsed.error };
 
@@ -86,7 +85,7 @@ export async function exportAgingReportXlsxAction(input?: { from?: string; to?: 
 }
 
 export async function exportServiceReturnReportCsvAction(input?: { from?: string; to?: string }) {
-  const session = await requireAnyPermission([...SALES_REPORT_ACCESS]);
+  const session = await requirePermission("reports.view");
   const parsed = parseReportDateRange(input?.from, input?.to);
   if (!parsed.ok) return { error: parsed.error };
 
@@ -104,7 +103,7 @@ export async function exportServiceReturnReportCsvAction(input?: { from?: string
 }
 
 export async function exportBranchReturnReportCsvAction(input?: { from?: string; to?: string }) {
-  const session = await requireAnyPermission([...SALES_REPORT_ACCESS]);
+  const session = await requirePermission("reports.view");
   const parsed = parseReportDateRange(input?.from, input?.to);
   if (!parsed.ok) return { error: parsed.error };
 
@@ -122,7 +121,7 @@ export async function exportBranchReturnReportCsvAction(input?: { from?: string;
 }
 
 export async function listVarianceReportDealersAction() {
-  const session = await requireAnyPermission([...INVENTORY_REPORT_ACCESS]);
+  const session = await requirePermission("reports.view");
   const scope = await resolveReportBranchIds(session, "ALL_BRANCHES");
   const branches = await branchService.listBranches(session.user.tenantId);
   return varianceDealerOptions(
@@ -136,7 +135,7 @@ export async function listVarianceReportDealersAction() {
 }
 
 export async function exportVarianceReportXlsxAction(input?: { from?: string; to?: string; dealerId?: string }) {
-  const session = await requireAnyPermission([...INVENTORY_REPORT_ACCESS]);
+  const session = await requirePermission("reports.view");
   const dates = varianceDateInputs("CUSTOM", input?.from ?? "", input?.to ?? "");
   if ("error" in dates) return { error: dates.error };
   const parsed = parseReportDateRange(dates.from, dates.to);
@@ -175,7 +174,7 @@ export async function exportVarianceReportXlsxAction(input?: { from?: string; to
 }
 
 export async function exportConsolidatedDiscrepancyXlsxAction(input?: { from?: string; to?: string }) {
-  const session = await requireAnyPermission([...INVENTORY_REPORT_ACCESS]);
+  const session = await requirePermission("reports.view");
   const parsed = parseReportDateRange(input?.from, input?.to);
   if (!parsed.ok) return { error: parsed.error };
 

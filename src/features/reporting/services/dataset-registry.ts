@@ -25,6 +25,7 @@ import { orderSummaryReportService } from "@/features/reports/services/order-sum
 import { pulloutReportGroups } from "@/features/reports/constants/pullout-report";
 import { pulloutReportService } from "@/features/reports/services/pullout-report.service";
 import { manilaDayWindow, manilaTodayIso } from "@/features/orders/utils/manila-calendar";
+import { reportDateTime } from "@/features/reports/lib/report-display";
 import { buildInventoryReportRows } from "@/features/reports/services/inventory-report.service";
 import { processedOrdersReportService } from "@/features/reports/services/processed-orders-report.service";
 import { salesReportService } from "@/features/reports/services/sales-report.service";
@@ -247,7 +248,9 @@ const DATASETS: Record<DatasetKey, DatasetDefinition> = {
         sessionNo: session.sessionNo,
         branch: session.branch.name,
         branchSapCode: session.branch.sapCode,
+        pcountDateTime: reportDateTime(session.createdAt),
         createdBy: session.createdBy.name ?? session.createdBy.email,
+        createdByRole: session.createdByRole,
         lineCount: session.lineCount,
         countedCount: session.countedCount,
         varianceCount: session.varianceCount,

@@ -2,7 +2,6 @@
 
 import { parseKpiStatusParam } from "@/lib/kpi-cards/status-filter";
 import {
-  PCOUNT_REPORT_ACCESS,
   isPcountReportUnrestricted,
 } from "@/features/stock-audit/constants/pcount-report-access";
 
@@ -12,7 +11,6 @@ import { z } from "zod";
 import { parseTablePageSize } from "@/components/data-table/table-page-size";
 import {
   hasPermission,
-  requireAnyPermission,
   requireAuth,
   requirePermission,
 } from "@/lib/auth/permissions";
@@ -356,7 +354,7 @@ export async function listPcountReportAction(input?: {
   sort?: string;
   sortDir?: "asc" | "desc";
 }) {
-  const session = await requireAnyPermission([...PCOUNT_REPORT_ACCESS]);
+  const session = await requirePermission("reports.view");
   const unrestricted = isPcountReportUnrestricted(session.user.permissions);
   return stockAuditService.listClosedForReport(
     session.user.tenantId,
@@ -375,7 +373,7 @@ export async function listPcountReportAction(input?: {
 }
 
 export async function listBranchesForPcountReportAction() {
-  const session = await requireAnyPermission([...PCOUNT_REPORT_ACCESS]);
+  const session = await requirePermission("reports.view");
   const unrestricted = isPcountReportUnrestricted(session.user.permissions);
   if (unrestricted) {
     const branches = await branchRepository.listByTenant(session.user.tenantId);

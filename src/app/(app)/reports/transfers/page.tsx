@@ -1,14 +1,8 @@
-import { LOGISTICS_PAGE_PERMISSIONS } from "@/features/logistics/constants/logistics-permissions";
-import { ORDER_VIEW_REPORT_PERMISSIONS } from "@/features/orders/constants/order-permissions";
 import { TransferReportPanel } from "@/app/(app)/reports/transfers/_components/transfer-report-panel";
-import { requireAnyPermission } from "@/lib/auth/permissions";
+import { requirePermission } from "@/lib/auth/permissions";
 
 export default async function TransferReportPage() {
-  await requireAnyPermission([
-    "reports.view",
-    ...ORDER_VIEW_REPORT_PERMISSIONS,
-    ...LOGISTICS_PAGE_PERMISSIONS,
-  ]);
+  await requirePermission("reports.view");
 
   return <TransferReportPanel />;
 }

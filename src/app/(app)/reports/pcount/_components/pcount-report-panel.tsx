@@ -28,6 +28,7 @@ import {
 import { ReportPreview } from "@/features/reporting/components/report-preview";
 import { describeDateRange } from "@/features/reporting/lib/filter-summary";
 import type { DatasetParams } from "@/features/reporting/schemas/dataset-params.schema";
+import { reportDateTime } from "@/features/reports/lib/report-display";
 
 const pcountColumn = createColumnHelper<DataTableFeatures, ClosedSessionRow>();
 
@@ -38,6 +39,8 @@ interface ClosedSessionRow {
   createdAt: Date | string;
   branch: { id: string; name: string; sapCode: string };
   createdBy: { name: string | null; email: string };
+  /** The creator's role names, comma separated. */
+  createdByRole: string;
   lineCount: number;
   countedCount: number;
   varianceCount: number;
@@ -75,6 +78,14 @@ function formatDate(value: Date | string | null | undefined): string {
   const d = typeof value === "string" ? new Date(value) : value;
   if (Number.isNaN(d.getTime())) return "—";
   return d.toISOString().slice(0, 10);
+}
+
+/** Manila date and time, as on the Excel download. */
+function formatDateTime(value: Date | string | null | undefined): string {
+  if (!value) return "—";
+  const d = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(d.getTime())) return "—";
+  return reportDateTime(d);
 }
 
 function buildHref(page: number, filters: PcountFilters): string {
@@ -249,6 +260,13 @@ export function PcountReportPanel({
         ),
       }),
       pcountColumn.display({
+        id: "pcountDateTime",
+        header: "P-Count date/time",
+        enableSorting: false,
+        cell: ({ row }) => formatDateTime(row.original.createdAt),
+        meta: { className: "whitespace-nowrap text-muted-foreground" },
+      }),
+      pcountColumn.display({
         id: "closed",
         header: "Closed",
         enableSorting: true,
@@ -278,6 +296,13 @@ export function PcountReportPanel({
         header: "Created by",
         enableSorting: false,
         cell: ({ row }) => row.original.createdBy.name ?? row.original.createdBy.email,
+        meta: { className: "text-muted-foreground" },
+      }),
+      pcountColumn.display({
+        id: "createdByRole",
+        header: "Role",
+        enableSorting: false,
+        cell: ({ row }) => row.original.createdByRole || "—",
         meta: { className: "text-muted-foreground" },
       }),
     ];

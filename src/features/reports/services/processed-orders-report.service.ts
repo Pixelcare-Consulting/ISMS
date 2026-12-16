@@ -8,6 +8,7 @@ import {
 import { prisma } from "@/lib/database/client";
 import { buildCsvContent } from "@/lib/shared/csv";
 import { orderSapDocNumberText } from "@/features/orders/constants/order-sap-doc-type";
+import { splitOrderLines } from "@/features/sap/services/sap-order-split";
 
 export interface ProcessedOrdersReportFilters {
   processedFrom?: Date;
@@ -57,6 +58,75 @@ export function processedOrderSapDocument(order: {
   const match = SAP_DOC_REF.exec(order.sapDocRef?.trim() ?? "");
   if (!match?.[1] || !match[2]) return "";
   return `${match[1]} ${match[2]}`;
+}
+
+/** One report row of an order line: the SAP document it went on, with its units there. */
+export interface ProcessedOrderLinePart {
+  /** `ITR 12345` or `SO 97580`. One document only, blank when SAP has none. */
+  sapDocument: string;
+  /** Ordered units. The full line on its first part, 0 on the parts after it. */
+  orderedQty: number;
+  /** Approved units on this document. */
+  approvedQty: number;
+}
+
+/**
+ * Each order line split by SAP document, so every row names one ITR or SO.
+ * An order over 30 units was posted as several documents (`splitOrderLines`, lines by id,
+ * zero-quantity lines left out); the same split here puts each line on its own document,
+ * and a line that straddled two documents becomes two rows. Orders with one document, or
+ * whose stored documents do not match the split, keep the order's document on every line.
+ */
+export function processedOrderLineParts(
+  order: {
+    sapDocType?: string | null;
+    sapDocNum?: number | null;
+    sapDocNums?: number[];
+    sapDocRef?: string | null;
+  },
+  details: readonly { id: string; quantity: number; approvedQty: number | null }[],
+): Map<string, ProcessedOrderLinePart[]> {
+  const result = new Map<string, ProcessedOrderLinePart[]>();
+  const approved = (detail: { quantity: number; approvedQty: number | null }) =>
+    detail.approvedQty ?? detail.quantity;
+  const whole = () => {
+    const sapDocument = processedOrderSapDocument(order);
+    for (const detail of details) {
+      result.set(detail.id, [
+        { sapDocument, orderedQty: detail.quantity, approvedQty: approved(detail) },
+      ]);
+    }
+    return result;
+  };
+
+  const docNums = order.sapDocNums ?? [];
+  const type = order.sapDocType?.trim() || SAP_DOC_REF.exec(order.sapDocRef?.trim() ?? "")?.[1] || "";
+  if (docNums.length <= 1 || type.length === 0) return whole();
+
+  // `details` must come in id order, as the SAP post read them.
+  const posted = details
+    .map((detail) => ({ id: detail.id, quantity: approved(detail) }))
+    .filter((line) => line.quantity > 0);
+  const parts = splitOrderLines(posted);
+  if (parts.length !== docNums.length) return whole();
+
+  parts.forEach((lines, index) => {
+    for (const line of lines) {
+      const list = result.get(line.id) ?? [];
+      list.push({ sapDocument: `${type} ${docNums[index]}`, orderedQty: 0, approvedQty: line.quantity });
+      result.set(line.id, list);
+    }
+  });
+  for (const detail of details) {
+    const list = result.get(detail.id);
+    if (list?.length) {
+      list[0].orderedQty = detail.quantity;
+    } else {
+      // Approved at 0: on no SAP document.
+      result.set(detail.id, [{ sapDocument: "", orderedQty: detail.quantity, approvedQty: 0 }]);
+    }
+  }
+  return result;
 }
 
 /**
@@ -196,6 +266,8 @@ export type ProcessedOrdersWorkbookSource = {
   branchName: string;
   brandName: string;
   orderNumber: string;
+  /** One document for this row. When set, the sapDoc* fields below are not read. */
+  sapDocument?: string;
   sapDocType: string | null;
   sapDocNum: number | null;
   sapDocNums?: number[];
@@ -222,7 +294,7 @@ export function processedOrdersWorkbookCells(source: ProcessedOrdersWorkbookSour
     source.branchName,
     source.brandName,
     source.orderNumber,
-    processedOrderSapDocument(source),
+    source.sapDocument ?? processedOrderSapDocument(source),
     source.skuCode,
     String(source.quantity),
     String(source.approvedQty),
@@ -243,7 +315,7 @@ export function processedOrdersWorkbookCells(source: ProcessedOrdersWorkbookSour
 
 export const processedOrdersReportService = {
   /**
-   * One row per approved order line for the Stimulsoft dataset.
+   * One row per approved order line and SAP document for the Stimulsoft dataset.
    * Those column names stay the short preview list. The CSV uses listWorkbookRows.
    */
   async listRows(
@@ -264,6 +336,7 @@ export const processedOrdersReportService = {
         approvedBy: { select: { name: true, email: true } },
         createdBy: { select: { name: true, email: true } },
         details: {
+          orderBy: { id: "asc" },
           include: {
             model: {
               select: {
@@ -286,8 +359,10 @@ export const processedOrdersReportService = {
       const spa = spaByOrder.get(order.id);
       const areaName = order.branch.area?.name ?? order.branch.branchArea?.name ?? "";
 
+      const partsByDetail = processedOrderLineParts(order, order.details);
       for (const detail of order.details) {
-        const approvedQty = detail.approvedQty ?? detail.quantity;
+        for (const part of partsByDetail.get(detail.id) ?? []) {
+        const approvedQty = part.approvedQty;
         const cbmPerUnit = detail.model.cbm ? Number(detail.model.cbm) : 0;
         const cbmText = totalCbmText(detail.model.cbm, approvedQty);
 
@@ -297,9 +372,9 @@ export const processedOrdersReportService = {
           branch: order.branch.name,
           brand: order.brand?.name ?? detail.model.brand?.name ?? "",
           soNumber: order.orderNumber,
-          sapDocument: processedOrderSapDocument(order),
+          sapDocument: part.sapDocument,
           skuCode: detail.model.skuCode,
-          orderedQty: detail.quantity,
+          orderedQty: part.orderedQty,
           approvedQty,
           orderRemarks: processedOrderRemarks(detail.remarks, order.notes),
           spaRemarks: order.spaRemarks ?? "",
@@ -312,13 +387,14 @@ export const processedOrdersReportService = {
           totalCbmText: cbmText,
           area: areaName,
         });
+        }
       }
     }
 
     return rows;
   },
 
-  /** Workbook CSV rows. One row per detail on an approved order. Not the Stimulsoft dataset. */
+  /** Workbook CSV rows. One row per detail and SAP document on an approved order. Not the Stimulsoft dataset. */
   async listWorkbookRows(
     tenantId: string,
     filters: ProcessedOrdersReportFilters = {},
@@ -332,6 +408,7 @@ export const processedOrdersReportService = {
         approvedBy: { select: { name: true, email: true } },
         createdBy: { select: { name: true, email: true } },
         details: {
+          orderBy: { id: "asc" },
           include: {
             model: {
               select: {
@@ -362,20 +439,23 @@ export const processedOrdersReportService = {
         order.modeOfPayment?.name,
       );
 
+      const partsByDetail = processedOrderLineParts(order, order.details);
       for (const detail of order.details) {
+        for (const part of partsByDetail.get(detail.id) ?? []) {
         rows.push(
           processedOrdersWorkbookCells({
             processedAt: order.processedAt,
             branchName: order.branch.name,
             brandName: order.brand?.name ?? detail.model.brand?.name ?? "",
             orderNumber: order.orderNumber,
+            sapDocument: part.sapDocument,
             sapDocType: order.sapDocType,
             sapDocNum: order.sapDocNum,
             sapDocNums: order.sapDocNums,
             sapDocRef: order.sapDocRef,
             skuCode: detail.model.skuCode,
-            quantity: detail.quantity,
-            approvedQty: detail.approvedQty ?? detail.quantity,
+            quantity: part.orderedQty,
+            approvedQty: part.approvedQty,
             notes: order.notes,
             lineRemarks: detail.remarks,
             spaRemarks: order.spaRemarks,
@@ -388,6 +468,7 @@ export const processedOrdersReportService = {
             org,
           }),
         );
+        }
       }
     }
 

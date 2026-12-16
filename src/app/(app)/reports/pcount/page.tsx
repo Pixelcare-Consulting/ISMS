@@ -1,5 +1,5 @@
 import { listPcountReportAction } from "@/features/stock-audit/actions/stock-audit.actions";
-import { requireAnyPermission } from "@/lib/auth/permissions";
+import { requirePermission } from "@/lib/auth/permissions";
 import { PcountReportPanel } from "@/app/(app)/reports/pcount/_components/pcount-report-panel";
 
 interface PcountReportPageProps {
@@ -17,7 +17,7 @@ interface PcountReportPageProps {
 export default async function PcountReportPage({
   searchParams,
 }: PcountReportPageProps) {
-  await requireAnyPermission(["reports.view", "inventory.view"]);
+  await requirePermission("reports.view");
   const params = await searchParams;
   const page = Number(params.page) || 1;
   const sortDir = params.dir === "asc" ? "asc" : "desc";

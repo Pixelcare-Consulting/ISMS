@@ -3,6 +3,7 @@ import { pcountReportBranchIds } from "@/features/reports/lib/pcount-report-filt
 import {
   emptyPcountReportMessage,
   PCOUNT_SUMMARY_WIDTHS,
+  pcountDetailRow,
   pcountSummaryRow,
   pcountTotals,
   pcountTotalsRow,
@@ -70,8 +71,10 @@ describe("P-Count summary rows", () => {
     branchName: "Alpha",
     branchSapCode: "A01",
     dealerName: "Dealer One",
+    pcountDateTime: "2026-11-30 09:15",
     closedDate: "2026-12-01",
     createdByName: "Ana",
+    createdByRole: "Promodiser",
     lines: [
       { counted: true, hasVariance: false },
       { counted: true, hasVariance: true },
@@ -83,7 +86,21 @@ describe("P-Count summary rows", () => {
     const row = pcountSummaryRow(session);
     expect(row).toHaveLength(WORKBOOK_PCOUNT_SUMMARY_HEADERS.length);
     expect(PCOUNT_SUMMARY_WIDTHS).toHaveLength(WORKBOOK_PCOUNT_SUMMARY_HEADERS.length);
-    expect(row).toEqual(["PC-001", "Alpha", "A01", "Dealer One", "2026-12-01", "Ana", 3, 2, 1, 1, 2]);
+    expect(row).toEqual([
+      "PC-001",
+      "Alpha",
+      "A01",
+      "Dealer One",
+      "2026-11-30 09:15",
+      "2026-12-01",
+      "Ana",
+      "Promodiser",
+      3,
+      2,
+      1,
+      1,
+      2,
+    ]);
   });
 
   it("totals every session and counts distinct branches", () => {
@@ -104,12 +121,30 @@ describe("P-Count summary rows", () => {
     const row = pcountTotalsRow(totals);
     expect(row).toHaveLength(WORKBOOK_PCOUNT_SUMMARY_HEADERS.length);
     expect(row.slice(0, 2)).toEqual(["TOTAL", "2 branches"]);
-    expect(row[5]).toBe("3 counts");
+    expect(row[WORKBOOK_PCOUNT_SUMMARY_HEADERS.indexOf("CREATED BY")]).toBe("3 counts");
   });
 
   it("puts the session number in front of the variance columns on Details", () => {
-    expect(WORKBOOK_PCOUNT_DETAIL_HEADERS).toEqual(["SESSION NO", ...WORKBOOK_VARIANCE_HEADERS]);
+    expect(WORKBOOK_PCOUNT_DETAIL_HEADERS).toEqual([
+      "SESSION NO",
+      ...WORKBOOK_VARIANCE_HEADERS,
+      "P-COUNT DATE/TIME",
+      "CREATED BY",
+      "ROLE",
+    ]);
     expect(WORKBOOK_PCOUNT_DETAIL_HEADERS).toContain("STATUS UPON COUNT");
+    // Columns L and M are the P-Count date/time and who created it; N is their role.
+    expect(WORKBOOK_PCOUNT_DETAIL_HEADERS[11]).toBe("P-COUNT DATE/TIME");
+    expect(WORKBOOK_PCOUNT_DETAIL_HEADERS[12]).toBe("CREATED BY");
+    expect(WORKBOOK_PCOUNT_DETAIL_HEADERS[13]).toBe("ROLE");
+  });
+
+  it("ends each Details row with the session's date/time, creator and role", () => {
+    const row = pcountDetailRow(
+      { sessionNo: "PC-001", pcountDateTime: "2026-11-30 09:15", createdByName: "Ana", createdByRole: "Promodiser" },
+      ["c1", "c2"],
+    );
+    expect(row).toEqual(["PC-001", "c1", "c2", "2026-11-30 09:15", "Ana", "Promodiser"]);
   });
 
   it("names the filters in the empty message", () => {

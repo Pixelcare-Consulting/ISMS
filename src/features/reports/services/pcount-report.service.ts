@@ -1,6 +1,7 @@
 import {
   emptyPcountReportMessage,
   PCOUNT_SUMMARY_WIDTHS,
+  pcountDetailRow,
   pcountSummaryRow,
   pcountTotals,
   pcountTotalsRow,
@@ -32,7 +33,8 @@ export const pcountReportService = {
   /**
    * Consolidated P-Count download: every closed count for the branches, dealer and
    * close-date window. Summary sheet = one row per count with totals; Details sheet =
-   * one row per counted unit, same columns as Variance & Discrepancy plus the session.
+   * one row per counted unit, same columns as Variance & Discrepancy plus the session,
+   * when the P-Count was made, who made it and their role.
    */
   async generateWorkbook(
     tenantId: string,
@@ -54,8 +56,10 @@ export const pcountReportService = {
       branchName: session.branchName,
       branchSapCode: session.branchSapCode,
       dealerName: session.dealerName,
+      pcountDateTime: reportDateTime(session.createdAt),
       closedDate: reportDate(session.closedAt),
       createdByName: session.createdByName,
+      createdByRole: session.createdByRole,
       lines: session.lines.map((line) => ({
         counted: line.lineCountedAt != null,
         hasVariance: line.hasVariance,
@@ -73,9 +77,15 @@ export const pcountReportService = {
     ];
 
     const lines = sessions.flatMap((session) => session.lines);
-    const sessionNos = sessions.flatMap((session) => session.lines.map(() => session.sessionNo));
+    const lineSessions = summarySessions.flatMap((session) => session.lines.map(() => session));
     const detailCells = await discrepancyRows(tenantId, lines);
-    const detailRows = detailCells.map((cells, index) => [sessionNos[index] ?? "", ...cells]);
+    const detailRows = detailCells.map((cells, index) => {
+      const session = lineSessions[index];
+      return pcountDetailRow(
+        session ?? { sessionNo: "", pcountDateTime: "", createdByName: "", createdByRole: "" },
+        cells,
+      );
+    });
 
     const buffer = await buildTableSheetsWorkbook([
       {
@@ -100,7 +110,7 @@ export const pcountReportService = {
         preamble,
         headers: WORKBOOK_PCOUNT_DETAIL_HEADERS,
         rows: detailRows,
-        columnWidths: [22, ...VARIANCE_WIDTHS],
+        columnWidths: [22, ...VARIANCE_WIDTHS, 20, 26, 22],
       },
     ]);
 

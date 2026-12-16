@@ -1,7 +1,6 @@
 "use server";
 
 import { manilaDayWindow, manilaTodayIso } from "@/features/orders/utils/manila-calendar";
-import { PULLOUT_REPORT_ACCESS } from "@/features/reports/constants/report-access";
 import { pulloutReportGroups } from "@/features/reports/constants/pullout-report";
 import {
   narrowBranchScope,
@@ -9,7 +8,7 @@ import {
 } from "@/features/reports/lib/report-branch-scope";
 import { pulloutReportCsvService } from "@/features/reports/services/pullout-report-csv.service";
 import { datasetParamsSchema } from "@/features/reporting/schemas/dataset-params.schema";
-import { requireAnyPermission } from "@/lib/auth/permissions";
+import { requirePermission } from "@/lib/auth/permissions";
 import type { AppSession } from "@/lib/auth/session";
 
 function viewer(session: AppSession) {
@@ -32,7 +31,7 @@ function previewWindow(from: string | undefined, to: string | undefined) {
 }
 
 export async function exportPulloutReportCsvAction(input: unknown) {
-  const session = await requireAnyPermission([...PULLOUT_REPORT_ACCESS]);
+  const session = await requirePermission("reports.view");
   const parsed = datasetParamsSchema.safeParse(input ?? {});
   if (!parsed.success) return { error: "Invalid export filters" as const };
 

@@ -1,8 +1,8 @@
 import { DiiReportPanel } from "@/app/(app)/reports/dii/_components/dii-report-panel";
-import { requireAnyPermission } from "@/lib/auth/permissions";
+import { requirePermission } from "@/lib/auth/permissions";
 
 export default async function DiiReportPage() {
-  await requireAnyPermission(["reports.view", "inventory.view"]);
+  await requirePermission("reports.view");
 
   return <DiiReportPanel />;
 }

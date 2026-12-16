@@ -12,10 +12,9 @@ import {
 import { parseReportDateRange } from "@/features/reports/lib/workbook-report-math";
 import { pcountReportService } from "@/features/reports/services/pcount-report.service";
 import {
-  PCOUNT_REPORT_ACCESS,
   isPcountReportUnrestricted,
 } from "@/features/stock-audit/constants/pcount-report-access";
-import { requireAnyPermission } from "@/lib/auth/permissions";
+import { requirePermission } from "@/lib/auth/permissions";
 import type { AppSession } from "@/lib/auth/session";
 
 /** Same branches the P-Count report page lists: every branch, or the viewer's AOR. */
@@ -36,7 +35,7 @@ async function branchRefs(tenantId: string) {
 
 /** Dealers that own at least one branch the viewer can see on the P-Count report. */
 export async function listPcountReportDealersAction() {
-  const session = await requireAnyPermission([...PCOUNT_REPORT_ACCESS]);
+  const session = await requirePermission("reports.view");
   const [scope, branches] = await Promise.all([
     pcountScope(session),
     branchRefs(session.user.tenantId),
@@ -54,7 +53,7 @@ export async function exportPcountReportXlsxAction(input?: {
   from?: string;
   to?: string;
 }) {
-  const session = await requireAnyPermission([...PCOUNT_REPORT_ACCESS]);
+  const session = await requirePermission("reports.view");
   const parsed = parseReportDateRange(input?.from, input?.to);
   if (!parsed.ok) return { error: parsed.error };
 

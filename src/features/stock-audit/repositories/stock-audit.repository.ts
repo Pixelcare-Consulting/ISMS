@@ -452,6 +452,17 @@ export const stockAuditRepository = {
         where,
         include: {
           ...sessionListInclude,
+          createdBy: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              userRoles: {
+                where: { role: { tenantId, deletedAt: null } },
+                select: { role: { select: { name: true } } },
+              },
+            },
+          },
           lines: {
             select: { status: true, countedAt: true },
           },
@@ -463,10 +474,17 @@ export const stockAuditRepository = {
       prisma.stockCountSession.count({ where }),
     ]).then(([items, total]) => {
       const mapped = items.map((session) => {
-        const { lines, ...rest } = session;
+        const { lines, createdBy, ...rest } = session;
+        const { userRoles, ...creator } = createdBy;
         const countedCount = lines.filter((l) => l.countedAt != null).length;
         return {
           ...rest,
+          createdBy: creator,
+          /** The creator's role names in this tenant, comma separated. Blank when none. */
+          createdByRole: [...new Set(userRoles.map((membership) => membership.role.name.trim()))]
+            .filter(Boolean)
+            .sort((a, b) => a.localeCompare(b))
+            .join(", "),
           countedCount,
           varianceCount: session._count.variances,
           lineCount: session._count.lines,

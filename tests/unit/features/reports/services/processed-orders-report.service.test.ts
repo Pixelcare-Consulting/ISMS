@@ -5,11 +5,36 @@ jest.mock("@/lib/database/client", () => ({
 import { WORKBOOK_PROCESSED_ORDERS_HEADERS } from "@/features/reports/constants/report-headers";
 import { emptyReportOrgColumns } from "@/features/reports/lib/report-org-columns";
 import {
+  processedOrderLineParts,
   processedOrdersWorkbookCells,
   type ProcessedOrdersWorkbookSource,
 } from "@/features/reports/services/processed-orders-report.service";
 
 const SAP_HEADER = "SAP DOCUMENT ITR/SO";
+
+function emptySource(): ProcessedOrdersWorkbookSource {
+  return {
+    processedAt: null,
+    branchName: "",
+    brandName: "",
+    orderNumber: "BO-1",
+    sapDocType: null,
+    sapDocNum: null,
+    sapDocRef: null,
+    skuCode: "SKU-1",
+    quantity: 1,
+    approvedQty: 1,
+    notes: null,
+    lineRemarks: null,
+    spaRemarks: null,
+    createdBy: null,
+    spaName: "",
+    spaApprovedAt: null,
+    deliveryDueDate: null,
+    cbm: null,
+    org: emptyReportOrgColumns(),
+  };
+}
 
 function workbookRow(
   over: Partial<
@@ -69,6 +94,45 @@ describe("processed orders workbook SAP document", () => {
     expect(workbookRow({ sapDocRef: "SO-101, 102" })[sapIndex]).toBe("SO 101, 102");
     const split = workbookRow({ sapDocType: "ITR", sapDocNum: 101, sapDocNums: [101, 102] });
     expect(split[sapIndex]).toBe("ITR 101, 102");
+  });
+});
+
+describe("processed orders one SAP document per row", () => {
+  const lines = [
+    { id: "a", quantity: 20, approvedQty: 20 },
+    { id: "b", quantity: 25, approvedQty: 15 },
+    { id: "c", quantity: 5, approvedQty: 0 },
+    { id: "d", quantity: 10, approvedQty: null },
+  ];
+
+  it("puts each line on its own ITR or SO, a straddling line on two rows", () => {
+    const parts = processedOrderLineParts({ sapDocType: "SO", sapDocNum: 101, sapDocNums: [101, 102] }, lines);
+    expect(parts.get("a")).toEqual([{ sapDocument: "SO 101", orderedQty: 20, approvedQty: 20 }]);
+    expect(parts.get("b")).toEqual([
+      { sapDocument: "SO 101", orderedQty: 25, approvedQty: 10 },
+      { sapDocument: "SO 102", orderedQty: 0, approvedQty: 5 },
+    ]);
+    expect(parts.get("c")).toEqual([{ sapDocument: "", orderedQty: 5, approvedQty: 0 }]);
+    expect(parts.get("d")).toEqual([{ sapDocument: "SO 102", orderedQty: 10, approvedQty: 10 }]);
+  });
+
+  it("keeps the order's document when there is one, or the split does not match", () => {
+    const one = processedOrderLineParts({ sapDocType: "ITR", sapDocNum: 7 }, lines);
+    expect(one.get("b")).toEqual([{ sapDocument: "ITR 7", orderedQty: 25, approvedQty: 15 }]);
+    const mismatch = processedOrderLineParts({ sapDocType: "ITR", sapDocNum: 7, sapDocNums: [7, 8, 9] }, lines);
+    expect(mismatch.get("a")?.[0]?.sapDocument).toBe("ITR 7, 8, 9");
+  });
+
+  it("prints the row's own document in the workbook", () => {
+    const sapIndex = WORKBOOK_PROCESSED_ORDERS_HEADERS.indexOf(SAP_HEADER);
+    const row = processedOrdersWorkbookCells({
+      ...emptySource(),
+      sapDocument: "SO 102",
+      sapDocType: "SO",
+      sapDocNum: 101,
+      sapDocNums: [101, 102],
+    });
+    expect(row[sapIndex]).toBe("SO 102");
   });
 });
 

@@ -68,6 +68,54 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.122.3",
+    date: "2026-12-16",
+    releasedAt: "2026-12-16T17:57:00+08:00",
+    title: "Reports access, Processed Orders per document, and P-Count creator columns",
+    highlights: [
+      "The Reports menu now follows the Reports \"View\" checkbox in Roles & Permissions. Seeing Inventory, Sales, Orders or Pull-outs no longer opens Reports by itself.",
+      "Processed Orders shows one ITR or SO per row, and the P-Count download adds when each count was made, who made it and their role.",
+    ],
+    changes: [
+      {
+        type: "improvement",
+        description:
+          "Processed Orders: an order that went to SAP as more than one ITR or SO now lists each line under its own document instead of \"SO 101, 102\". A line split across two documents shows as two rows, each with the units on that document.",
+      },
+      {
+        type: "improvement",
+        description:
+          "P-Count report: the Excel Details sheet adds P-Count date/time, Created by and Role (columns L, M and N). The Summary sheet and the on-screen list add P-Count date/time and Role.",
+      },
+      {
+        type: "fix",
+        description:
+          "People without Reports \"View\" no longer see the Reports menu or open report pages and downloads, even when they can see Inventory, Sales, Orders, Transfers or Pull-outs. Those modules stay as they were. Warehouse stock under Reports needs Reports \"View\" as well. Official Sales keeps its own checkbox.",
+      },
+    ],
+  },
+  {
+    version: "0.122.2",
+    date: "2026-12-16",
+    releasedAt: "2026-12-16T15:40:00+08:00",
+    title: "Order Policy locks no longer stop approvals",
+    highlights: [
+      "Locked ordering days and the daily time lock now only stop new orders from being created or submitted. Supply Planning and the other approvers can still approve orders during a lock.",
+    ],
+    changes: [
+      {
+        type: "fix",
+        description:
+          "During a locked day or the daily time lock, the approve button no longer shows the \"cannot be approved\" message. Orders already placed keep moving through approval.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Settings → Ordering now says that the locks apply to creating and submitting orders, and that approvals still go through.",
+      },
+    ],
+  },
+  {
     version: "0.122.1",
     date: "2026-12-16",
     releasedAt: "2026-12-16T15:10:00+08:00",
