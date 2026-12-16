@@ -122,6 +122,7 @@ function renderPanel(capabilities: MonthlySirCapabilities) {
       branches={[branch]}
       branchId={branch.id}
       capabilities={capabilities}
+      uploadKinds={{ scheduled: true, nonScheduled: true }}
       initialAllowance={closedAllowance}
       initialAllowanceBranchId={branch.id}
     />,
@@ -131,7 +132,7 @@ function renderPanel(capabilities: MonthlySirCapabilities) {
 function expectFileActionsHidden(scope: {
   queryByRole: typeof screen.queryByRole;
 }) {
-  expect(scope.queryByRole("button", { name: "Upload P-COUNT" })).not.toBeInTheDocument();
+  expect(scope.queryByRole("button", { name: /Upload P-COUNT/ })).not.toBeInTheDocument();
   expect(scope.queryByRole("button", { name: "New Request" })).not.toBeInTheDocument();
   expect(
     scope.queryByRole("button", { name: "Request to upload P-COUNT" }),
@@ -161,7 +162,12 @@ describe("Monthly SIR panel buttons", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "View details" }));
     const dialog = await screen.findByRole("dialog", { name: "PC-1" });
-    expect(within(dialog).getByRole("button", { name: "Upload P-COUNT" })).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Upload P-COUNT (Scheduled)" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Upload P-COUNT (Not Scheduled)" }),
+    ).toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Scan serials" })).not.toBeInTheDocument();
   });
 

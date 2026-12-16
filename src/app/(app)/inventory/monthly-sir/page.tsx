@@ -7,6 +7,12 @@ import {
 } from "@/features/monthly-sir/actions/monthly-sir.actions";
 import { resolveMonthlySirCapabilities } from "@/features/monthly-sir/constants/monthly-sir-permissions";
 import {
+  isPsPcountUploadDay,
+  pcountMonthWindows,
+  resolvePcountAllowanceRole,
+  resolvePcountUploadKindAccess,
+} from "@/features/monthly-sir/lib/pcount-upload-allowance";
+import {
   parseMonthlySirMonth,
   parseMonthlySirStage,
 } from "@/features/monthly-sir/lib/monthly-sir-workflow";
@@ -65,12 +71,22 @@ export default async function MonthlySirPage({
       ? allowanceResult.openPcountBlocker
       : null;
 
+  const unrestricted =
+    hasPermission(session.user.permissions, "branches.manage") ||
+    hasPermission(session.user.permissions, "master_data.manage");
+  const today = pcountMonthWindows();
+
   return (
     <MonthlySirPanel
       requests={requests}
       branches={branches}
       branchId={params.branch ?? ""}
       capabilities={resolveMonthlySirCapabilities(session.user.permissions)}
+      uploadKinds={resolvePcountUploadKindAccess(session.user.permissions, { unrestricted })}
+      scheduledUploadClosed={
+        resolvePcountAllowanceRole(session.user.permissions, { unrestricted }) !== "unlimited" &&
+        !isPsPcountUploadDay(today.year, today.month, today.day)
+      }
       initialAllowance={initialAllowance}
       initialAllowanceBranchId={allowanceBranchId}
       initialOpenPcountBlocker={initialOpenPcountBlocker}

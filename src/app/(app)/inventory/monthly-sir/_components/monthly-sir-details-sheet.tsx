@@ -9,6 +9,10 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import type { MonthlySirCapabilities } from "@/features/monthly-sir/constants/monthly-sir-permissions";
+import type {
+  PcountUploadKind,
+  PcountUploadKindAccess,
+} from "@/features/monthly-sir/lib/pcount-upload-allowance";
 import { cn } from "@/utils/cn";
 
 import {
@@ -28,14 +32,15 @@ type DownloadKind = "template" | "scans-excel" | "variance" | null;
 interface MonthlySirDetailsSheetProps {
   row: MonthlySirRow | null;
   capabilities: MonthlySirCapabilities;
-  psUploadClosed: boolean;
+  uploadKinds: PcountUploadKindAccess;
+  scheduledUploadClosed: boolean;
   uploadClosedMessage?: string;
   downloadKind: DownloadKind;
   onOpenChange: (open: boolean) => void;
   onReview: (row: MonthlySirRow) => void;
   onDownloadTemplate: (row: MonthlySirRow) => void;
   onScan: (row: MonthlySirRow) => void;
-  onUpload: (row: MonthlySirRow) => void;
+  onUpload: (row: MonthlySirRow, kind: PcountUploadKind) => void;
   onGenerateVariance: (row: MonthlySirRow) => void;
 }
 
@@ -45,7 +50,8 @@ const SECTION_LABEL =
 export function MonthlySirDetailsSheet({
   row,
   capabilities,
-  psUploadClosed,
+  uploadKinds,
+  scheduledUploadClosed,
   uploadClosedMessage,
   downloadKind,
   onOpenChange,
@@ -100,7 +106,8 @@ export function MonthlySirDetailsSheet({
               <MonthlySirRowActions
                 request={row}
                 capabilities={capabilities}
-                psUploadClosed={psUploadClosed}
+                uploadKinds={uploadKinds}
+                scheduledUploadClosed={scheduledUploadClosed}
                 uploadClosedMessage={uploadClosedMessage}
                 downloadKind={downloadKind}
                 onReview={onReview}

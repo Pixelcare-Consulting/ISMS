@@ -262,14 +262,14 @@ export const appModules: AppModule[] = [
     navPermission: "inventory.monthly_sir.view",
     area: "Inventory",
     description:
-      "Opens Monthly SIR (P-COUNT, PCount) in Inventory. Download template, Scan serials, Upload P-COUNT, Generate variance, Open P-Count, Recount, and Approve each follow their own checkbox. Recount lets someone recount a variance line on an open P-Count. Upload P-COUNT also covers Request to upload. Each account's first count at a branch this month starts immediately. Another count by that account waits for Accounting, which uses Approve extra monthly count. Approve and Manage inventory do not approve that later count.",
+      "Opens Monthly SIR (P-COUNT, PCount) in Inventory. Download template, Scan serials, Upload P-COUNT, Generate variance, Open P-Count, Recount, and Approve each follow their own checkbox. Recount lets someone recount a variance line on an open P-Count. Upload P-COUNT also covers Request to upload. Upload P-COUNT (Scheduled) is the promodiser button: it opens on the scheduled upload days and fills the report's P.COUNT/SIR columns. Upload P-COUNT (Not Scheduled) is the Team Leader button: it has no calendar days and fills the TL P.COUNT/SIR columns. Each button needs Upload P-COUNT as well. Manage inventory shows both. Each account's first count at a branch this month starts immediately. Another count by that account waits for Accounting, which uses Approve extra monthly count. Approve and Manage inventory do not approve that later count.",
     actions: [
       { value: "view", label: "View" },
       { value: "download_template", label: "Download template" },
       { value: "scan_serials", label: "Scan serials" },
       { value: "upload", label: "Upload P-COUNT" },
-      { value: "upload_scheduled", label: "Upload on scheduled days" },
-      { value: "upload_slots", label: "Upload with free slots" },
+      { value: "upload_scheduled", label: "Upload P-COUNT (Scheduled) — promodiser" },
+      { value: "upload_slots", label: "Upload P-COUNT (Not Scheduled) — Team Leader" },
       { value: "generate_variance", label: "Generate variance" },
       { value: "open_pcount", label: "Open P-Count" },
       { value: "recount", label: "Recount" },

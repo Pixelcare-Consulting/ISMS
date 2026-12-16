@@ -14,6 +14,11 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import type { MonthlySirCapabilities } from "@/features/monthly-sir/constants/monthly-sir-permissions";
+import {
+  PCOUNT_UPLOAD_KIND_LABEL,
+  type PcountUploadKind,
+  type PcountUploadKindAccess,
+} from "@/features/monthly-sir/lib/pcount-upload-allowance";
 
 import {
   monthlySirFileActionState,
@@ -27,13 +32,14 @@ type ActionId = "review" | "download" | "scan" | "upload" | "variance" | "open";
 interface MonthlySirRowActionsProps {
   request: MonthlySirRow;
   capabilities: MonthlySirCapabilities;
-  psUploadClosed: boolean;
+  uploadKinds: PcountUploadKindAccess;
+  scheduledUploadClosed: boolean;
   uploadClosedMessage?: string;
   downloadKind: DownloadKind;
   onReview: (row: MonthlySirRow) => void;
   onDownloadTemplate: (row: MonthlySirRow) => void;
   onScan: (row: MonthlySirRow) => void;
-  onUpload: (row: MonthlySirRow) => void;
+  onUpload: (row: MonthlySirRow, kind: PcountUploadKind) => void;
   onGenerateVariance: (row: MonthlySirRow) => void;
 }
 
@@ -54,7 +60,8 @@ function primaryAction(state: MonthlySirFileActionState): ActionId | null {
 export function MonthlySirRowActions({
   request,
   capabilities,
-  psUploadClosed,
+  uploadKinds,
+  scheduledUploadClosed,
   uploadClosedMessage,
   downloadKind,
   onReview,
@@ -110,19 +117,35 @@ export function MonthlySirRowActions({
     </Button>
   ) : null;
 
+  // Scheduled is the promodiser upload, Not Scheduled the Team Leader upload.
+  // Each fills its own columns in the inventory report.
   const upload = state.showUpload ? (
-    <Button
-      key="upload"
-      type="button"
-      className={ACTION_CLASS}
-      variant={variantFor("upload")}
-      disabled={psUploadClosed}
-      title={psUploadClosed ? uploadClosedMessage : undefined}
-      onClick={() => onUpload(request)}
-    >
-      <Upload aria-hidden="true" />
-      Upload P-COUNT
-    </Button>
+    <div key="upload" className="flex flex-col gap-2">
+      {uploadKinds.nonScheduled ? (
+        <Button
+          type="button"
+          className={ACTION_CLASS}
+          variant={variantFor("upload")}
+          onClick={() => onUpload(request, "non_scheduled")}
+        >
+          <Upload aria-hidden="true" />
+          {PCOUNT_UPLOAD_KIND_LABEL.non_scheduled}
+        </Button>
+      ) : null}
+      {uploadKinds.scheduled ? (
+        <Button
+          type="button"
+          className={ACTION_CLASS}
+          variant={variantFor("upload")}
+          disabled={scheduledUploadClosed}
+          title={scheduledUploadClosed ? uploadClosedMessage : undefined}
+          onClick={() => onUpload(request, "scheduled")}
+        >
+          <Upload aria-hidden="true" />
+          {PCOUNT_UPLOAD_KIND_LABEL.scheduled}
+        </Button>
+      ) : null}
+    </div>
   ) : null;
 
   const variance = state.showVariance ? (

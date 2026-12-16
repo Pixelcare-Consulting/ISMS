@@ -68,6 +68,37 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.122.0",
+    date: "2026-12-16",
+    releasedAt: "2026-12-16T12:00:00+08:00",
+    title: "Separate Scheduled and Not Scheduled P-COUNT uploads",
+    highlights: [
+      "Monthly SIR now has two upload buttons: Upload P-COUNT (Scheduled) for promodisers and Upload P-COUNT (Not Scheduled) for Team Leaders. The inventory report keeps each count in its own columns.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Upload P-COUNT (Scheduled) is the promodiser upload. It opens only on the scheduled upload days: the 14th to the 16th, the last 3 days of the month, and the 1st.",
+      },
+      {
+        type: "feature",
+        description:
+          "Upload P-COUNT (Not Scheduled) is the Team Leader upload. It has no calendar days. Each person sees only the buttons their role allows.",
+      },
+      {
+        type: "improvement",
+        description:
+          "In Settings → Roles, the Monthly SIR checkboxes are now called Upload P-COUNT (Scheduled) — promodiser and Upload P-COUNT (Not Scheduled) — Team Leader. Roles keep the same ticks, so no one needs to be set up again.",
+      },
+      {
+        type: "fix",
+        description:
+          "The inventory report now fills TL P.COUNT/SIR RESULT and TL P.COUNT/SIR DATE with the latest Team Leader count. P.COUNT/SIR RESULT and DATE keep the latest promodiser count, so a later promodiser count no longer hides the Team Leader result.",
+      },
+    ],
+  },
+  {
     version: "0.121.2",
     date: "2026-12-15",
     releasedAt: "2026-12-15T16:30:00+08:00",

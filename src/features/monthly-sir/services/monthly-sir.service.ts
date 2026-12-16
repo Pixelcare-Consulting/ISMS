@@ -26,11 +26,12 @@ import {
   type OpenPcountBlockerSummary,
 } from "@/features/monthly-sir/lib/monthly-sir-workflow";
 import {
-  assertPsPcountUploadAllowed,
+  assertPcountUploadKindAllowed,
   pcountMonthWindows,
   resolvePcountAllowanceRole,
   resolvePcountUploadAllowance,
   type PcountUploadAllowance,
+  type PcountUploadKind,
 } from "@/features/monthly-sir/lib/pcount-upload-allowance";
 import {
   monthlySirRepository,
@@ -109,17 +110,18 @@ async function assertExtraCountMayBeApproved(input: {
   throw new Error(EXTRA_COUNT_APPROVAL_REQUIRED);
 }
 
+/** Scheduled follows the Manila upload days; Not Scheduled is the Team Leader button. */
 function assertCallerMayUploadPcount(input: {
+  kind: PcountUploadKind;
   permissions: string[] | undefined;
   unrestricted: boolean;
   at?: Date;
 }) {
-  const role = resolvePcountAllowanceRole(input.permissions, {
-    unrestricted: input.unrestricted,
-  });
   const windows = pcountMonthWindows(input.at);
-  assertPsPcountUploadAllowed({
-    role,
+  assertPcountUploadKindAllowed({
+    kind: input.kind,
+    permissions: input.permissions,
+    unrestricted: input.unrestricted,
     year: windows.year,
     month: windows.month,
     day: windows.day,
@@ -737,6 +739,7 @@ export const monthlySirService = {
     tenantId: string;
     userId: string;
     requestId: string;
+    kind: PcountUploadKind;
     unrestricted: boolean;
     permissions: string[] | undefined;
     file: Buffer;
@@ -774,6 +777,7 @@ export const monthlySirService = {
     tenantId: string;
     userId: string;
     requestId: string;
+    kind: PcountUploadKind;
     unrestricted: boolean;
     permissions: string[] | undefined;
     file: Buffer;
@@ -998,6 +1002,11 @@ export const monthlySirService = {
       });
     }
 
+    // The button decides the report columns: Scheduled → P.COUNT/SIR, Not Scheduled → TL.
+    await prisma.stockCountSession.update({
+      where: { id: sessionId },
+      data: { uploadKind: input.kind },
+    });
     await monthlySirRepository.markUploaded(
       input.tenantId,
       request.id,

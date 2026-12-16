@@ -79,6 +79,13 @@ enum AtrStatus {
   closed
 }
 
+/// Upload P-COUNT button used for a session. Scheduled: promodiser calendar days.
+/// Non-scheduled: Team Leader upload.
+enum PcountUploadKind {
+  scheduled
+  non_scheduled
+}
+
 enum StockCountSessionStatus {
   draft
   in_progress
@@ -2936,6 +2943,9 @@ model StockCountSession {
   status      StockCountSessionStatus @default(draft)
   createdById String                  @map("created_by_id")
   closedAt    DateTime?               @map("closed_at")
+  /// Which Upload P-COUNT button filled this session. Scheduled fills the report's
+  /// P.COUNT/SIR columns, non-scheduled fills the TL P.COUNT/SIR columns. Null before upload.
+  uploadKind  PcountUploadKind?       @map("upload_kind")
   createdAt   DateTime                @default(now()) @map("created_at")
   updatedAt   DateTime                @updatedAt @map("updated_at")
 

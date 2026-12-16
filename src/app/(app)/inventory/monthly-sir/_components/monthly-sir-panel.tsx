@@ -59,7 +59,11 @@ import {
 } from "@/features/monthly-sir/lib/monthly-sir-workflow";
 import {
   PCOUNT_EXTRA_COUNT_MESSAGE,
+  PCOUNT_UPLOAD_KIND_LABEL,
+  PS_PCOUNT_UPLOAD_CLOSED_MESSAGE,
   type PcountUploadAllowance,
+  type PcountUploadKind,
+  type PcountUploadKindAccess,
 } from "@/features/monthly-sir/lib/pcount-upload-allowance";
 
 import { MonthlySirDetailsSheet } from "./monthly-sir-details-sheet";
@@ -85,6 +89,10 @@ interface MonthlySirPanelProps {
   branches: { id: string; name: string; sapCode: string }[];
   branchId: string;
   capabilities: MonthlySirCapabilities;
+  /** Which Upload P-COUNT buttons show: Scheduled (promodiser) and Not Scheduled (TL). */
+  uploadKinds?: PcountUploadKindAccess;
+  /** Scheduled upload is closed on this Manila calendar day. */
+  scheduledUploadClosed?: boolean;
   initialAllowance?: PcountUploadAllowance | null;
   initialAllowanceBranchId?: string;
   initialOpenPcountBlocker?: OpenPcountBlockerSummary | null;
@@ -143,6 +151,8 @@ export function MonthlySirPanel({
   branches,
   branchId,
   capabilities,
+  uploadKinds = { scheduled: true, nonScheduled: false },
+  scheduledUploadClosed = false,
   initialAllowance = null,
   initialAllowanceBranchId = "",
   initialOpenPcountBlocker = null,
@@ -172,6 +182,7 @@ export function MonthlySirPanel({
   const [reviewRow, setReviewRow] = useState<MonthlySirRow | null>(null);
   const [remarks, setRemarks] = useState("");
   const [uploadRow, setUploadRow] = useState<MonthlySirRow | null>(null);
+  const [uploadKind, setUploadKind] = useState<PcountUploadKind>("scheduled");
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<UploadPreview | null>(null);
   const [downloadKind, setDownloadKind] = useState<DownloadKind>(null);
@@ -193,8 +204,6 @@ export function MonthlySirPanel({
   const { canUpload } = capabilities;
   const canDirectUpload = allowanceForBranch?.canDirectUpload ?? false;
   const startMode = canDirectUpload ? "direct" : "request";
-  const psUploadClosed =
-    allowanceForBranch?.role === "ps" && !allowanceForBranch.canDirectUpload;
   const summary = summaryProp ?? requests.summary ?? EMPTY_MONTHLY_SIR_SUMMARY;
   const openRow = detailRow
     ? requests.items.find((item) => item.id === detailRow.id) ?? detailRow
@@ -443,6 +452,7 @@ export function MonthlySirPanel({
     startTransition(async () => {
       const formData = new FormData();
       formData.set("requestId", uploadRow.id);
+      formData.set("kind", uploadKind);
       formData.set("file", uploadFile);
       const result = await previewMonthlySirUploadAction(formData);
       if ("error" in result) {
@@ -462,6 +472,7 @@ export function MonthlySirPanel({
     startTransition(async () => {
       const formData = new FormData();
       formData.set("requestId", uploadRow.id);
+      formData.set("kind", uploadKind);
       formData.set("file", uploadFile);
       const result = await applyMonthlySirUploadAction(formData);
       if ("error" in result) {
@@ -474,6 +485,13 @@ export function MonthlySirPanel({
       setPreview(null);
       router.refresh();
     });
+  }
+
+  function openUpload(row: MonthlySirRow, kind: PcountUploadKind) {
+    setUploadKind(kind);
+    setUploadFile(null);
+    setPreview(null);
+    setUploadRow(row);
   }
 
   const pageSize = parseTablePageSize(requests.limit);
@@ -543,12 +561,13 @@ export function MonthlySirPanel({
             target={quickTarget}
             capabilities={capabilities}
             canViewReports={canViewReports}
-            psUploadClosed={psUploadClosed}
-            uploadClosedMessage={allowanceForBranch?.message ?? undefined}
+            uploadKinds={uploadKinds}
+            scheduledUploadClosed={scheduledUploadClosed}
+            uploadClosedMessage={PS_PCOUNT_UPLOAD_CLOSED_MESSAGE}
             downloadKind={downloadKind}
             onDownloadTemplate={downloadTemplate}
             onScan={openScan}
-            onUpload={setUploadRow}
+            onUpload={openUpload}
           />
         }
       />
@@ -587,8 +606,9 @@ export function MonthlySirPanel({
       <MonthlySirDetailsSheet
         row={openRow}
         capabilities={capabilities}
-        psUploadClosed={psUploadClosed}
-        uploadClosedMessage={allowanceForBranch?.message ?? undefined}
+        uploadKinds={uploadKinds}
+        scheduledUploadClosed={scheduledUploadClosed}
+        uploadClosedMessage={PS_PCOUNT_UPLOAD_CLOSED_MESSAGE}
         downloadKind={downloadKind}
         onOpenChange={(open) => {
           if (!open) setDetailRow(null);
@@ -596,7 +616,7 @@ export function MonthlySirPanel({
         onReview={setReviewRow}
         onDownloadTemplate={downloadTemplate}
         onScan={openScan}
-        onUpload={setUploadRow}
+        onUpload={openUpload}
         onGenerateVariance={generateVariance}
       />
 
@@ -733,8 +753,11 @@ export function MonthlySirPanel({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Upload P-COUNT file</DialogTitle>
+            <DialogTitle>{PCOUNT_UPLOAD_KIND_LABEL[uploadKind]}</DialogTitle>
             <DialogDescription>
+              {uploadKind === "scheduled"
+                ? "Saved as the promodiser count (P.COUNT/SIR columns in the inventory report). "
+                : "Saved as the Team Leader count (TL P.COUNT/SIR columns in the inventory report). "}
               Preview checks that each P-Count is an inventory status. For Transfer is saved as FTR. Excel and CSV files are accepted. Serials that are not in the system yet are still accepted.
             </DialogDescription>
           </DialogHeader>

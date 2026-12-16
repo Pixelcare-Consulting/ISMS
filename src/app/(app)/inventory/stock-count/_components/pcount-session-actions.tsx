@@ -11,6 +11,10 @@ import {
   previewMonthlySirUploadAction,
 } from "@/features/monthly-sir/actions/monthly-sir.actions";
 import type { MonthlySirCapabilities } from "@/features/monthly-sir/constants/monthly-sir-permissions";
+import {
+  PCOUNT_UPLOAD_KIND_LABEL,
+  type PcountUploadKind,
+} from "@/features/monthly-sir/lib/pcount-upload-allowance";
 import { STOCK_COUNT_PERMISSION_MESSAGE } from "@/features/stock-audit/constants/stock-count-permissions";
 import { Button } from "@/components/ui/button";
 import {
@@ -93,6 +97,8 @@ export function PcountSessionActions({
   const [uploadPending, startUpload] = useTransition();
   const [downloading, setDownloading] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
+  // Set by whichever upload button opens the dialog. The toolbar buttons are hidden for now.
+  const [uploadKind] = useState<PcountUploadKind>("scheduled");
   const [fileKey, setFileKey] = useState(0);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<UploadPreview | null>(null);
@@ -142,6 +148,7 @@ export function PcountSessionActions({
     startUpload(async () => {
       const formData = new FormData();
       formData.set("requestId", requestId);
+      formData.set("kind", uploadKind);
       formData.set("file", uploadFile);
       const result = await previewMonthlySirUploadAction(formData);
       if ("error" in result) {
@@ -165,6 +172,7 @@ export function PcountSessionActions({
     startUpload(async () => {
       const formData = new FormData();
       formData.set("requestId", requestId);
+      formData.set("kind", uploadKind);
       formData.set("file", uploadFile);
       const result = await applyMonthlySirUploadAction(formData);
       if ("error" in result) {
@@ -271,7 +279,7 @@ export function PcountSessionActions({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Upload P-Count</DialogTitle>
+            <DialogTitle>{PCOUNT_UPLOAD_KIND_LABEL[uploadKind]}</DialogTitle>
             <DialogDescription>
               Preview checks that each P-Count is an inventory status. For Transfer is saved as
               FTR. Excel and CSV files are accepted.

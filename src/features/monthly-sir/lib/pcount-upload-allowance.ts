@@ -195,6 +195,76 @@ export function resolvePcountAllowanceRole(
   return "none";
 }
 
+/**
+ * Upload P-COUNT button. `scheduled` is the promodiser button (calendar days) and fills
+ * the report's P.COUNT/SIR columns. `non_scheduled` is the Team Leader button and fills
+ * the TL P.COUNT/SIR columns.
+ */
+export type PcountUploadKind = "scheduled" | "non_scheduled";
+
+export const PCOUNT_UPLOAD_KINDS = ["scheduled", "non_scheduled"] as const;
+
+export const PCOUNT_UPLOAD_KIND_LABEL: Record<PcountUploadKind, string> = {
+  scheduled: "Upload P-COUNT (Scheduled)",
+  non_scheduled: "Upload P-COUNT (Not Scheduled)",
+};
+
+export interface PcountUploadKindAccess {
+  /** Holds the Scheduled button (upload on scheduled days, or full inventory access). */
+  scheduled: boolean;
+  /** Holds the Not Scheduled button (upload with free slots, or full inventory access). */
+  nonScheduled: boolean;
+}
+
+/** Which Upload P-COUNT buttons these permissions show. */
+export function resolvePcountUploadKindAccess(
+  permissions: readonly string[] | undefined,
+  options?: { unrestricted?: boolean },
+): PcountUploadKindAccess {
+  const manage =
+    Boolean(options?.unrestricted) || (permissions?.includes("inventory.manage") ?? false);
+  return {
+    scheduled: manage || (permissions?.includes(PCOUNT_UPLOAD_SCHEDULED) ?? false),
+    nonScheduled: manage || (permissions?.includes(PCOUNT_UPLOAD_SLOTS) ?? false),
+  };
+}
+
+export const PCOUNT_UPLOAD_KIND_DENIED_MESSAGE: Record<PcountUploadKind, string> = {
+  scheduled: "You cannot use the Scheduled P-COUNT upload. Use Upload P-COUNT (Not Scheduled).",
+  non_scheduled:
+    "You cannot use the Not Scheduled P-COUNT upload. Use Upload P-COUNT (Scheduled).",
+};
+
+/**
+ * Throws when the caller may not use this upload button today. Scheduled follows the
+ * Manila calendar days (full inventory access skips the calendar). Not Scheduled has
+ * no calendar.
+ */
+export function assertPcountUploadKindAllowed(input: {
+  kind: PcountUploadKind;
+  permissions: readonly string[] | undefined;
+  unrestricted: boolean;
+  year: number;
+  month: number;
+  day: number;
+}): void {
+  const access = resolvePcountUploadKindAccess(input.permissions, {
+    unrestricted: input.unrestricted,
+  });
+  if (input.kind === "non_scheduled") {
+    if (!access.nonScheduled) throw new Error(PCOUNT_UPLOAD_KIND_DENIED_MESSAGE.non_scheduled);
+    return;
+  }
+  if (!access.scheduled) throw new Error(PCOUNT_UPLOAD_KIND_DENIED_MESSAGE.scheduled);
+  const role = resolvePcountAllowanceRole(input.permissions, {
+    unrestricted: input.unrestricted,
+  });
+  if (role === "unlimited") return;
+  if (!isPsPcountUploadDay(input.year, input.month, input.day)) {
+    throw new Error(PS_PCOUNT_UPLOAD_CLOSED_MESSAGE);
+  }
+}
+
 function unlimitedAllowance(): PcountUploadAllowance {
   return {
     role: "unlimited",
