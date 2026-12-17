@@ -251,8 +251,8 @@ export const orderRepository = {
   async listTeamLeadersByBranch(
     tenantId: string,
     branchIds: readonly string[],
-  ): Promise<Map<string, { id: string; name: string }[]>> {
-    const byBranch = new Map<string, { id: string; name: string }[]>();
+  ): Promise<Map<string, { id: string; name: string; email: string }[]>> {
+    const byBranch = new Map<string, { id: string; name: string; email: string }[]>();
     const ids = [...new Set(branchIds)];
     if (ids.length === 0) return byBranch;
 
@@ -300,7 +300,7 @@ export const orderRepository = {
     });
 
     for (const user of users) {
-      const leader = { id: user.id, name: user.name.trim() || user.email };
+      const leader = { id: user.id, name: user.name.trim() || user.email, email: user.email };
       const covered = new Set<string>();
       for (const aor of user.aors) {
         if (aor.branchId && ids.includes(aor.branchId)) covered.add(aor.branchId);

@@ -18,3 +18,18 @@ export async function loadReturnTeamLeaderNames(
     ]),
   );
 }
+
+/**
+ * The ATR/ODRF "Attn": the email of the Team Leader assigned to the branch (same AOR rules),
+ * comma-separated when several cover it. Null when the branch has none.
+ */
+export async function loadBranchTeamLeaderEmails(
+  tenantId: string,
+  branchId: string,
+): Promise<string | null> {
+  const leadersByBranch = await orderRepository.listTeamLeadersByBranch(tenantId, [branchId]);
+  const emails = (leadersByBranch.get(branchId) ?? [])
+    .map((leader) => leader.email.trim())
+    .filter(Boolean);
+  return emails.length > 0 ? emails.join(", ") : null;
+}

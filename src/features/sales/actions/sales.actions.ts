@@ -49,7 +49,10 @@ import {
 import { salesRepository } from "@/features/sales/repositories/sales.repository";
 import { salesKpiService } from "@/features/sales/services/sales-kpi.service";
 import { parseReturnRequestStatus } from "@/features/returns/services/returns-kpi.service";
-import { loadReturnTeamLeaderNames } from "@/features/returns/services/return-team-leaders";
+import {
+  loadBranchTeamLeaderEmails,
+  loadReturnTeamLeaderNames,
+} from "@/features/returns/services/return-team-leaders";
 import { toSaleDetailsPayload } from "@/features/sales/services/sale-details-payload";
 import {
   saleLineModelText,
@@ -1443,10 +1446,13 @@ export async function requestReturnAction(
   // Best-effort ATR/ODRF PDF — return still succeeds if PDF generation fails.
   let atrOdrfPdfPath: string | null = null;
   try {
-    const requester = await prisma.user.findFirst({
-      where: { id: session.user.id },
-      select: { name: true, email: true },
-    });
+    const [requester, teamLeaderEmails] = await Promise.all([
+      prisma.user.findFirst({
+        where: { id: session.user.id },
+        select: { name: true, email: true },
+      }),
+      loadBranchTeamLeaderEmails(session.user.tenantId, sale.branchId),
+    ]);
 
     const sequence = await atrOdrfSequence({
       tenantId: session.user.tenantId,
@@ -1464,7 +1470,7 @@ export async function requestReturnAction(
         issuedAt: created.createdAt,
         branchName: sale.branch.name,
         branchAddress: sale.branch.address,
-        attention: personWithEmail(requester?.name, requesterEmail),
+        attention: teamLeaderEmails ?? personWithEmail(requester?.name, requesterEmail),
         customerName: sale.customerName,
         customerContactNo: sale.contactNo,
         authorizedReceiver: sale.customerName,
