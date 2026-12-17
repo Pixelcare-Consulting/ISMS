@@ -208,6 +208,56 @@ describe("order type follows the lines that are saved", () => {
     );
   });
 
+  it("saves Special without a Max Qty check when an Additional item at quantity 0 is on the sheet", async () => {
+    await orderService.create("tenant-1", "user-1", {
+      branchId: "branch-1",
+      orderType: "special",
+      brandId: "brand-1",
+      hasFullAccess: true,
+      canCreateManual: true,
+      additionalItemOnSheet: true,
+      details: savedLines("model-on"),
+    });
+
+    expect(createOrder).toHaveBeenCalledWith(
+      "tenant-1",
+      expect.objectContaining({ orderType: "special" }),
+    );
+    expect(validateOrderLines).toHaveBeenCalledWith(
+      "tenant-1",
+      "branch-1",
+      "special",
+      savedLines("model-on"),
+    );
+  });
+
+  it("keeps Special on edit when an extra item at quantity 0 is on the sheet", async () => {
+    findById.mockResolvedValue({
+      id: "order-1",
+      orderNumber: "SO-9",
+      orderType: "manual",
+      status: "pending_sp",
+      branchId: "branch-1",
+      notes: null,
+      branch: { name: "Makati" },
+      details: [],
+    });
+
+    await orderService.updateLines("tenant-1", "user-1", "order-1", {
+      hasFullAccess: true,
+      canCreateManual: true,
+      additionalItemOnSheet: true,
+      details: savedLines("model-on"),
+    });
+
+    expect(validateOrderLines).toHaveBeenCalledWith(
+      "tenant-1",
+      "branch-1",
+      "special",
+      savedLines("model-on"),
+    );
+  });
+
   it("stays Special without the generated note when a special-only creator saves shelf-plan lines", async () => {
     await orderService.create("tenant-1", "user-1", {
       branchId: "branch-1",

@@ -476,6 +476,8 @@ export async function createOrderAction(input: {
     remarks?: string | null;
     additionalItem?: boolean;
   }[];
+  /** An Additional item is on the sheet, even one at quantity 0 that is not saved as a line. */
+  additionalItemOnSheet?: boolean;
 }) {
   const session = await requireOrderTypePermission(input.orderType, "create");
   // Additional item makes the order Special, so it counts only for someone who can create one.
@@ -487,6 +489,7 @@ export async function createOrderAction(input: {
         ...line,
         additionalItem: canCreateSpecial && line.additionalItem === true,
       })),
+      additionalItemOnSheet: canCreateSpecial && input.additionalItemOnSheet === true,
       hasFullAccess: hasFullOrderAccess(session.user.permissions),
       canCreateManual: hasOrderPermission(session.user.permissions, "manual", "create"),
     });
@@ -593,6 +596,8 @@ export async function updateOrderAction(
       /** Added or put back through Additional item on Edit Order. */
       additionalItem?: boolean;
     }[];
+    /** An extra item is on the sheet, even one at quantity 0 that is not saved as a line. */
+    additionalItemOnSheet?: boolean;
   },
 ) {
   const session = await requireAuth();
@@ -615,14 +620,13 @@ export async function updateOrderAction(
   ) {
     redirect("/dashboard?error=forbidden");
   }
+  const canCreateSpecial = hasOrderPermission(session.user.permissions, "special", "create");
   try {
     const updated = await orderService.updateLines(session.user.tenantId, session.user.id, orderId, {
       hasFullAccess: hasFullOrderAccess(session.user.permissions),
       canCreateManual: hasOrderPermission(session.user.permissions, "manual", "create"),
-      details: editedOrderLines(
-        input.details,
-        hasOrderPermission(session.user.permissions, "special", "create"),
-      ),
+      details: editedOrderLines(input.details, canCreateSpecial),
+      additionalItemOnSheet: canCreateSpecial && input.additionalItemOnSheet === true,
     });
     revalidateOrderPaths(existing.orderType);
     if (updated.orderType !== existing.orderType) revalidateOrderPaths(updated.orderType);

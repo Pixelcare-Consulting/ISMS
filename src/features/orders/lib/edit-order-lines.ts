@@ -73,17 +73,15 @@ export function editOrderLines(
 
 /**
  * True while a model added through Additional item on this page (a new one, or one put
- * back after it was removed) is still on the order with a quantity of at least 1.
+ * back after it was removed) is still on the sheet, whatever its quantity. Removing it
+ * again ends it.
  */
 export function editOrderHasNewExtraItem(input: {
   extraIds: ReadonlySet<string>;
   removedIds: ReadonlySet<string>;
-  drafts: Readonly<Record<string, { requestedQty: number } | undefined>>;
 }): boolean {
   for (const modelId of input.extraIds) {
-    if (input.removedIds.has(modelId)) continue;
-    const qty = input.drafts[modelId]?.requestedQty ?? 0;
-    if (Number.isFinite(qty) && qty >= 1) return true;
+    if (!input.removedIds.has(modelId)) return true;
   }
   return false;
 }
