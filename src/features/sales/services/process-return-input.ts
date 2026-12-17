@@ -85,7 +85,7 @@ export async function loadProcessReturnLookups(tenantId: string): Promise<Proces
     models: models.map((m) => ({ id: m.id, name: modelOptionLabel(m) })),
     warehouseLocations: warehouseLocations.map((loc) => ({
       id: loc.id,
-      name: [loc.warehouse.code || loc.warehouse.name, loc.code || loc.name]
+      name: [loc.warehouse.name || loc.warehouse.code, loc.name || loc.code]
         .filter(Boolean)
         .join(" · "),
     })),
