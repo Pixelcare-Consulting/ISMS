@@ -21,6 +21,8 @@ export const SC_LOGISTICS_CREATE = "service_centers.logistics.create";
 export const SC_LOGISTICS_MANAGE = "service_centers.logistics.manage";
 /** Service center pull-out Approve and Reject. */
 export const SC_LOGISTICS_APPROVE = "service_centers.logistics.approve";
+/** Edit the free-text remarks on a service center delivery, at any stage. */
+export const SC_LOGISTICS_REMARKS = "service_centers.logistics.remarks";
 export const SC_MANAGE = "service_centers.manage";
 /**
  * Finish a Service Return / Replacement the CSR sent to a service center (Process V-b):
@@ -65,6 +67,7 @@ export const SC_LOGISTICS_ACTION_CAPABILITIES = {
   /** Check SAP now on Deliveries: DRs copied from SC Sales Orders become SC deliveries. */
   canCheckSap: [SC_LOGISTICS_CREATE, SC_LOGISTICS_MANAGE],
   canApprovePullout: SC_LOGISTICS_APPROVE,
+  canEditDeliveryRemarks: SC_LOGISTICS_REMARKS,
 } as const;
 
 export type ScLogisticsActionCapabilities = ResolvedCapabilities<

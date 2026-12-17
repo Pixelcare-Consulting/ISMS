@@ -241,10 +241,11 @@ export function EditOrderForm({
     () => new Set([...additionalIds, ...restoredIds]),
     [additionalIds, restoredIds],
   );
-  // An extra item makes the order Special: no suggestion cap here and no Max Qty on save.
+  // An extra item on the sheet makes the order Special, even at quantity 0: no suggestion
+  // cap here and no Max Qty on save.
   const hasNewExtraItem = useMemo(
-    () => editOrderHasNewExtraItem({ extraIds, removedIds: new Set(removedIds), drafts }),
-    [drafts, extraIds, removedIds],
+    () => editOrderHasNewExtraItem({ extraIds, removedIds: new Set(removedIds) }),
+    [extraIds, removedIds],
   );
   const projectionType = editSheetOrderType(order.orderType, hasNewExtraItem);
   const projectedLines = useMemo(
@@ -355,6 +356,8 @@ export function EditOrderForm({
           remarks: line.remarks,
           additionalItem: line.additionalItem,
         })),
+        // A quantity-0 extra item is not saved as a line but still makes the order Special.
+        additionalItemOnSheet: hasNewExtraItem,
       });
       if (result.error) {
         saveStarted.current = false;

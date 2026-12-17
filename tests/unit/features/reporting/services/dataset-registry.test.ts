@@ -2,6 +2,9 @@ jest.mock("@/lib/auth/permissions", () => ({
   hasPermission: (permissions: string[] | undefined, permission: string) => permissions?.includes(permission) ?? false,
 }));
 jest.mock("@/lib/aor/scope", () => ({ getUserBranchIds: jest.fn() }));
+jest.mock("@/features/branches/services/branch.service", () => ({
+  branchService: { listBranches: jest.fn() },
+}));
 jest.mock("@/features/reports/services/sales-report.service", () => ({
   salesReportService: { listRows: jest.fn() },
 }));
@@ -43,6 +46,7 @@ import {
 } from "@/features/reporting/services/dataset-registry";
 import { stockAuditService } from "@/features/stock-audit/services/stock-audit.service";
 import { getUserBranchIds } from "@/lib/aor/scope";
+import { branchService } from "@/features/branches/services/branch.service";
 
 const branchIds = getUserBranchIds as jest.Mock;
 const listTransfers = transferReportService.listRows as jest.Mock;
@@ -99,7 +103,22 @@ describe("dataset branch scope", () => {
   it("rejects a branch outside the caller's AOR", async () => {
     branchIds.mockResolvedValue(["b1"]);
     await expect(loadDataset("transfers", ctx(["reports.view"]), { branchId: "b2" })).rejects.toThrow(
-      "Branch is outside your assigned area",
+      "Dealer or branch is outside your assigned area",
+    );
+  });
+
+  it("narrows to a dealer's branches inside the AOR, and refuses a dealer outside it", async () => {
+    branchIds.mockResolvedValue(["b1", "b2"]);
+    (branchService.listBranches as jest.Mock).mockResolvedValue([
+      { id: "b1", dealer: { id: "d1" } },
+      { id: "b2", dealer: { id: "d2" } },
+      { id: "b3", dealer: { id: "d1" } },
+    ]);
+    listTransfers.mockResolvedValue([]);
+    await loadDataset("transfers", ctx(["reports.view"]), { dealerId: "d1" });
+    expect(listTransfers).toHaveBeenCalledWith("t1", expect.objectContaining({ branchIds: ["b1"] }));
+    await expect(loadDataset("transfers", ctx(["reports.view"]), { dealerId: "d9" })).rejects.toBeInstanceOf(
+      DatasetAccessError,
     );
   });
 

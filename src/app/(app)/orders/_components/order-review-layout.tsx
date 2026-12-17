@@ -4,6 +4,7 @@ import type { BranchOrderType } from "@prisma/client";
 import { useMemo, useState } from "react";
 
 import { OrderApprovalTimeline } from "@/app/(app)/orders/_components/order-approval-timeline";
+import type { OrderEditEvent } from "@/features/orders/lib/order-edit-history";
 import type { OrderRecordLine } from "@/app/(app)/orders/_components/order-history-sections";
 import {
   OrderWorksheet,
@@ -62,6 +63,7 @@ export function OrderReviewLayout({
   createdAt,
   deliveryDueLabel,
   approvalLevels,
+  edits,
   lines,
   snapshot,
   worksheet,
@@ -72,6 +74,7 @@ export function OrderReviewLayout({
   createdAt: string | null;
   deliveryDueLabel: string | null;
   approvalLevels: readonly ApprovalTimelineSource[];
+  edits: readonly OrderEditEvent[];
   lines: readonly OrderRecordLine[];
   snapshot: OrderCreationSnapshot | null;
   worksheet: OrderReviewLayoutWorksheet;
@@ -162,6 +165,7 @@ export function OrderReviewLayout({
               id="order-record-review-history-list"
               orderType={orderType}
               levels={approvalLevels}
+              edits={edits}
             />
           </div>
         </aside>

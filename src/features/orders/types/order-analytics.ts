@@ -4,6 +4,7 @@ import type {
   ResolvedOrderModeOfPayment,
 } from "@/features/orders/constants/order-sap-doc-type";
 import type { OrderCreationSnapshot } from "@/features/orders/lib/order-creation-snapshot";
+import type { OrderEditEvent } from "@/features/orders/lib/order-edit-history";
 
 /** Off-planogram shelf gap. Em dash, matching the worksheet contract. */
 export const OFF_PLANOGRAM_SUGGESTION_REASON = "N/A\u2014outside planogram";
@@ -299,4 +300,6 @@ export interface OrderHistoryDetail extends Omit<OrderHistoryRow, "lines" | "sta
   canCancel: boolean;
   /** Review figures saved as lines joined the order. Null on older orders. */
   creationSnapshot: OrderCreationSnapshot | null;
+  /** Line edits made while the order waited for approval, oldest first. */
+  edits: OrderEditEvent[];
 }

@@ -2,8 +2,17 @@ jest.mock("@/lib/auth/permissions", () => ({
   hasPermission: (permissions: string[] | undefined, permission: string) => permissions?.includes(permission) ?? false,
 }));
 jest.mock("@/lib/aor/scope", () => ({ getUserBranchIds: jest.fn() }));
+jest.mock("@/features/branches/services/branch.service", () => ({
+  branchService: { listBranches: jest.fn() },
+}));
 
-import { narrowBranchScope, resolveReportBranchScope } from "@/features/reports/lib/report-branch-scope";
+import { branchService } from "@/features/branches/services/branch.service";
+import {
+  narrowBranchScope,
+  narrowDealerScope,
+  narrowReportScope,
+  resolveReportBranchScope,
+} from "@/features/reports/lib/report-branch-scope";
 import { getUserBranchIds } from "@/lib/aor/scope";
 
 const aor = getUserBranchIds as jest.Mock;
@@ -61,5 +70,55 @@ describe("narrowBranchScope", () => {
   it("rejects a branch outside the scope", () => {
     expect(narrowBranchScope(["b1"], "b2")).toBeNull();
     expect(narrowBranchScope([], "b1")).toBeNull();
+  });
+});
+
+const branchRefs = [
+  { id: "b1", dealerId: "d1" },
+  { id: "b2", dealerId: "d1" },
+  { id: "b3", dealerId: "d2" },
+  { id: "b4", dealerId: null },
+];
+
+describe("narrowDealerScope", () => {
+  it("keeps the scope when no dealer is picked", () => {
+    expect(narrowDealerScope(["b1"], branchRefs, undefined)).toEqual(["b1"]);
+    expect(narrowDealerScope(undefined, branchRefs, undefined)).toBeUndefined();
+  });
+
+  it("narrows to the dealer's branches inside the scope", () => {
+    expect(narrowDealerScope(undefined, branchRefs, "d1")).toEqual(["b1", "b2"]);
+    expect(narrowDealerScope(["b2", "b3"], branchRefs, "d1")).toEqual(["b2"]);
+  });
+
+  it("rejects a dealer with no branch inside the scope", () => {
+    expect(narrowDealerScope(["b3"], branchRefs, "d1")).toBeNull();
+    expect(narrowDealerScope(undefined, branchRefs, "d9")).toBeNull();
+  });
+});
+
+describe("narrowReportScope", () => {
+  const listBranches = branchService.listBranches as jest.Mock;
+
+  beforeEach(() => {
+    listBranches.mockReset();
+    listBranches.mockResolvedValue(
+      branchRefs.map((ref) => ({ id: ref.id, dealer: ref.dealerId ? { id: ref.dealerId } : null })),
+    );
+  });
+
+  it("skips loading branches when no dealer is picked", async () => {
+    await expect(narrowReportScope("t1", ["b1", "b2"], { branchId: "b2" })).resolves.toEqual(["b2"]);
+    expect(listBranches).not.toHaveBeenCalled();
+  });
+
+  it("narrows by dealer, then by branch", async () => {
+    await expect(narrowReportScope("t1", undefined, { dealerId: "d1" })).resolves.toEqual(["b1", "b2"]);
+    await expect(narrowReportScope("t1", undefined, { dealerId: "d1", branchId: "b2" })).resolves.toEqual(["b2"]);
+  });
+
+  it("rejects a branch that is not the dealer's, or a dealer outside the scope", async () => {
+    await expect(narrowReportScope("t1", undefined, { dealerId: "d1", branchId: "b3" })).resolves.toBeNull();
+    await expect(narrowReportScope("t1", ["b3"], { dealerId: "d1" })).resolves.toBeNull();
   });
 });

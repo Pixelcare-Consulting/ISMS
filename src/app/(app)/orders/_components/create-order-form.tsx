@@ -53,7 +53,7 @@ import {
   listSpecialOrderModelsAction,
 } from "@/features/orders/actions/order-worksheet.actions";
 import { BRANCH_ORDER_TYPE_LABELS } from "@/features/orders/constants/order-status";
-import { createOrderHasOffPlanQuantity } from "@/features/orders/lib/create-order-special";
+import { createOrderHasAdditionalItem } from "@/features/orders/lib/create-order-special";
 import { buildOrderCreateDetails } from "@/features/orders/lib/order-create-details";
 import {
   branchDealer,
@@ -281,11 +281,11 @@ export function CreateOrderForm({
     }
     return brands;
   }, [catalog, worksheet]);
-  // Off-plan lines of this brand that are still on the sheet with a quantity of at least 1.
-  // Quantity 0 or a removed line does not keep the order Special. Other brands do not.
+  // An Additional item of this brand on the sheet makes the order Special, even at
+  // quantity 0. Removing it ends that. Other brands do not count.
   const hasAdditionalItem = useMemo(
     () =>
-      createOrderHasOffPlanQuantity({
+      createOrderHasAdditionalItem({
         activeBrandId,
         removedIds,
         sheetLines,
@@ -762,6 +762,8 @@ export function CreateOrderForm({
         attachments:
           attachments.length > 0 ? attachments.map((file) => file.path) : undefined,
         details: createDetails,
+        // A quantity-0 Additional item is not saved as a line but still makes the order Special.
+        additionalItemOnSheet: hasAdditionalItem,
       });
       const waitMs = CREATE_ORDER_MIN_LOADING_MS - (Date.now() - started);
       if (waitMs > 0) await delay(waitMs);

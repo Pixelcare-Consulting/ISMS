@@ -81,6 +81,32 @@ export const auditLogRepository = {
     });
   },
 
+  /** Rows of the given actions on these entities, oldest first, with the acting user. */
+  async listForEntities(input: {
+    tenantId: string;
+    entityType: string;
+    entityIds: readonly string[];
+    actions: readonly string[];
+  }) {
+    if (input.entityIds.length === 0 || input.actions.length === 0) return [];
+    return prisma.auditLog.findMany({
+      where: {
+        tenantId: input.tenantId,
+        entityType: input.entityType,
+        entityId: { in: [...input.entityIds] },
+        action: { in: [...input.actions] },
+      },
+      orderBy: { createdAt: "asc" },
+      select: {
+        entityId: true,
+        action: true,
+        createdAt: true,
+        metadata: true,
+        user: { select: { name: true, email: true } },
+      },
+    });
+  },
+
   async listByTenant(tenantId: string, limit = 50) {
     return prisma.auditLog.findMany({
       where: { tenantId },

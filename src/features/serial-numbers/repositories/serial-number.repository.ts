@@ -53,6 +53,7 @@ const serialTraceabilityInclude = {
       id: true,
       createdAt: true,
       updatedAt: true,
+      updatedBy: { select: { name: true, email: true } },
       branch: {
         select: {
           id: true,
@@ -111,6 +112,7 @@ const serialTraceabilityInclude = {
           createdAt: true,
           transactionDate: true,
           customerName: true,
+          createdBy: { select: { name: true, email: true } },
           branch: { select: { id: true, name: true, sapCode: true } },
           // Every request on the sale; the service keeps the ones covering this line.
           returnRequests: {
@@ -122,6 +124,7 @@ const serialTraceabilityInclude = {
               actionType: true,
               saleDetailId: true,
               documentType: { select: { name: true } },
+              requestedBy: { select: { name: true, email: true } },
             },
           },
         },
@@ -134,6 +137,7 @@ const serialTraceabilityInclude = {
       id: true,
       decision: true,
       decidedAt: true,
+      decidedBy: { select: { name: true, email: true } },
       remarks: true,
       requestRemarks: true,
       transfer: {
@@ -143,6 +147,7 @@ const serialTraceabilityInclude = {
           rsNo: true,
           drNo: true,
           createdAt: true,
+          createdBy: { select: { name: true, email: true } },
           fromBranch: { select: { id: true, name: true, sapCode: true } },
           toBranch: { select: { id: true, name: true, sapCode: true } },
           statusCode: { select: { code: true, name: true, color: true } },
@@ -155,8 +160,10 @@ const serialTraceabilityInclude = {
     select: {
       id: true,
       receivedAt: true,
+      receivedBy: { select: { name: true, email: true } },
       receivedLocation: { select: { code: true } },
       rejectedAt: true,
+      rejectedBy: { select: { name: true, email: true } },
       rejectionRemarks: true,
       priorStatusCode: { select: { code: true } },
       pullout: {
@@ -164,6 +171,7 @@ const serialTraceabilityInclude = {
           id: true,
           pulloutNo: true,
           createdAt: true,
+          createdBy: { select: { name: true, email: true } },
           branch: { select: { id: true, name: true, sapCode: true } },
           warehouse: { select: { id: true, code: true, name: true } },
           statusCode: { select: { code: true, name: true, color: true } },
@@ -202,11 +210,13 @@ const serialTraceabilityInclude = {
       id: true,
       status: true,
       countedAt: true,
+      countedBy: { select: { name: true, email: true } },
       session: {
         select: {
           id: true,
           sessionNo: true,
           createdAt: true,
+          createdBy: { select: { name: true, email: true } },
           branch: { select: { id: true, name: true, sapCode: true } },
         },
       },
@@ -232,6 +242,7 @@ const serialTraceabilityInclude = {
       details: true,
       status: true,
       createdAt: true,
+      createdBy: { select: { name: true, email: true } },
     },
   },
 } satisfies Prisma.SerialNumberInclude;

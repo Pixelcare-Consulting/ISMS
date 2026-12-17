@@ -15,6 +15,7 @@ function caps(
     canApproveTl: false,
     canRejectTransfer: false,
     canAcceptDelivery: false,
+    canEditDeliveryRemarks: false,
     canRequestDeliveryReturn: false,
     canApproveDeliveryReturn: false,
     canCreateDeliveryTransfer: false,

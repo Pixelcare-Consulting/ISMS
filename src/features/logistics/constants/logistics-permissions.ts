@@ -17,6 +17,8 @@ export const LOGISTICS_CREATE = "logistics.create";
 export const LOGISTICS_MANAGE = "logistics.manage";
 export const LOGISTICS_DELIVERY_DISPATCH = "logistics.delivery.dispatch";
 export const LOGISTICS_DELIVERY_RECEIVE = "logistics.delivery.receive";
+/** Edit the free-text remarks on a branch delivery, at any stage. */
+export const LOGISTICS_DELIVERY_REMARKS = "logistics.delivery.remarks";
 export const LOGISTICS_DELIVERY_RETURN_REQUEST = "logistics.delivery_return.request";
 export const LOGISTICS_DELIVERY_RETURN_APPROVE = "logistics.delivery_return.approve";
 /** Opens Transfers read only. Each button keeps its own checkbox. */
@@ -102,6 +104,7 @@ export const LOGISTICS_ACTION_CAPABILITIES = {
   canRejectTransfer: TRANSFER_PAGE_APPROVE_PERMISSIONS,
   canDispatch: LOGISTICS_DELIVERY_DISPATCH,
   canAcceptDelivery: DELIVERY_RECEIVE_PERMISSIONS,
+  canEditDeliveryRemarks: LOGISTICS_DELIVERY_REMARKS,
   canRequestDeliveryReturn: LOGISTICS_DELIVERY_RETURN_REQUEST,
   canApproveDeliveryReturn: LOGISTICS_DELIVERY_RETURN_APPROVE,
   canCreateDeliveryTransfer: LOGISTICS_DELIVERY_TRANSFER_CREATE,

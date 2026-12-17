@@ -74,6 +74,7 @@ import { resolvePagination, toPaginatedResult } from "@/lib/shared/pagination";
 import { resolveDeliveryDueDate } from "@/features/orders/utils/delivery-schedule";
 import { normalizeCreateOrderAttachments } from "@/features/orders/utils/order-attachment-paths";
 import { assertOrderingAllowed } from "@/features/orders/utils/order-window";
+import { listOrderEdits } from "@/features/orders/services/order-edit-history.service";
 import { branchRepository } from "@/features/branches/repositories/branch.repository";
 import { orderingPolicyService } from "@/features/ordering/services/ordering-policy.service";
 import { sendWorkflowEmail } from "@/lib/notifications/workflow-email";
@@ -532,10 +533,16 @@ export const orderService = {
       { ...pagination, status },
       sort,
     );
-    const leadersByBranch = await orderRepository.listTeamLeadersByBranch(
-      tenantId,
-      result.items.map((order) => order.branchId),
-    );
+    const [leadersByBranch, editsByOrder] = await Promise.all([
+      orderRepository.listTeamLeadersByBranch(
+        tenantId,
+        result.items.map((order) => order.branchId),
+      ),
+      listOrderEdits(
+        tenantId,
+        result.items.map((order) => order.id),
+      ),
+    ]);
     const selectedLeaderId = pagination?.teamLeaderId;
     return {
       ...result,
@@ -547,6 +554,7 @@ export const orderService = {
           teamLeaders: selectedLeaderId
             ? leaders.filter((leader) => leader.id === selectedLeaderId)
             : leaders,
+          edits: editsByOrder.get(order.id) ?? [],
         };
       }),
     };
@@ -683,6 +691,11 @@ export const orderService = {
         /** Added through Additional item: the order is Special and Max Qty is not checked. */
         additionalItem?: boolean;
       }[];
+      /**
+       * An Additional item is on the sheet, even one at quantity 0 that is not saved as a
+       * line: the order is Special. The action passes it only for someone who can create one.
+       */
+      additionalItemOnSheet?: boolean;
       /** When false, branch must be in the user's AOR (same scope as list). */
       hasFullAccess?: boolean;
       /**
@@ -712,7 +725,9 @@ export const orderService = {
       orderType = resolveSavedOrderType({
         orderType: data.orderType,
         hasSpecialLine:
-          marked.hasOffPlanogramLine || data.details.some((line) => line.additionalItem),
+          marked.hasOffPlanogramLine ||
+          data.additionalItemOnSheet === true ||
+          data.details.some((line) => line.additionalItem),
         canCreateManual: data.canCreateManual ?? data.orderType === "manual",
       });
       notes = refreshSpecialOrderNote(data.notes, marked.skus);
@@ -823,6 +838,8 @@ export const orderService = {
         remarks?: string | null;
         additionalItem?: boolean;
       }[];
+      /** An extra item is on the Edit Order sheet, even at quantity 0: the order is Special. */
+      additionalItemOnSheet?: boolean;
       /**
        * False when this person cannot create a Manual order.
        * They stay on Special when every saved line is on the shelf plan.
@@ -861,6 +878,7 @@ export const orderService = {
         status: order.status,
         hasSpecialLine:
           marked.hasOffPlanogramLine ||
+          opts.additionalItemOnSheet === true ||
           opts.details.some(
             (line) => line.additionalItem === true || additionalModelIds.has(line.modelId),
           ),
@@ -922,6 +940,8 @@ export const orderService = {
       entityId: orderId,
       metadata: {
         ...orderAuditMetadata(updated),
+        // Read back by the approval history to show what an edit changed.
+        fromType: order.orderType,
         from: order.status,
         to: updated.status,
       },

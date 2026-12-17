@@ -4,11 +4,11 @@ export interface CreateOrderSpecialDraft {
 }
 
 /**
- * True while an extra line of the active brand is still on the sheet with a
- * quantity of at least 1. Quantity 0, or a line that was removed, does not
- * keep the order Special. Other brands do not.
+ * True while a line added through Additional item for the active brand is still on the
+ * sheet, whatever its quantity: an Additional item makes the order Special, so no
+ * planogram line is held to Max Qty. Removing the line ends it. Other brands do not count.
  */
-export function createOrderHasOffPlanQuantity(input: {
+export function createOrderHasAdditionalItem(input: {
   activeBrandId: string;
   removedIds: readonly string[];
   sheetLines: readonly { modelId: string; brandId: string | null }[];
@@ -34,8 +34,7 @@ export function createOrderHasOffPlanQuantity(input: {
     const additional = input.additionalIds.includes(modelId) || Boolean(draft?.additionalItem);
     if (!additional) continue;
     if (!onSheet.has(modelId) && !input.additionalIds.includes(modelId)) continue;
-    const qty = draft?.requestedQty ?? 0;
-    if (Number.isFinite(qty) && qty >= 1) return true;
+    return true;
   }
   return false;
 }

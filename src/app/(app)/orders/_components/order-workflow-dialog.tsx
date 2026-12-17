@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 
 import { OrderApprovalTimeline } from "@/app/(app)/orders/_components/order-approval-timeline";
+import type { OrderEditEvent } from "@/features/orders/lib/order-edit-history";
 import { OrderAttachmentReview } from "@/app/(app)/orders/_components/order-attachment-review";
 import {
   defaultReviewBrandId,
@@ -94,6 +95,8 @@ interface OrderWorkflowDialogProps {
   attachments: readonly string[];
   lines: OrderWorkflowLine[];
   approvalLevels?: readonly ApprovalTimelineSource[];
+  /** Pending-order edits, shown in the approval history. */
+  edits?: readonly OrderEditEvent[];
   status: BranchOrderStatus;
   open: boolean;
   pending?: boolean;
@@ -128,6 +131,7 @@ export function OrderWorkflowDialog({
   attachments,
   lines,
   approvalLevels = [],
+  edits = [],
   status,
   open,
   pending,
@@ -395,6 +399,7 @@ export function OrderWorkflowDialog({
                   id="order-review-history"
                   orderType={orderType}
                   levels={approvalLevels}
+                  edits={edits}
                 />
               </div>
             </aside>

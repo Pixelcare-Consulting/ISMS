@@ -106,23 +106,15 @@ describe("Edit Order page save lines", () => {
 });
 
 describe("extra items on Edit Order", () => {
-  it("counts an extra item that is still on the order with a quantity", () => {
+  it("counts an extra item still on the sheet, even at quantity 0", () => {
     expect(
-      editOrderHasNewExtraItem({
-        extraIds: new Set(["back"]),
-        removedIds: new Set(),
-        drafts: { back: { requestedQty: 9 } },
-      }),
+      editOrderHasNewExtraItem({ extraIds: new Set(["zero"]), removedIds: new Set() }),
     ).toBe(true);
   });
 
-  it("ignores an extra item at quantity 0 or removed again", () => {
+  it("ignores an extra item removed again", () => {
     expect(
-      editOrderHasNewExtraItem({
-        extraIds: new Set(["zero", "gone"]),
-        removedIds: new Set(["gone"]),
-        drafts: { zero: { requestedQty: 0 }, gone: { requestedQty: 4 } },
-      }),
+      editOrderHasNewExtraItem({ extraIds: new Set(["gone"]), removedIds: new Set(["gone"]) }),
     ).toBe(false);
   });
 

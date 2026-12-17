@@ -7,6 +7,7 @@ import { auditService } from "@/features/audit/services/audit.service";
 import {
   LOGISTICS_CREATE,
   LOGISTICS_DELIVERY_DISPATCH,
+  LOGISTICS_DELIVERY_REMARKS,
   DELIVERY_RECEIVE_PERMISSIONS,
   LOGISTICS_DELIVERY_RETURN_APPROVE,
   LOGISTICS_DELIVERY_RETURN_REQUEST,
@@ -84,6 +85,10 @@ import {
   pulloutSchema,
 } from "@/features/logistics/schemas/pullout.schema";
 import { transferLineRemarksSchema } from "@/features/logistics/lib/transfer-line-remarks";
+import {
+  DELIVERY_REMARKS_AUDIT_ACTION,
+  deliveryRemarksSchema,
+} from "@/features/logistics/lib/delivery-remarks";
 import { reasonStatusService } from "@/features/reason-status/services/reason-status.service";
 import { parseKpiStatusParam } from "@/lib/kpi-cards/status-filter";
 import { parseTablePageSize } from "@/components/data-table/table-page-size";
@@ -349,6 +354,35 @@ export async function getDeliveryDetailAction(id: string) {
     return { success: true as const, detail };
   } catch (error) {
     return actionError(error, "Delivery not found");
+  }
+}
+
+/** Saves the delivery's remarks at any stage. Blank clears them. */
+export async function updateDeliveryRemarksAction(deliveryId: string, remarks: unknown) {
+  const session = await requirePermission(LOGISTICS_DELIVERY_REMARKS);
+  const parsed = deliveryRemarksSchema.safeParse(remarks);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the remarks" };
+  try {
+    const { deliveryNo, previous } = await deliveryPostingService.updateRemarks(
+      postingActor(session),
+      deliveryId,
+      parsed.data,
+    );
+    if (previous !== parsed.data) {
+      await auditService.log({
+        tenantId: session.user.tenantId,
+        userId: session.user.id,
+        action: DELIVERY_REMARKS_AUDIT_ACTION,
+        entityType: "BranchDelivery",
+        entityId: deliveryId,
+        metadata: { deliveryNo, previous, remarks: parsed.data },
+      });
+    }
+    // Only the detail page shows remarks.
+    revalidatePath(`/logistics/deliveries/${deliveryId}`);
+    return { success: true as const, remarks: parsed.data };
+  } catch (error) {
+    return actionError(error, "Failed to save the remarks");
   }
 }
 
