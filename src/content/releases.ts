@@ -71,12 +71,23 @@ export const RELEASES: ReleaseNote[] = [
     version: "0.122.4",
     date: "2026-12-17",
     releasedAt: "2026-12-17T11:13:00+08:00",
-    title: "Order edit history, who did each serial step, and Special order fixes",
+    title: "Order edit history, delivery remarks, dealer filter on Sales & Returns, and ATR/ODRF fixes",
     highlights: [
       "An order's approval history now shows each edit made while it waited for approval: who edited it, when, and whether the edit turned it from Manual into Special.",
       "The serial number timeline shows who did each step, such as the sale, the return request or the delivery acceptance.",
+      "Deliveries have a Remarks box you can edit and save at any stage, and the Sales & Returns report can be filtered by dealer.",
     ],
     changes: [
+      {
+        type: "feature",
+        description:
+          "Deliveries: branch and Service Center delivery details have a Remarks box with a Save button, at any stage. Only roles with the new \"Edit remarks\" checkbox (\"Edit delivery remarks\" for Service Center deliveries) can change it; everyone else sees the remarks as read only. Each save shows as \"Remarks updated\" in the delivery history.",
+      },
+      {
+        type: "feature",
+        description:
+          "Sales & Returns report: a Dealer filter sits beside Branch. Picking a dealer limits the branch list, the preview and the CSV to that dealer's branches in your area.",
+      },
       {
         type: "feature",
         description:
@@ -96,6 +107,21 @@ export const RELEASES: ReleaseNote[] = [
         type: "fix",
         description:
           "Process Return: the receiving location list shows warehouse and location names instead of their codes.",
+      },
+      {
+        type: "fix",
+        description:
+          "ATR/ODRF: \"Attn\" now shows the email of the Team Leader assigned to the branch (several, separated by commas, when more than one covers it). It falls back to the requester when the branch has no Team Leader.",
+      },
+      {
+        type: "fix",
+        description:
+          "ATR/ODRF: the company logo on the letterhead now prints. Logos uploaded before this update need to be uploaded again in Company Settings.",
+      },
+      {
+        type: "fix",
+        description:
+          "ATR: the RETURN or REPLACEMENT blank now sits right after \"for:\" instead of at the far edge of the paragraph.",
       },
     ],
   },

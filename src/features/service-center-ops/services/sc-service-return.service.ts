@@ -15,6 +15,7 @@ import {
 } from "@/features/inventory/services/serial-placement";
 import { reasonStatusService } from "@/features/reason-status/services/reason-status.service";
 import { returnCancelledHistoryDetails } from "@/features/serial-activity/lib/serial-history-log";
+import { loadBranchTeamLeaderEmails } from "@/features/returns/services/return-team-leaders";
 import { replacementContextRecord } from "@/features/serial-activity/lib/transaction-snapshot";
 import {
   isReplacementDocumentTypeName,
@@ -1064,9 +1065,10 @@ export const scServiceReturnService = {
 
     // Best effort: the request stands even when the PDF cannot be stored.
     try {
-      const [sequence, contact] = await Promise.all([
+      const [sequence, contact, teamLeaderEmails] = await Promise.all([
         atrOdrfSequence({ tenantId, createdAt: created.createdAt, source: "branch" }),
         userEmail(userId),
+        loadBranchTeamLeaderEmails(tenantId, sale.branchId),
       ]);
       const path = await generateAndStoreAtrOdrfPdf({
         tenantId,
@@ -1078,7 +1080,7 @@ export const scServiceReturnService = {
           issuedAt: created.createdAt,
           branchName: sale.branch.name,
           branchAddress: sale.branch.address,
-          attention: personWithEmail(requester.name, contact?.email),
+          attention: teamLeaderEmails ?? personWithEmail(requester.name, contact?.email),
           customerName,
           customerContactNo: sale.contactNo,
           authorizedReceiver: customerName,

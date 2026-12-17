@@ -117,14 +117,12 @@ const styles = StyleSheet.create({
   atrBody: {
     paddingHorizontal: 20,
   },
+  atrPurpose: {
+    marginBottom: 20,
+  },
   atrPurposeRow: {
     flexDirection: "row",
     alignItems: "flex-end",
-    marginBottom: 20,
-  },
-  atrPurposeText: {
-    flexGrow: 1,
-    flexShrink: 1,
   },
   atrPurposeValue: {
     width: 190,
@@ -441,12 +439,15 @@ function AtrPage({
       <Text style={styles.atrTitle}>AUTHORIZATION TO RETURN</Text>
 
       <View style={styles.atrBody}>
-        <View style={styles.atrPurposeRow}>
-          <Text style={styles.atrPurposeText}>
+        {/* The last line is its own row so the blank sits right after "for:", not at the paragraph's right edge. */}
+        <View style={styles.atrPurpose}>
+          <Text>
             This letter is issued by {companyName} as approval and authorization for the RETURN of the
-            customer unit/merchandise specified below for:
           </Text>
-          <Text style={styles.atrPurposeValue}>{replacement ? "REPLACEMENT" : "RETURN"}</Text>
+          <View style={styles.atrPurposeRow}>
+            <Text>customer unit/merchandise specified below for:</Text>
+            <Text style={styles.atrPurposeValue}>{replacement ? "REPLACEMENT" : "RETURN"}</Text>
+          </View>
         </View>
 
         <Text style={styles.atrSectionLabel}>Customer Unit Original Purchase details as follows:</Text>
