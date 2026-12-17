@@ -7,12 +7,16 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import { listReportBranchOptionsAction } from "@/features/reports/actions/reports.actions";
 
 type BranchOption = { id: string; name: string };
-type BranchLoader = () => Promise<BranchOption[]>;
 type LoadState = "LOADING" | "READY" | "ERROR";
 
-/** Branches in the viewer's report scope, loaded once, with a retry after a failed load. */
-export function useReportBranchOptions(loadBranches: BranchLoader = listReportBranchOptionsAction) {
-  const [branches, setBranches] = useState<BranchOption[]>([]);
+/**
+ * Branches in the viewer's report scope, loaded once, with a retry after a failed load.
+ * A loader may return extra fields per branch (Sales & Returns adds the dealer).
+ */
+export function useReportBranchOptions<T extends BranchOption = BranchOption>(
+  loadBranches: () => Promise<T[]> = listReportBranchOptionsAction as () => Promise<T[]>,
+) {
+  const [branches, setBranches] = useState<T[]>([]);
   const [loadState, setLoadState] = useState<LoadState>("LOADING");
   const [attempt, setAttempt] = useState(0);
 
@@ -55,7 +59,7 @@ export function ReportBranchSelect({
   id: string;
   value: string;
   onChange: (branchId: string) => void;
-  options: ReturnType<typeof useReportBranchOptions>;
+  options: Pick<ReturnType<typeof useReportBranchOptions>, "branches" | "loadState" | "retry">;
 }) {
   const ready = options.loadState === "READY";
   return (

@@ -8,7 +8,8 @@ import {
 } from "@/features/dashboard/services/dashboard-kpi.service";
 import { getDashboardSalesAnalytics } from "@/features/dashboard/services/dashboard-sales.service";
 import {
-  narrowBranchScope,
+  narrowReportScope,
+  REPORT_DEALER_BRANCH_SCOPE_ERROR,
   resolveReportBranchScope,
   type UnassignedBranchRule,
 } from "@/features/reports/lib/report-branch-scope";
@@ -76,15 +77,18 @@ const canSeeSalesAnalytics = (permissions: string[]) =>
 
 /**
  * Same branch rule as the report exports (role/permission → AOR → the
- * dataset's no-AOR fallback), optionally narrowed to one requested branch.
+ * dataset's no-AOR fallback), optionally narrowed to one dealer and one branch.
  */
 async function scopedBranchIds(
   ctx: DatasetContext,
   params: DatasetParams,
   unassigned: UnassignedBranchRule = "NO_BRANCHES",
 ): Promise<string[] | undefined> {
-  const narrowed = narrowBranchScope(await resolveReportBranchScope(ctx, unassigned), params.branchId);
-  if (narrowed === null) throw new DatasetAccessError("Branch is outside your assigned area");
+  const narrowed = await narrowReportScope(ctx.tenantId, await resolveReportBranchScope(ctx, unassigned), {
+    dealerId: params.dealerId,
+    branchId: params.branchId,
+  });
+  if (narrowed === null) throw new DatasetAccessError(REPORT_DEALER_BRANCH_SCOPE_ERROR);
   return narrowed;
 }
 
