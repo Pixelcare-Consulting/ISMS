@@ -298,6 +298,7 @@ export const appModules: AppModule[] = [
     actions: [
       { value: "dispatch", label: "Dispatch" },
       { value: "receive", label: "Receive" },
+      { value: "remarks", label: "Edit remarks" },
     ],
   },
   {
@@ -360,8 +361,11 @@ export const appModules: AppModule[] = [
     navPermission: "service_centers.logistics.view",
     area: "Inventory",
     description:
-      "Opens service center Deliveries and Pull-outs. Approve covers pull-out approve and reject. View, Create, and Manage cover both pages.",
-    actions: permissionActions("view", "create", "manage", "approve"),
+      "Opens service center Deliveries and Pull-outs. Approve covers pull-out approve and reject. View, Create, and Manage cover both pages. Edit delivery remarks saves the Remarks on a delivery at any stage.",
+    actions: [
+      ...permissionActions("view", "create", "manage", "approve"),
+      { value: "remarks", label: "Edit delivery remarks" },
+    ],
   },
   {
     id: "orders",

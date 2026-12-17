@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import {
@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   exportSalesReportCsvAction,
   listSalesReportBranchOptionsAction,
@@ -23,15 +24,46 @@ export function SalesReportPanel() {
   const [pending, startTransition] = useTransition();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [dealerId, setDealerId] = useState("");
   const [branchId, setBranchId] = useState("");
   const branchOptions = useReportBranchOptions(listSalesReportBranchOptionsAction);
   const [previewParams, setPreviewParams] = useState<DatasetParams | null>(null);
+
+  const dealers = useMemo(() => {
+    const byId = new Map<string, string>();
+    for (const branch of branchOptions.branches) {
+      if (branch.dealerId && branch.dealerName && !byId.has(branch.dealerId)) {
+        byId.set(branch.dealerId, branch.dealerName);
+      }
+    }
+    return [...byId.entries()]
+      .map(([id, name]) => ({ id, label: name }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [branchOptions.branches]);
+
+  const dealerBranchOptions = {
+    ...branchOptions,
+    branches: dealerId
+      ? branchOptions.branches.filter((branch) => branch.dealerId === dealerId)
+      : branchOptions.branches,
+  };
+
+  function handleDealerChange(nextDealerId: string) {
+    setDealerId(nextDealerId);
+    const branch = branchOptions.branches.find((row) => row.id === branchId);
+    if (nextDealerId && branch && branch.dealerId !== nextDealerId) setBranchId("");
+  }
+
+  function dealerLabel(id: string | undefined): string {
+    return dealers.find((dealer) => dealer.id === id)?.label ?? "All dealers";
+  }
 
   function handleExport() {
     startTransition(async () => {
       const result = await exportSalesReportCsvAction({
         from: from || undefined,
         to: to || undefined,
+        dealerId: dealerId || undefined,
         branchId: branchId || undefined,
       });
       if ("error" in result && result.error) {
@@ -48,16 +80,18 @@ export function SalesReportPanel() {
   }
 
   const summary = previewParams
-    ? [describeDateRange(previewParams.from, previewParams.to), branchOptions.branchLabel(previewParams.branchId)].join(
-        " · ",
-      )
+    ? [
+        describeDateRange(previewParams.from, previewParams.to),
+        dealerLabel(previewParams.dealerId),
+        branchOptions.branchLabel(previewParams.branchId),
+      ].join(" · ")
     : "";
 
   return (
     <div className="space-y-4">
       <div className="max-w-xl space-y-4 rounded-xl border bg-card p-4 shadow-sm sm:p-6">
         <p className="text-sm text-muted-foreground">
-          One row per sale line. Leave the branch on all of your branches, or pick one. The preview
+          One row per sale line. Leave the dealer and branch on all, or pick one of each. The preview
           and the CSV use the same sale columns. The CSV also includes dealer, delivery, and area
           details.
         </p>
@@ -71,12 +105,24 @@ export function SalesReportPanel() {
             <Input id="sales-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
           </div>
         </div>
-        <div className="sm:max-w-sm">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <SearchableSelect
+            id="sales-dealer"
+            label="Dealer"
+            options={dealers}
+            value={dealerId}
+            onChange={handleDealerChange}
+            placeholder={branchOptions.loadState === "READY" ? "All dealers" : "Loading…"}
+            searchPlaceholder="Search dealer…"
+            emptyMessage="No dealers in your area."
+            allowClear
+            disabled={branchOptions.loadState !== "READY"}
+          />
           <ReportBranchSelect
             id="sales-branch"
             value={branchId}
             onChange={setBranchId}
-            options={branchOptions}
+            options={dealerBranchOptions}
           />
         </div>
         <div className="flex flex-wrap gap-2">
@@ -89,6 +135,7 @@ export function SalesReportPanel() {
               setPreviewParams({
                 from: from || undefined,
                 to: to || undefined,
+                ...(dealerId ? { dealerId } : {}),
                 ...(branchId ? { branchId } : {}),
               })
             }

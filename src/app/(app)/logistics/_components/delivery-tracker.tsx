@@ -28,7 +28,8 @@ type DeliveryAuditAction =
   | "delivery.rejected"
   | "delivery.sap_dispatch_posted"
   | "delivery.dispatched_in_sap"
-  | "delivery.shipment_saved";
+  | "delivery.shipment_saved"
+  | "delivery.remarks_updated";
 
 const DELIVERY_ICONS: Readonly<Record<string, ProgressStageIcon>> = {
   [DELIVERY_WORKFLOW_CODE.requested]: "approval",
@@ -48,6 +49,7 @@ function asDeliveryAuditAction(action: string): DeliveryAuditAction | null {
     case "delivery.sap_dispatch_posted":
     case "delivery.dispatched_in_sap":
     case "delivery.shipment_saved":
+    case "delivery.remarks_updated":
       return action;
     default:
       return null;
@@ -74,6 +76,8 @@ export function deliveryAuditLabel(action: string): string {
       return "Dispatched in SAP";
     case "delivery.shipment_saved":
       return "Waybill and schedule saved";
+    case "delivery.remarks_updated":
+      return "Remarks updated";
     default: {
       const unreachable: never = known;
       return unreachable;

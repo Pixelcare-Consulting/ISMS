@@ -18,6 +18,7 @@ const AUDIT_TO_TRACKER_ACTION: Readonly<Record<string, string>> = {
   "sc_delivery.created_from_sap": "delivery.dispatched_in_sap",
   "sc_delivery.accepted": "delivery.accepted",
   "sc_delivery.rejected": "delivery.rejected",
+  "sc_delivery.remarks_updated": "delivery.remarks_updated",
 };
 
 /**

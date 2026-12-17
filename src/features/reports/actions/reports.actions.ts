@@ -16,6 +16,8 @@ import { salesReportService } from "@/features/reports/services/sales-report.ser
 import { reasonStatusService } from "@/features/reason-status/services/reason-status.service";
 import {
   narrowBranchScope,
+  narrowReportScope,
+  REPORT_DEALER_BRANCH_SCOPE_ERROR,
   resolveReportBranchScope,
   type UnassignedBranchRule,
 } from "@/features/reports/lib/report-branch-scope";
@@ -138,14 +140,15 @@ export async function exportTransferReportCsvAction(input?: {
 export async function exportSalesReportCsvAction(input?: {
   from?: string;
   to?: string;
+  dealerId?: string;
   branchId?: string;
 }) {
   const session = await requirePermission("reports.view");
-  const branchIds = narrowBranchScope(
-    await resolveReportBranchIds(session),
-    input?.branchId?.trim() || undefined,
-  );
-  if (branchIds === null) return { error: "Branch is outside your assigned area" as const };
+  const branchIds = await narrowReportScope(session.user.tenantId, await resolveReportBranchIds(session), {
+    dealerId: input?.dealerId,
+    branchId: input?.branchId,
+  });
+  if (branchIds === null) return { error: REPORT_DEALER_BRANCH_SCOPE_ERROR };
 
   const csv = await salesReportService.generateCsv(session.user.tenantId, {
     from: input?.from ? new Date(input.from) : undefined,
@@ -199,10 +202,21 @@ export async function listReportBranchOptionsAction() {
   return listScopedBranchOptions(session);
 }
 
-/** Branch filter for Sales & Returns. Includes people who can create a sale. */
+/** Branch and dealer filters for Sales & Returns: the viewer's report branches, each with its dealer. */
 export async function listSalesReportBranchOptionsAction() {
   const session = await requirePermission("reports.view");
-  return listScopedBranchOptions(session);
+  const [scope, branches] = await Promise.all([
+    resolveReportBranchIds(session),
+    branchService.listBranches(session.user.tenantId),
+  ]);
+  return branches
+    .filter((branch) => scope === undefined || scope.includes(branch.id))
+    .map((branch) => ({
+      id: branch.id,
+      name: branch.name,
+      dealerId: branch.dealer?.id ?? null,
+      dealerName: branch.dealer?.name ?? null,
+    }));
 }
 
 export async function listPulloutReportFilterOptionsAction() {
