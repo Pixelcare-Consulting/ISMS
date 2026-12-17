@@ -68,6 +68,38 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.122.4",
+    date: "2026-12-17",
+    releasedAt: "2026-12-17T11:13:00+08:00",
+    title: "Order edit history, who did each serial step, and Special order fixes",
+    highlights: [
+      "An order's approval history now shows each edit made while it waited for approval: who edited it, when, and whether the edit turned it from Manual into Special.",
+      "The serial number timeline shows who did each step, such as the sale, the return request or the delivery acceptance.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Orders: edits saved while an order is pending appear in the approval history as \"Edited\", or \"Edited · Manual → Special\" when the edit changed the order type, with the name of the person and the time.",
+      },
+      {
+        type: "feature",
+        description:
+          "Serial number details: each timeline event adds \"by\" and the name of the person who did it, where the record keeps one.",
+      },
+      {
+        type: "fix",
+        description:
+          "Create and Edit Order: an order with an Additional item on the sheet stays Special, with no Max Qty limit, even when that item's quantity is 0. Removing the item ends it.",
+      },
+      {
+        type: "fix",
+        description:
+          "Process Return: the receiving location list shows warehouse and location names instead of their codes.",
+      },
+    ],
+  },
+  {
     version: "0.122.3",
     date: "2026-12-16",
     releasedAt: "2026-12-16T17:57:00+08:00",
