@@ -36,6 +36,7 @@ import { worksheetOrderTotals } from "@/features/orders/lib/order-worksheet-filt
 import { formatWorksheetCbm, worksheetLineCbm } from "@/features/orders/lib/order-worksheet-metrics";
 import type { OrderTrackerNode } from "@/features/orders/lib/order-history-tracker";
 import type { ApprovalTimelineSource } from "@/features/orders/lib/order-approval-timeline";
+import type { OrderEditEvent } from "@/features/orders/lib/order-edit-history";
 import {
   snapshotPlanningFigures,
   type OrderCreationSnapshot,
@@ -69,6 +70,7 @@ export interface OrderRecordLine {
 export interface OrderRecordReviewLayout {
   createdAt: string;
   approvalLevels: readonly ApprovalTimelineSource[];
+  edits: readonly OrderEditEvent[];
   creationSnapshot: OrderCreationSnapshot | null;
 }
 
@@ -233,6 +235,7 @@ export function OrderRecordPage({
           createdAt={reviewLayout.createdAt}
           deliveryDueLabel={deliveryDueLabel}
           approvalLevels={reviewLayout.approvalLevels}
+          edits={reviewLayout.edits}
           lines={lines}
           snapshot={reviewLayout.creationSnapshot}
           worksheet={worksheet}

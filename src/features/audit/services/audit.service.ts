@@ -14,6 +14,10 @@ export const auditService = {
     return auditLogRepository.createMany(inputs);
   },
 
+  listForEntities(input: Parameters<typeof auditLogRepository.listForEntities>[0]) {
+    return auditLogRepository.listForEntities(input);
+  },
+
   listForTenant(input: ListAuditLogsInput) {
     return auditLogRepository.listForTenant(input);
   },

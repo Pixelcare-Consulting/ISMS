@@ -7,6 +7,7 @@ import { EditOrderDialog } from "@/app/(app)/orders/_components/edit-order-dialo
 import { OrderAttachmentReview } from "@/app/(app)/orders/_components/order-attachment-review";
 import { OrderAnalyticsDialog } from "@/app/(app)/orders/_components/order-analytics-dialog";
 import { OrderApprovalTimeline } from "@/app/(app)/orders/_components/order-approval-timeline";
+import type { OrderEditEvent } from "@/features/orders/lib/order-edit-history";
 import { OrderWorksheet } from "@/app/(app)/orders/_components/order-worksheet";
 import { useOrderWorksheet } from "@/app/(app)/orders/_components/use-order-worksheet";
 import { Button } from "@/components/ui/button";
@@ -78,6 +79,8 @@ interface OrderDetailsDialogProps {
   modeOfPaymentLabel?: string | null;
   lines: OrderDetailsLine[];
   approvalLevels?: OrderDetailsApproval[];
+  /** Pending-order edits, shown in the approval history. */
+  edits?: readonly OrderEditEvent[];
   /** Viewer's permissions, for the Edit button. */
   permissions?: string[];
   hasCreatePermission?: boolean;
@@ -147,6 +150,7 @@ export function OrderDetailsDialog({
   sapDocNums,
   lines,
   approvalLevels = [],
+  edits = [],
   permissions = [],
   hasCreatePermission = false,
   open,
@@ -280,6 +284,7 @@ export function OrderDetailsDialog({
                   id="order-details-history"
                   orderType={orderType}
                   levels={approvalLevels}
+                  edits={edits}
                 />
               </div>
               {worksheet.error ? (

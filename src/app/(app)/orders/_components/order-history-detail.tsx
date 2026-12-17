@@ -7,6 +7,7 @@ import {
 import { orderSapDocNumberText, orderSapDocumentFields } from "@/features/orders/constants/order-sap-doc-type";
 import { BRANCH_ORDER_TYPE_LABELS } from "@/features/orders/constants/order-status";
 import { ORDER_TYPE_ROUTE } from "@/features/orders/constants/order-type-route";
+import { withOrderEdits } from "@/features/orders/lib/order-edit-history";
 import {
   buildSubmittedOrderProgress,
   formatOrderHistoryWhen,
@@ -57,7 +58,7 @@ function historyItems(order: OrderHistoryDetail): LogisticsActivity[] {
     }
   }
 
-  return items;
+  return withOrderEdits(items, order.edits);
 }
 
 function orderLines(order: OrderHistoryDetail): OrderRecordLine[] {
@@ -119,6 +120,7 @@ export function OrderHistoryDetailView({ order }: { order: OrderHistoryDetail })
       reviewLayout={{
         createdAt: order.createdAt,
         approvalLevels: order.approvalLevels,
+        edits: order.edits,
         creationSnapshot: order.creationSnapshot,
       }}
       actions={

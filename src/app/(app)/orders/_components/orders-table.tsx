@@ -68,6 +68,7 @@ import { ModeOfPaymentBadge } from "@/features/orders/components/mode-of-payment
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { matchesTableSearch } from "@/utils/match-table-search";
 import type { ManualSpecialTypeFilter } from "@/features/orders/lib/manual-special-order-scope";
+import type { OrderEditEvent } from "@/features/orders/lib/order-edit-history";
 import { describeSapOrderRejection } from "@/features/orders/lib/sap-order-rejection";
 import { resolveOrderBrandId } from "@/features/orders/lib/open-branch-brand-order";
 
@@ -118,6 +119,8 @@ interface OrderRow {
     comment?: string | null;
     approvedBy?: { name: string | null; email: string } | null;
   }[];
+  /** Pending-order edits from the audit log, oldest first. */
+  edits?: OrderEditEvent[];
 }
 
 interface ModeOfPaymentRow {
@@ -919,6 +922,7 @@ export function OrdersTable({
             poNumber: d.poNumber,
           }))}
           approvalLevels={detailsOrder.approvalLevels}
+          edits={detailsOrder.edits}
           permissions={viewerPermissions}
           hasCreatePermission={
             detailsOrder
@@ -956,6 +960,7 @@ export function OrdersTable({
             poNumber: d.poNumber,
           }))}
           approvalLevels={workflowOrder.approvalLevels}
+          edits={workflowOrder.edits}
           status={workflowOrder.status as BranchOrderStatus}
           open
           pending={pending}

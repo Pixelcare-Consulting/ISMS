@@ -647,6 +647,7 @@ model AuditLog {
   @@index([tenantId, action])
   @@index([tenantId, entityType])
   @@index([tenantId, userId])
+  @@index([tenantId, entityType, entityId])
   @@map("audit_logs")
 }
 

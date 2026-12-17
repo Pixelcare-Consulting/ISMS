@@ -74,6 +74,7 @@ import { resolvePagination, toPaginatedResult } from "@/lib/shared/pagination";
 import { resolveDeliveryDueDate } from "@/features/orders/utils/delivery-schedule";
 import { normalizeCreateOrderAttachments } from "@/features/orders/utils/order-attachment-paths";
 import { assertOrderingAllowed } from "@/features/orders/utils/order-window";
+import { listOrderEdits } from "@/features/orders/services/order-edit-history.service";
 import { branchRepository } from "@/features/branches/repositories/branch.repository";
 import { orderingPolicyService } from "@/features/ordering/services/ordering-policy.service";
 import { sendWorkflowEmail } from "@/lib/notifications/workflow-email";
@@ -532,10 +533,16 @@ export const orderService = {
       { ...pagination, status },
       sort,
     );
-    const leadersByBranch = await orderRepository.listTeamLeadersByBranch(
-      tenantId,
-      result.items.map((order) => order.branchId),
-    );
+    const [leadersByBranch, editsByOrder] = await Promise.all([
+      orderRepository.listTeamLeadersByBranch(
+        tenantId,
+        result.items.map((order) => order.branchId),
+      ),
+      listOrderEdits(
+        tenantId,
+        result.items.map((order) => order.id),
+      ),
+    ]);
     const selectedLeaderId = pagination?.teamLeaderId;
     return {
       ...result,
@@ -547,6 +554,7 @@ export const orderService = {
           teamLeaders: selectedLeaderId
             ? leaders.filter((leader) => leader.id === selectedLeaderId)
             : leaders,
+          edits: editsByOrder.get(order.id) ?? [],
         };
       }),
     };
@@ -932,6 +940,8 @@ export const orderService = {
       entityId: orderId,
       metadata: {
         ...orderAuditMetadata(updated),
+        // Read back by the approval history to show what an edit changed.
+        fromType: order.orderType,
         from: order.status,
         to: updated.status,
       },

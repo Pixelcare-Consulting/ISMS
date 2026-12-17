@@ -5,6 +5,7 @@ import {
 } from "@/app/(app)/orders/_components/order-history-sections";
 import { orderSapDocumentFields } from "@/features/orders/constants/order-sap-doc-type";
 import { BRANCH_ORDER_TYPE_LABELS } from "@/features/orders/constants/order-status";
+import { withOrderEdits } from "@/features/orders/lib/order-edit-history";
 import { buildSubmittedOrderProgress } from "@/features/orders/lib/order-history-tracker";
 import type { SubmittedOrderSummary } from "@/features/orders/services/order-history-detail";
 
@@ -53,7 +54,7 @@ function submittedHistory(order: SubmittedOrderSummary): LogisticsActivity[] {
     }
   }
 
-  return items;
+  return withOrderEdits(items, order.edits);
 }
 
 export function SubmittedOrderView({ order }: { order: SubmittedOrderSummary }) {
