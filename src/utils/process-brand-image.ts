@@ -11,6 +11,8 @@ const ALLOWED_EXTENSIONS = new Set(["jpg", "jpeg", "png", "webp"]);
 export const BRAND_LOGO_MAX_BYTES = 512 * 1024;
 /** Large enough to stay sharp at letterhead size on paper; the sidebar scales it down. */
 export const BRAND_LOGO_MAX_DIMENSION = 600;
+/** Kept under the 200,000-character cap in the company settings schema. */
+const BRAND_LOGO_MAX_DATA_URL_LENGTH = 180_000;
 
 export function isAllowedBrandImage(file: File) {
   if (ALLOWED_IMAGE_TYPES.has(file.type)) {
@@ -51,16 +53,26 @@ export async function processBrandImage(file: File): Promise<string> {
   context.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
 
-  let quality = 0.85;
-  let dataUrl = canvas.toDataURL("image/webp", quality);
-
-  while (dataUrl.length > 180_000 && quality > 0.5) {
-    quality -= 0.1;
-    dataUrl = canvas.toDataURL("image/webp", quality);
+  // PNG or JPEG only: the PDF letterheads (react-pdf) cannot decode WebP and drop the logo.
+  const png = canvas.toDataURL("image/png");
+  if (png.startsWith("data:image/png") && png.length <= BRAND_LOGO_MAX_DATA_URL_LENGTH) {
+    return png;
   }
 
-  if (!dataUrl.startsWith("data:image/")) {
-    throw new Error("Could not process image.");
+  // Too large as PNG (photo-like logos): JPEG has no transparency, so flatten onto the paper white.
+  context.globalCompositeOperation = "destination-over";
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, width, height);
+
+  let quality = 0.9;
+  let dataUrl = canvas.toDataURL("image/jpeg", quality);
+  while (dataUrl.length > BRAND_LOGO_MAX_DATA_URL_LENGTH && quality > 0.5) {
+    quality -= 0.1;
+    dataUrl = canvas.toDataURL("image/jpeg", quality);
+  }
+
+  if (!dataUrl.startsWith("data:image/jpeg") || dataUrl.length > BRAND_LOGO_MAX_DATA_URL_LENGTH) {
+    throw new Error("Could not shrink this image enough. Try a smaller or simpler logo.");
   }
 
   return dataUrl;
