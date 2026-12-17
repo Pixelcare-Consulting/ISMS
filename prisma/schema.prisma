@@ -2593,6 +2593,8 @@ model BranchDelivery {
   courierName  String?   @map("courier_name")
   scheduledAt  DateTime? @db.Date @map("scheduled_at")
   scheduledById String?  @map("scheduled_by_id")
+  /// Free-text note on the delivery. Editable at any stage with Branch deliveries → Edit remarks.
+  remarks      String?   @map("remarks")
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
@@ -4076,6 +4078,8 @@ model ServiceCenterDelivery {
   /// DR number shown to users: the DR's U_DR_NUMBER, else its DocNum.
   sapDocNo                String?   @map("sap_doc_no")
   sapDocDate              DateTime? @map("sap_doc_date") @db.Date
+  /// Free-text note on the delivery. Editable at any stage with SC deliveries → Edit delivery remarks.
+  remarks                 String?   @map("remarks")
   createdAt               DateTime  @default(now()) @map("created_at")
   updatedAt               DateTime  @updatedAt @map("updated_at")
 

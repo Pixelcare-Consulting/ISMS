@@ -208,6 +208,7 @@ export const scOpsRepository = {
         serviceCenterId: true,
         sapDocNo: true,
         sapDocDate: true,
+        remarks: true,
         createdAt: true,
         serviceCenter: {
           select: {

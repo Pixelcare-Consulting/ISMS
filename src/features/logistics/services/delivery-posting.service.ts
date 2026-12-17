@@ -204,6 +204,8 @@ export interface DeliveryDetail {
   /** DR#: the IT's DCS Remarks, or the DR's number. */
   drNo: string | null;
   drDate: string | null;
+  /** Free-text note, editable at any stage. */
+  remarks: string | null;
   status: { code: string; name: string; color: string | null };
   branch: { name: string };
   order: {
@@ -241,6 +243,31 @@ export interface DeliveryDetail {
 }
 
 export const deliveryPostingService = {
+  /**
+   * Saves the delivery's free-text remarks at any stage. Returns the previous value for the
+   * audit entry, or throws when the delivery is missing or outside the actor's AOR.
+   */
+  async updateRemarks(
+    actor: PostingActor,
+    deliveryId: string,
+    remarks: string | null,
+  ): Promise<{ deliveryNo: string; previous: string | null }> {
+    const delivery = await prisma.branchDelivery.findFirst({
+      where: { id: deliveryId, tenantId: actor.tenantId },
+      select: { deliveryNo: true, remarks: true, branchId: true, sourceWarehouseId: true },
+    });
+    if (!delivery) throw new Error("Delivery not found");
+    await authorizeDeliveryScope(actor, {
+      branchId: delivery.branchId,
+      sourceWarehouseId: delivery.sourceWarehouseId,
+    });
+    await prisma.branchDelivery.update({
+      where: { id: deliveryId },
+      data: { remarks },
+    });
+    return { deliveryNo: delivery.deliveryNo, previous: delivery.remarks };
+  },
+
   /** Header, approved lines or serials, and audit history for the delivery page. */
   async getDetail(actor: PostingActor, deliveryId: string): Promise<DeliveryDetail> {
     const delivery = await prisma.branchDelivery.findFirst({
@@ -251,6 +278,7 @@ export const deliveryPostingService = {
         sapDocNo: true,
         drNo: true,
         drDate: true,
+        remarks: true,
         branchId: true,
         sourceWarehouseId: true,
         branch: { select: { name: true } },
@@ -341,6 +369,7 @@ export const deliveryPostingService = {
       sapDocNo: delivery.sapDocNo,
       drNo: delivery.drNo,
       drDate: delivery.drDate ? delivery.drDate.toISOString() : null,
+      remarks: delivery.remarks,
       status: delivery.statusCode,
       branch: { name: delivery.branch.name },
       order: delivery.order

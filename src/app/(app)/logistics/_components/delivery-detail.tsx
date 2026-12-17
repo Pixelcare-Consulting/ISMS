@@ -1,6 +1,7 @@
 "use client";
 
 import { DrNoText } from "@/app/(app)/logistics/_components/dr-no-text";
+import { DeliveryRemarksField } from "@/app/(app)/logistics/_components/delivery-remarks-field";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -42,6 +43,7 @@ import {
   listDeliveryReceiptLinesAction,
   requestDeliveryReturnAction,
   retryDeliveryReturnSapAction,
+  updateDeliveryRemarksAction,
 } from "@/features/logistics/actions/logistics.actions";
 import { needsSapRetry } from "@/features/logistics/constants/delivery-workflow-labels";
 import {
@@ -340,6 +342,13 @@ export function DeliveryDetailView({
             <RecordReadout label={DR_NO_LABEL} value={<DrNoText value={detail.drNo} />} />
             <RecordReadout label={DR_DATE_LABEL} value={formatInventoryDrDate(detail.drDate)} />
           </RecordFieldGrid>
+          <DeliveryRemarksField
+            key={detail.remarks ?? ""}
+            deliveryId={detail.id}
+            remarks={detail.remarks}
+            canEdit={capabilities.canEditDeliveryRemarks}
+            save={updateDeliveryRemarksAction}
+          />
         </RecordSection>
         <SapDocumentsSection
           detail={detail}
