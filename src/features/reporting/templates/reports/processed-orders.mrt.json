@@ -1,10 +1,10 @@
 {
   "ReportVersion": "2026.4.1",
-  "ReportGuid": "c60a98ce4973931caf9b31cc853f4f71",
+  "ReportGuid": "aa229ed818c36a57abedde9dfa0077e1",
   "ReportName": "processed-orders",
   "ReportAlias": "Processed Orders",
-  "ReportCreated": "/Date(1796607748000+0800)/",
-  "ReportChanged": "/Date(1796607748000+0800)/",
+  "ReportCreated": "/Date(1797581816000+0800)/",
+  "ReportChanged": "/Date(1797581816000+0800)/",
   "EngineVersion": "EngineV2",
   "ReportUnit": "Centimeters",
   "ScriptLanguage": "CSharp",
@@ -61,72 +61,84 @@
             "Type": "System.String"
           },
           "6": {
+            "Name": "drNumber",
+            "NameInSource": "drNumber",
+            "Alias": "DR NUMBER",
+            "Type": "System.String"
+          },
+          "7": {
+            "Name": "drQty",
+            "NameInSource": "drQty",
+            "Alias": "DR QTY",
+            "Type": "System.Decimal"
+          },
+          "8": {
             "Name": "skuCode",
             "NameInSource": "skuCode",
             "Alias": "SKU",
             "Type": "System.String"
           },
-          "7": {
+          "9": {
             "Name": "orderedQty",
             "NameInSource": "orderedQty",
             "Alias": "Ordered Qty",
             "Type": "System.Decimal"
           },
-          "8": {
+          "10": {
             "Name": "approvedQty",
             "NameInSource": "approvedQty",
             "Alias": "Approved Qty",
             "Type": "System.Decimal"
           },
-          "9": {
+          "11": {
             "Name": "orderRemarks",
             "NameInSource": "orderRemarks",
             "Alias": "Order Remarks",
             "Type": "System.String"
           },
-          "10": {
+          "12": {
             "Name": "spaRemarks",
             "NameInSource": "spaRemarks",
             "Alias": "SPA Remarks",
             "Type": "System.String"
           },
-          "11": {
+          "13": {
             "Name": "lastUpdatedBy",
             "NameInSource": "lastUpdatedBy",
             "Alias": "Last Updated By",
             "Type": "System.String"
           },
-          "12": {
+          "14": {
             "Name": "spaApprovedBy",
             "NameInSource": "spaApprovedBy",
             "Alias": "SPA Approved By",
             "Type": "System.String"
           },
-          "13": {
+          "15": {
             "Name": "spaApprovedAt",
             "NameInSource": "spaApprovedAt",
             "Alias": "SPA Approved At",
             "Type": "System.String"
           },
-          "14": {
+          "16": {
             "Name": "deliveryDueDate",
             "NameInSource": "deliveryDueDate",
             "Alias": "Delivery Due Date",
             "Type": "System.DateTime"
           },
-          "15": {
+          "17": {
             "Name": "totalCbm",
             "NameInSource": "totalCbm",
             "Alias": "Total CBM",
             "Type": "System.Decimal"
           },
-          "16": {
+          "18": {
             "Name": "totalCbmText",
             "NameInSource": "totalCbmText",
             "Alias": "Total CBM (as exported)",
             "Type": "System.String"
           },
-          "17": {
+          "19": {
             "Name": "area",
             "NameInSource": "area",
             "Alias": "Area",
@@ -141,7 +153,7 @@
     "0": {
       "Ident": "StiPage",
       "Name": "Page1",
-      "Guid": "5ece28230b17ddc3f34fbd97f1ef11af",
+      "Guid": "7c241714e5c92c80070c107b89921670",
       "Interaction": {
         "Ident": "StiInteraction"
       },
@@ -280,7 +292,7 @@
               "Name": "S0H_dateProcessed",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "0,0,1.34,0.7",
+              "ClientRectangle": "0,0,1.23,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -307,7 +319,7 @@
               "Name": "S0H_dealerName",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "1.34,0,1.79,0.7",
+              "ClientRectangle": "1.23,0,1.64,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -334,7 +346,7 @@
               "Name": "S0H_branch",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "3.13,0,2.01,0.7",
+              "ClientRectangle": "2.87,0,1.85,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -361,7 +373,7 @@
               "Name": "S0H_brand",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "5.14,0,1.34,0.7",
+              "ClientRectangle": "4.72,0,1.23,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -388,7 +400,7 @@
               "Name": "S0H_soNumber",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "6.48,0,1.56,0.7",
+              "ClientRectangle": "5.95,0,1.44,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -415,7 +427,7 @@
               "Name": "S0H_sapDocument",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "8.04,0,1.79,0.7",
+              "ClientRectangle": "7.39,0,1.64,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -439,10 +451,65 @@
             },
             "6": {
               "Ident": "StiText",
+              "Name": "S0H_drNumber",
+              "CanGrow": true,
+              "GrowToHeight": true,
+              "ClientRectangle": "9.03,0,1.44,0.7",
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
+              "Text": {
+                "Value": "DR NUMBER"
+              },
+              "VertAlignment": "Center",
+              "Font": "Geist;6;Bold;",
+              "Border": "Bottom;228,230,234;;;;;;solid:Black",
+              "Brush": "solid:238,240,243",
+              "TextBrush": "solid:23,23,28",
+              "TextOptions": {
+                "WordWrap": true
+              },
+              "Margins": {
+                "Left": 2,
+                "Right": 2,
+                "Top": 0,
+                "Bottom": 0
+              }
+            },
+            "7": {
+              "Ident": "StiText",
+              "Name": "S0H_drQty",
+              "CanGrow": true,
+              "GrowToHeight": true,
+              "ClientRectangle": "10.46,0,0.82,0.7",
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
+              "Text": {
+                "Value": "DR QTY"
+              },
+              "HorAlignment": "Right",
+              "VertAlignment": "Center",
+              "Font": "Geist;6;Bold;",
+              "Border": "Bottom;228,230,234;;;;;;solid:Black",
+              "Brush": "solid:238,240,243",
+              "TextBrush": "solid:23,23,28",
+              "TextOptions": {
+                "WordWrap": true
+              },
+              "Margins": {
+                "Left": 2,
+                "Right": 2,
+                "Top": 0,
+                "Bottom": 0
+              }
+            },
+            "8": {
+              "Ident": "StiText",
               "Name": "S0H_skuCode",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "9.83,0,1.56,0.7",
+              "ClientRectangle": "11.29,0,1.44,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -464,12 +531,12 @@
                 "Bottom": 0
               }
             },
-            "7": {
+            "9": {
               "Ident": "StiText",
               "Name": "S0H_orderedQty",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "11.39,0,0.89,0.7",
+              "ClientRectangle": "12.72,0,0.82,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -492,12 +559,12 @@
                 "Bottom": 0
               }
             },
-            "8": {
+            "10": {
               "Ident": "StiText",
               "Name": "S0H_approvedQty",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "12.29,0,0.89,0.7",
+              "ClientRectangle": "13.54,0,0.82,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -520,12 +587,12 @@
                 "Bottom": 0
               }
             },
-            "9": {
+            "11": {
               "Ident": "StiText",
               "Name": "S0H_orderRemarks",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "13.18,0,1.79,0.7",
+              "ClientRectangle": "14.36,0,1.64,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -547,12 +614,12 @@
                 "Bottom": 0
               }
             },
-            "10": {
+            "12": {
               "Ident": "StiText",
               "Name": "S0H_spaRemarks",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "14.97,0,1.79,0.7",
+              "ClientRectangle": "16,0,1.64,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -574,12 +641,12 @@
                 "Bottom": 0
               }
             },
-            "11": {
+            "13": {
               "Ident": "StiText",
               "Name": "S0H_lastUpdatedBy",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "16.75,0,1.56,0.7",
+              "ClientRectangle": "17.65,0,1.44,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -601,12 +668,12 @@
                 "Bottom": 0
               }
             },
-            "12": {
+            "14": {
               "Ident": "StiText",
               "Name": "S0H_spaApprovedBy",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "18.32,0,1.56,0.7",
+              "ClientRectangle": "19.08,0,1.44,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -628,12 +695,12 @@
                 "Bottom": 0
               }
             },
-            "13": {
+            "15": {
               "Ident": "StiText",
               "Name": "S0H_spaApprovedAt",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "19.88,0,1.79,0.7",
+              "ClientRectangle": "20.52,0,1.64,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -655,12 +722,12 @@
                 "Bottom": 0
               }
             },
-            "14": {
+            "16": {
               "Ident": "StiText",
               "Name": "S0H_deliveryDueDate",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "21.67,0,1.34,0.7",
+              "ClientRectangle": "22.16,0,1.23,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -682,12 +749,12 @@
                 "Bottom": 0
               }
             },
-            "15": {
+            "17": {
               "Ident": "StiText",
               "Name": "S0H_totalCbmText",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "23.01,0,1.12,0.7",
+              "ClientRectangle": "23.39,0,1.03,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -709,12 +776,12 @@
                 "Bottom": 0
               }
             },
-            "16": {
+            "18": {
               "Ident": "StiText",
               "Name": "S0H_area",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "24.13,0,1.34,0.7",
+              "ClientRectangle": "24.42,0,1.23,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -736,12 +803,12 @@
                 "Bottom": 0
               }
             },
-            "17": {
+            "19": {
               "Ident": "StiText",
-              "Name": "S0H_Blank17",
+              "Name": "S0H_Blank19",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "25.47,0,1.12,0.7",
+              "ClientRectangle": "25.65,0,1.03,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -763,12 +830,12 @@
                 "Bottom": 0
               }
             },
-            "18": {
+            "20": {
               "Ident": "StiText",
-              "Name": "S0H_Blank18",
+              "Name": "S0H_Blank20",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "26.58,0,1.12,0.7",
+              "ClientRectangle": "26.67,0,1.03,0.7",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -808,7 +875,7 @@
               "Name": "S0D_dateProcessed",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "0,0,1.34,0.6",
+              "ClientRectangle": "0,0,1.23,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -840,7 +907,7 @@
               "Name": "S0D_dealerName",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "1.34,0,1.79,0.6",
+              "ClientRectangle": "1.23,0,1.64,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -867,7 +934,7 @@
               "Name": "S0D_branch",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "3.13,0,2.01,0.6",
+              "ClientRectangle": "2.87,0,1.85,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -894,7 +961,7 @@
               "Name": "S0D_brand",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "5.14,0,1.34,0.6",
+              "ClientRectangle": "4.72,0,1.23,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -921,7 +988,7 @@
               "Name": "S0D_soNumber",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "6.48,0,1.56,0.6",
+              "ClientRectangle": "5.95,0,1.44,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -948,7 +1015,7 @@
               "Name": "S0D_sapDocument",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "8.04,0,1.79,0.6",
+              "ClientRectangle": "7.39,0,1.64,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -972,10 +1039,65 @@
             },
             "6": {
               "Ident": "StiText",
+              "Name": "S0D_drNumber",
+              "CanGrow": true,
+              "GrowToHeight": true,
+              "ClientRectangle": "9.03,0,1.44,0.6",
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
+              "Text": {
+                "Value": "{processed_orders.drNumber}"
+              },
+              "VertAlignment": "Center",
+              "Font": "Geist;6;;",
+              "Border": "Bottom;228,230,234;;;;;;solid:Black",
+              "Brush": "solid:",
+              "TextBrush": "solid:23,23,28",
+              "TextOptions": {
+                "WordWrap": true
+              },
+              "Margins": {
+                "Left": 2,
+                "Right": 2,
+                "Top": 0,
+                "Bottom": 0
+              }
+            },
+            "7": {
+              "Ident": "StiText",
+              "Name": "S0D_drQty",
+              "CanGrow": true,
+              "GrowToHeight": true,
+              "ClientRectangle": "10.46,0,0.82,0.6",
+              "Interaction": {
+                "Ident": "StiInteraction"
+              },
+              "Text": {
+                "Value": "{processed_orders.drQty}"
+              },
+              "HorAlignment": "Right",
+              "VertAlignment": "Center",
+              "Font": "Geist;6;;",
+              "Border": "Bottom;228,230,234;;;;;;solid:Black",
+              "Brush": "solid:",
+              "TextBrush": "solid:23,23,28",
+              "TextOptions": {
+                "WordWrap": true
+              },
+              "Margins": {
+                "Left": 2,
+                "Right": 2,
+                "Top": 0,
+                "Bottom": 0
+              }
+            },
+            "8": {
+              "Ident": "StiText",
               "Name": "S0D_skuCode",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "9.83,0,1.56,0.6",
+              "ClientRectangle": "11.29,0,1.44,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -997,12 +1119,12 @@
                 "Bottom": 0
               }
             },
-            "7": {
+            "9": {
               "Ident": "StiText",
               "Name": "S0D_orderedQty",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "11.39,0,0.89,0.6",
+              "ClientRectangle": "12.72,0,0.82,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -1025,12 +1147,12 @@
                 "Bottom": 0
               }
             },
-            "8": {
+            "10": {
               "Ident": "StiText",
               "Name": "S0D_approvedQty",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "12.29,0,0.89,0.6",
+              "ClientRectangle": "13.54,0,0.82,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -1053,12 +1175,12 @@
                 "Bottom": 0
               }
             },
-            "9": {
+            "11": {
               "Ident": "StiText",
               "Name": "S0D_orderRemarks",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "13.18,0,1.79,0.6",
+              "ClientRectangle": "14.36,0,1.64,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -1080,12 +1202,12 @@
                 "Bottom": 0
               }
             },
-            "10": {
+            "12": {
               "Ident": "StiText",
               "Name": "S0D_spaRemarks",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "14.97,0,1.79,0.6",
+              "ClientRectangle": "16,0,1.64,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -1107,12 +1229,12 @@
                 "Bottom": 0
               }
             },
-            "11": {
+            "13": {
               "Ident": "StiText",
               "Name": "S0D_lastUpdatedBy",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "16.75,0,1.56,0.6",
+              "ClientRectangle": "17.65,0,1.44,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -1134,12 +1256,12 @@
                 "Bottom": 0
               }
             },
-            "12": {
+            "14": {
               "Ident": "StiText",
               "Name": "S0D_spaApprovedBy",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "18.32,0,1.56,0.6",
+              "ClientRectangle": "19.08,0,1.44,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -1161,12 +1283,12 @@
                 "Bottom": 0
               }
             },
-            "13": {
+            "15": {
               "Ident": "StiText",
               "Name": "S0D_spaApprovedAt",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "19.88,0,1.79,0.6",
+              "ClientRectangle": "20.52,0,1.64,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -1188,12 +1310,12 @@
                 "Bottom": 0
               }
             },
-            "14": {
+            "16": {
               "Ident": "StiText",
               "Name": "S0D_deliveryDueDate",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "21.67,0,1.34,0.6",
+              "ClientRectangle": "22.16,0,1.23,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -1220,12 +1342,12 @@
                 "NullDisplay": ""
               }
             },
-            "15": {
+            "17": {
               "Ident": "StiText",
               "Name": "S0D_totalCbmText",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "23.01,0,1.12,0.6",
+              "ClientRectangle": "23.39,0,1.03,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -1247,12 +1369,12 @@
                 "Bottom": 0
               }
             },
-            "16": {
+            "18": {
               "Ident": "StiText",
               "Name": "S0D_area",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "24.13,0,1.34,0.6",
+              "ClientRectangle": "24.42,0,1.23,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -1274,12 +1396,12 @@
                 "Bottom": 0
               }
             },
-            "17": {
+            "19": {
               "Ident": "StiText",
-              "Name": "S0D_Blank17",
+              "Name": "S0D_Blank19",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "25.47,0,1.12,0.6",
+              "ClientRectangle": "25.65,0,1.03,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },
@@ -1298,12 +1420,12 @@
                 "Bottom": 0
               }
             },
-            "18": {
+            "20": {
               "Ident": "StiText",
-              "Name": "S0D_Blank18",
+              "Name": "S0D_Blank20",
               "CanGrow": true,
               "GrowToHeight": true,
-              "ClientRectangle": "26.58,0,1.12,0.6",
+              "ClientRectangle": "26.67,0,1.03,0.6",
               "Interaction": {
                 "Ident": "StiInteraction"
               },

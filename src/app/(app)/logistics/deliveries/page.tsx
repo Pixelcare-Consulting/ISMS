@@ -26,6 +26,7 @@ interface DeliveriesPageProps {
     limit?: string;
     sort?: string;
     dir?: string;
+    q?: string;
     status?: string;
     /** SP approval date range, YYYY-MM-DD inclusive. */
     from?: string;
@@ -48,6 +49,7 @@ export default async function DeliveriesPage({ searchParams }: DeliveriesPagePro
       limit,
       sort: params.sort,
       sortDir: params.dir,
+      q: params.q,
       status,
       ...spApproved,
     }),
@@ -71,7 +73,7 @@ export default async function DeliveriesPage({ searchParams }: DeliveriesPagePro
               limit,
               params.sort,
               params.sort ? params.dir : undefined,
-              undefined,
+              params.q,
               next,
               spApproved,
             ),
@@ -83,6 +85,7 @@ export default async function DeliveriesPage({ searchParams }: DeliveriesPagePro
         canCheckSap={canCheckSap}
         initialSort={params.sort ?? ""}
         initialSortDir={params.dir ?? "desc"}
+        initialQuery={params.q ?? ""}
       />
     </div>
   );

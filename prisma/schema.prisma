@@ -1480,6 +1480,8 @@ model ServiceCenterLocation {
   serviceCenterId String   @map("service_center_id")
   code            String
   name            String
+  /// At most one per service center: service_center_locations_default_uq in the migration.
+  isDefault       Boolean  @default(false) @map("is_default")
   areaId          String?  @map("area_id")
   dealerAreaId    String?  @map("dealer_area_id")
   regionId        String?  @map("region_id")

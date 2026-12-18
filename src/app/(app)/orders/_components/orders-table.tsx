@@ -3,7 +3,7 @@
 import { createColumnHelper, type RowSelectionState } from "@tanstack/react-table";
 import { CircleAlert, Loader2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { CreateOrderSetupDialog } from "@/app/(app)/orders/_components/create-order-form";
@@ -59,14 +59,12 @@ import { DeleteConfirmDialog } from "@/components/data-table/delete-confirm-dial
 import { LoadingModal } from "@/components/ui/loading-modal";
 import {
   formatOrderModeOfPayment,
-  orderModeOfPaymentSearchText,
   resolveOrderModeOfPayment,
   type OrderSapDocType,
 } from "@/features/orders/constants/order-sap-doc-type";
 import type { ModeOfPaymentKindValue } from "@/features/lookups/constants/mode-of-payment-kind";
 import { ModeOfPaymentBadge } from "@/features/orders/components/mode-of-payment-badge";
 import { SearchableSelect } from "@/components/ui/searchable-select";
-import { matchesTableSearch } from "@/utils/match-table-search";
 import type { ManualSpecialTypeFilter } from "@/features/orders/lib/manual-special-order-scope";
 import type { OrderEditEvent } from "@/features/orders/lib/order-edit-history";
 import { describeSapOrderRejection } from "@/features/orders/lib/sap-order-rejection";
@@ -170,6 +168,8 @@ interface OrdersTableProps {
   /** Brands for the filter that keeps orders with at least one line of that brand. */
   brands?: { id: string; name: string }[];
   initialSortDir?: string;
+  /** Search term from the URL. The server filters on it, across every page. */
+  initialQuery?: string;
 }
 
 const ORDER_APPROVE_FEED = [
@@ -261,7 +261,10 @@ interface OrdersListFilters {
   typeFilter?: string | null;
   brandId?: string | null;
   status?: string | null;
+  q?: string | null;
 }
+
+const SEARCH_DEBOUNCE_MS = 350;
 
 function buildOrdersHref(
   basePath: string,
@@ -282,6 +285,7 @@ function buildOrdersHref(
   }
   if (filters.brandId) params.set("brand", filters.brandId);
   if (filters.status) params.set("status", filters.status);
+  if (filters.q?.trim()) params.set("q", filters.q.trim());
   const query = params.toString();
   return query ? `${basePath}?${query}` : basePath;
 }
@@ -332,6 +336,7 @@ export function OrdersTable({
   initialSortDir = "desc",
   teamLeaders = [],
   brands = [],
+  initialQuery = "",
 }: OrdersTableProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -353,7 +358,8 @@ export function OrdersTable({
    * does not read a `pushState` URL.
    */
   const [pickedFilters, setPickedFilters] = useState<OrdersListFilters | null>(null);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [workflowOrder, setWorkflowOrder] = useState<OrderRow | null>(null);
   const [sapRejection, setSapRejection] = useState<{ sapMessage: string | null } | null>(null);
   const [detailsOrderId, setDetailsOrderId] = useState<string | null>(null);
@@ -385,6 +391,7 @@ export function OrdersTable({
     typeFilter: preservedType,
     brandId,
     status: statusFilter,
+    q: query,
   };
   const pickedMatchesUrl =
     pickedFilters != null &&
@@ -404,6 +411,13 @@ export function OrdersTable({
   const sortDir = (
     (searchParams.get("dir") ?? initialSortDir) === "asc" ? "asc" : "desc"
   ) as OrderSortDir;
+
+  useEffect(
+    () => () => {
+      if (searchTimer.current) clearTimeout(searchTimer.current);
+    },
+    [],
+  );
 
   function handlePageSizeChange(limit: TablePageSize) {
     router.push(
@@ -449,6 +463,7 @@ export function OrdersTable({
           teamLeaderId: next.teamLeaderId || undefined,
           brandId: next.brandId || undefined,
           status: next.status || undefined,
+          q: query,
         });
         // A later pick already replaced this one.
         if (request !== filterRequest.current) return;
@@ -478,22 +493,19 @@ export function OrdersTable({
     );
   }
 
-  const filtered = useMemo(
-    () =>
-      result.items.filter((o) =>
-        matchesTableSearch(query, [
-          o.id,
-          o.orderNumber,
-          o.branch.name,
-          o.status,
-          o.createdBy?.name,
-          o.createdBy?.email,
-          ...(o.teamLeaders ?? []).map((leader) => leader.name),
-          orderModeOfPaymentSearchText(orderRowModeOfPayment(o)),
-        ]),
-      ),
-    [result.items, query],
-  );
+  /** Searches every page on the server, so a branch on another page is still found. */
+  function handleSearch(value: string) {
+    setQuery(value);
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    searchTimer.current = setTimeout(() => {
+      router.replace(
+        buildOrdersHrefWithTab(basePath, 1, pageSize, sort, sort ? sortDir : undefined, pageTab, {
+          ...listFilters,
+          q: value,
+        }),
+      );
+    }, SEARCH_DEBOUNCE_MS);
+  }
 
   const suggestions = useMemo(
     () =>
@@ -514,8 +526,8 @@ export function OrdersTable({
   );
   const canBulkCancel = holdsOrderStepForAnyType(viewerPermissions, "force_cancel");
   const selectedOrderIds = useMemo(
-    () => filtered.map((order) => order.id).filter((id) => rowSelection[id]),
-    [filtered, rowSelection],
+    () => result.items.map((order) => order.id).filter((id) => rowSelection[id]),
+    [result.items, rowSelection],
   );
   const selectedCount = selectedOrderIds.length;
 
@@ -751,7 +763,7 @@ export function OrdersTable({
   return (
     <>
       <DataTable
-        data={filtered}
+        data={result.items}
         columns={columns}
         loading={filtering}
         tableClassName="w-max min-w-full [&_td]:py-1.5 [&_th]:py-1.5"
@@ -773,7 +785,7 @@ export function OrdersTable({
         stickyHeader
         search={{
           value: query,
-          onChange: setQuery,
+          onChange: handleSearch,
           placeholder: "Search orders…",
           suggestions,
         }}
@@ -872,7 +884,7 @@ export function OrdersTable({
               listFilters,
             ),
         }}
-        empty={filtered.length === 0}
+        empty={result.items.length === 0}
         emptyMessage={
           query.trim()
             ? "No orders match your search."

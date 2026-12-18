@@ -68,6 +68,39 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.122.5",
+    date: "2026-12-18",
+    releasedAt: "2026-12-18T16:45:00+08:00",
+    title: "List search, delivery receipt on Processed Orders, and a default service center location",
+    highlights: [
+      "Deliveries, Orders, Order History, and Returns search the whole list, not only the page on screen.",
+      "Processed Orders shows the delivery receipt and how many of each model arrived.",
+      "Monthly SIR shows who created each request, and a service center can pick the location new ODRFs use as the delivery address.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Processed Orders, in the preview and the CSV, adds DR Number and DR Qty right after the SAP document. DR Number is the receipt on that order's delivery. DR Qty is how many units of that model arrived. Both stay empty until a receipt number is saved. An order split into several ITRs shows the same receipt and the same model count on each slice.",
+      },
+      {
+        type: "feature",
+        description:
+          "Service center locations have Set as default. A new ODRF prints the service center and that location as the complete delivery address. With no default, it prints the service center name only. Forms already saved keep the address they were printed with.",
+      },
+      {
+        type: "feature",
+        description:
+          "Monthly SIR adds a Created by column between Period and Status.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The search box on Deliveries, on Orders and Order History (Manual, Special, and Auto replenish), and on Returns / Replacement (the branch list and the branch rows under Approvals) now looks through every page. It starts again at page 1 after a short pause.",
+      },
+    ],
+  },
+  {
     version: "0.122.4",
     date: "2026-12-17",
     releasedAt: "2026-12-17T11:13:00+08:00",

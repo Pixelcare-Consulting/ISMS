@@ -21,6 +21,8 @@ function emptySource(): ProcessedOrdersWorkbookSource {
     sapDocType: null,
     sapDocNum: null,
     sapDocRef: null,
+    drNumber: "",
+    drQty: null,
     skuCode: "SKU-1",
     quantity: 1,
     approvedQty: 1,
@@ -40,7 +42,15 @@ function workbookRow(
   over: Partial<
     Pick<
       ProcessedOrdersWorkbookSource,
-      "sapDocType" | "sapDocNum" | "sapDocNums" | "sapDocRef" | "skuCode" | "notes" | "lineRemarks"
+      | "sapDocType"
+      | "sapDocNum"
+      | "sapDocNums"
+      | "sapDocRef"
+      | "skuCode"
+      | "notes"
+      | "lineRemarks"
+      | "drNumber"
+      | "drQty"
     >
   > = {},
 ): string[] {
@@ -52,6 +62,8 @@ function workbookRow(
     sapDocType: null,
     sapDocNum: null,
     sapDocRef: null,
+    drNumber: "",
+    drQty: null,
     skuCode: "SKU-1",
     quantity: 2,
     approvedQty: 1,
@@ -77,7 +89,7 @@ describe("processed orders workbook SAP document", () => {
     const posted = workbookRow({ sapDocType: "SO", sapDocNum: 97580 });
     expect(posted).toHaveLength(WORKBOOK_PROCESSED_ORDERS_HEADERS.length);
     expect(posted[sapIndex]).toBe("SO 97580");
-    expect(posted[sapIndex + 1]).toBe("SKU-1");
+    expect(posted[WORKBOOK_PROCESSED_ORDERS_HEADERS.indexOf("MODEL")]).toBe("SKU-1");
 
     expect(workbookRow()[sapIndex]).toBe("");
   });
@@ -133,6 +145,27 @@ describe("processed orders one SAP document per row", () => {
       sapDocNums: [101, 102],
     });
     expect(row[sapIndex]).toBe("SO 102");
+  });
+});
+
+describe("processed orders workbook delivery receipt", () => {
+  const drIndex = WORKBOOK_PROCESSED_ORDERS_HEADERS.indexOf("DR NUMBER");
+  const qtyIndex = WORKBOOK_PROCESSED_ORDERS_HEADERS.indexOf("DR QTY");
+
+  it("prints the DR number and how many of this model arrived", () => {
+    const row = workbookRow({ drNumber: "DR# 555", drQty: 2 });
+    expect(row[drIndex]).toBe("DR# 555");
+    expect(row[qtyIndex]).toBe("2");
+  });
+
+  it("leaves both blank until a DR number exists", () => {
+    const row = workbookRow({ drNumber: "", drQty: null });
+    expect(row[drIndex]).toBe("");
+    expect(row[qtyIndex]).toBe("");
+  });
+
+  it("prints zero once a DR exists and none of this model arrived", () => {
+    expect(workbookRow({ drNumber: "DR# 555", drQty: 0 })[qtyIndex]).toBe("0");
   });
 });
 

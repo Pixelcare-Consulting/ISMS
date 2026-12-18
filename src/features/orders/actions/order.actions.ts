@@ -57,6 +57,7 @@ import {
 } from "@/lib/auth/permissions";
 import { getUserBranchIds } from "@/lib/aor/scope";
 import { parseTablePageSize } from "@/components/data-table/table-page-size";
+import { parseListSearch } from "@/lib/shared/pagination";
 import { parseKpiStatusParam } from "@/lib/kpi-cards/status-filter";
 import { resolveActiveOrderPrice } from "@/features/master-data/utils/resolve-active-order-price";
 import { resolveOrderModeOfPayment } from "@/features/orders/constants/order-sap-doc-type";
@@ -165,6 +166,8 @@ export async function listOrdersAction(input?: {
   brandId?: string;
   /** Status KPI card filter (`?status=`). */
   status?: string;
+  /** Order number, branch, status, creator, team leader, or mode of payment. */
+  q?: string;
 }) {
   const session = input?.listFilter
     ? await requireManualSpecialListAccess()
@@ -195,6 +198,7 @@ export async function listOrdersAction(input?: {
       teamLeaderId: input?.teamLeaderId?.trim() || undefined,
       brandId: typeof input?.brandId === "string" ? input.brandId.trim() || undefined : undefined,
       status: parseKpiStatusParam(input?.status),
+      q: parseListSearch(input?.q),
     },
     { field: parseOrderSort(input?.sort), dir: parseOrderSortDir(input?.sortDir) },
   );
@@ -867,6 +871,8 @@ export async function listOrderHistoryAction(input?: {
   sortDir?: string;
   /** Status card filter. Unknown codes are ignored. */
   status?: string;
+  /** Order number, branch, status, last updated by, or mode of payment. */
+  q?: string;
 }) {
   const session = input?.listFilter
     ? await requireManualSpecialListAccess()
@@ -891,6 +897,7 @@ export async function listOrderHistoryAction(input?: {
       orderType: typeScopes ? undefined : input?.orderType,
       typeScopes,
       status: input?.status,
+      q: parseListSearch(input?.q),
     },
     { field: parseOrderSort(input?.sort), dir: parseOrderSortDir(input?.sortDir) },
   );

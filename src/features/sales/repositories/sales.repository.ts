@@ -4,12 +4,13 @@ import {
   type SaleDateRange,
 } from "@/features/sales/constants/sales-list-status";
 import { saleDetailReturnRequestsSelect, saleLineReturnRequestsSelect } from "@/features/sales/services/sale-return-requests";
+import { teamLeaderRoleWhere } from "@/features/orders/repositories/order.repository";
 import { prisma } from "@/lib/database/client";
 import {
   resolvePagination,
   toPaginatedResult,
 } from "@/lib/shared/pagination";
-import type { Prisma, ReturnRequestStatus } from "@prisma/client";
+import type { AtrStatus, Prisma, ReturnActionType, ReturnRequestStatus } from "@prisma/client";
 
 export type BranchReturnDocumentTypeScope = "branch" | "service";
 
@@ -295,6 +296,107 @@ async function withIssuingReplacements<
   }));
 }
 
+const RETURN_STATUS_LABELS: Record<ReturnRequestStatus, string> = {
+  pending_cs: "Pending CS",
+  pending_tl: "Pending TL",
+  approved: "Approved",
+  rejected: "Rejected",
+  completed: "Completed",
+  pending_sc: "Pending SC",
+  awaiting_stock: "Awaiting Stock",
+  cancelled: "Cancelled",
+};
+
+const ATR_STATUS_LABELS: Record<AtrStatus, string> = {
+  open: "Open",
+  reserve: "Reserve",
+  closed: "Closed",
+};
+
+const RETURN_ACTION_LABELS: Record<ReturnActionType, string> = {
+  return: "Return",
+  replacement: "Replacement",
+};
+
+function returnTextContains(q: string): { contains: string; mode: "insensitive" } {
+  return { contains: q, mode: "insensitive" };
+}
+
+function matchingLabeled<T extends string>(labels: Record<T, string>, q: string): T[] {
+  const needle = q.trim().toLowerCase();
+  return (Object.keys(labels) as T[]).filter(
+    (code) =>
+      code.toLowerCase().includes(needle) ||
+      code.replaceAll("_", " ").includes(needle) ||
+      labels[code].toLowerCase().includes(needle),
+  );
+}
+
+/** Branch, customer, transaction, status, serial, team leader, and the other visible text. */
+function returnSearchWhere(tenantId: string, q: string): Prisma.BranchReturnRequestWhereInput {
+  const contains = returnTextContains(q);
+  const leader: Prisma.UserWhereInput = {
+    deletedAt: null,
+    disabledAt: null,
+    OR: [{ name: contains }, { email: contains }],
+    userRoles: { some: { role: teamLeaderRoleWhere(tenantId) } },
+  };
+  const statuses = matchingLabeled(RETURN_STATUS_LABELS, q);
+  const atrStatuses = matchingLabeled(ATR_STATUS_LABELS, q);
+  const actions = matchingLabeled(RETURN_ACTION_LABELS, q);
+  return {
+    OR: [
+      { customerDealerBranch: contains },
+      { problemDescriptionText: contains },
+      { requestNotes: contains },
+      { dealerRsNo: contains },
+      { documentType: { name: contains } },
+      ...(statuses.length > 0 ? [{ status: { in: statuses } }] : []),
+      ...(actions.length > 0 ? [{ actionType: { in: actions } }] : []),
+      {
+        sale: {
+          OR: [
+            { transactionNo: contains },
+            { customerName: contains },
+            { branch: { name: contains } },
+            { branch: { aors: { some: { status: "active", user: leader } } } },
+            {
+              branch: {
+                deletedAt: null,
+                status: "active",
+                dealer: { aors: { some: { status: "active", user: leader } } },
+              },
+            },
+            ...(atrStatuses.length > 0 ? [{ atrStatus: { in: atrStatuses } }] : []),
+            {
+              details: {
+                some: {
+                  OR: [
+                    { serialNumber: { serialNo: contains } },
+                    { model: { OR: [{ skuCode: contains }, { name: contains }] } },
+                    { brand: { name: contains } },
+                  ],
+                },
+              },
+            },
+            {
+              replacements: {
+                some: {
+                  OR: [
+                    { originalSerialNumber: { serialNo: contains } },
+                    { replacementSerialNumber: { serialNo: contains } },
+                    { replacementBranch: { name: contains } },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      },
+    ],
+  };
+}
+
 export const salesRepository = {
   /**
    * One list row per transaction detail (serial line), newest transaction date first by default.
@@ -385,6 +487,8 @@ export const salesRepository = {
       documentTypeScope?: BranchReturnDocumentTypeScope;
       /** Status KPI card filter. Narrows `statusIn`; never widens it. */
       status?: ReturnRequestStatus;
+      /** Branch, customer, transaction, status, serial, or team leader. */
+      q?: string;
     },
   ) {
     const { limit, page, skip } = resolvePagination(pagination);
@@ -394,6 +498,7 @@ export const salesRepository = {
       AND: [
         options?.statusIn?.length ? { status: { in: options.statusIn } } : {},
         options?.status ? { status: options.status } : {},
+        options?.q ? returnSearchWhere(tenantId, options.q) : {},
       ],
       ...branchReturnDocumentTypeScopeWhere(options?.documentTypeScope),
     };

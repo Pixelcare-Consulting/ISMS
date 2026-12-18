@@ -21,6 +21,7 @@ export function ReturnsApprovalsPanel({
   salesCapabilities,
   initialSort,
   initialSortDir,
+  initialQuery = "",
 }: {
   branchResult: BranchResult;
   scItems: ScResult["items"];
@@ -28,6 +29,7 @@ export function ReturnsApprovalsPanel({
   salesCapabilities: SalesActionCapabilities;
   initialSort?: string;
   initialSortDir?: string;
+  initialQuery?: string;
 }) {
   const tableCaps = {
     canUpdateSaleHeader: salesCapabilities.canUpdateSaleHeader,
@@ -52,6 +54,7 @@ export function ReturnsApprovalsPanel({
           initialSort={initialSort}
           initialSortDir={initialSortDir}
           listTab="approvals"
+          initialQuery={initialQuery}
         />
       </section>
       <section className="space-y-3">
