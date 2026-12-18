@@ -232,6 +232,10 @@ export interface ProcessedOrdersReportRow {
   soNumber: string;
   /** `ITR 12345` or `SO 97580`. Blank when SAP has no document. */
   sapDocument: string;
+  /** Delivery receipt number. Blank until the order's delivery has one. */
+  drNumber: string;
+  /** Units of this model on that delivery. Null until a DR number exists. */
+  drQty: number | null;
   skuCode: string;
   orderedQty: number;
   approvedQty: number;
@@ -261,6 +265,51 @@ function paymentColumns(
   return { ...org, modeOfPayment: override };
 }
 
+/** Receipt number, and how many units of each model arrived on that delivery. */
+type DeliveryReceipt = { drNumber: string; qtyBySku: Map<string, number> };
+
+/**
+ * One receipt per order. Orders with no delivery, or a delivery that has no DR number yet,
+ * are left out so both report cells stay blank.
+ */
+async function loadDeliveryReceipts(tenantId: string, orderIds: string[]): Promise<Map<string, DeliveryReceipt>> {
+  const result = new Map<string, DeliveryReceipt>();
+  if (orderIds.length === 0) return result;
+
+  const deliveries = await prisma.branchDelivery.findMany({
+    where: { tenantId, orderId: { in: orderIds } },
+    select: {
+      orderId: true,
+      drNo: true,
+      lines: {
+        select: { serialNumber: { select: { model: { select: { skuCode: true } } } } },
+      },
+    },
+  });
+
+  for (const delivery of deliveries) {
+    const drNumber = delivery.drNo?.trim() ?? "";
+    if (!delivery.orderId || drNumber.length === 0) continue;
+    const qtyBySku = new Map<string, number>();
+    for (const line of delivery.lines) {
+      const sku = line.serialNumber.model.skuCode;
+      qtyBySku.set(sku, (qtyBySku.get(sku) ?? 0) + 1);
+    }
+    result.set(delivery.orderId, { drNumber, qtyBySku });
+  }
+  return result;
+}
+
+function deliveryDrForSku(
+  receipts: Map<string, DeliveryReceipt>,
+  orderId: string,
+  skuCode: string,
+): { drNumber: string; drQty: number | null } {
+  const receipt = receipts.get(orderId);
+  if (!receipt) return { drNumber: "", drQty: null };
+  return { drNumber: receipt.drNumber, drQty: receipt.qtyBySku.get(skuCode) ?? 0 };
+}
+
 export type ProcessedOrdersWorkbookSource = {
   processedAt: Date | null;
   branchName: string;
@@ -272,6 +321,9 @@ export type ProcessedOrdersWorkbookSource = {
   sapDocNum: number | null;
   sapDocNums?: number[];
   sapDocRef: string | null;
+  /** Blank, with `drQty` null, until the order's delivery has a DR number. */
+  drNumber: string;
+  drQty: number | null;
   skuCode: string;
   quantity: number;
   approvedQty: number;
@@ -295,6 +347,8 @@ export function processedOrdersWorkbookCells(source: ProcessedOrdersWorkbookSour
     source.brandName,
     source.orderNumber,
     source.sapDocument ?? processedOrderSapDocument(source),
+    source.drNumber,
+    source.drQty == null ? "" : String(source.drQty),
     source.skuCode,
     String(source.quantity),
     String(source.approvedQty),
@@ -352,7 +406,10 @@ export const processedOrdersReportService = {
       orderBy: { processedAt: "desc" },
     });
 
-    const spaByOrder = await loadSpaApprovals(orders);
+    const [spaByOrder, receipts] = await Promise.all([
+      loadSpaApprovals(orders),
+      loadDeliveryReceipts(tenantId, orders.map((order) => order.id)),
+    ]);
     const rows: ProcessedOrdersReportRow[] = [];
 
     for (const order of orders) {
@@ -373,6 +430,7 @@ export const processedOrdersReportService = {
           brand: order.brand?.name ?? detail.model.brand?.name ?? "",
           soNumber: order.orderNumber,
           sapDocument: part.sapDocument,
+          ...deliveryDrForSku(receipts, order.id, detail.model.skuCode),
           skuCode: detail.model.skuCode,
           orderedQty: part.orderedQty,
           approvedQty,
@@ -423,12 +481,13 @@ export const processedOrdersReportService = {
       orderBy: { processedAt: "desc" },
     });
 
-    const [spaByOrder, orgByBranch] = await Promise.all([
+    const [spaByOrder, orgByBranch, receipts] = await Promise.all([
       loadSpaApprovals(orders),
       loadReportOrgColumns(
         tenantId,
         orders.map((order) => order.branchId),
       ),
+      loadDeliveryReceipts(tenantId, orders.map((order) => order.id)),
     ]);
 
     const rows: string[][] = [];
@@ -453,6 +512,7 @@ export const processedOrdersReportService = {
             sapDocNum: order.sapDocNum,
             sapDocNums: order.sapDocNums,
             sapDocRef: order.sapDocRef,
+            ...deliveryDrForSku(receipts, order.id, detail.model.skuCode),
             skuCode: detail.model.skuCode,
             quantity: part.orderedQty,
             approvedQty: part.approvedQty,

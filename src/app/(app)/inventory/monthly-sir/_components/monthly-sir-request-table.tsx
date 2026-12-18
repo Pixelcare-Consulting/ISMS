@@ -18,6 +18,7 @@ import { cn } from "@/utils/cn";
 
 import {
   formatMonthlySirPeriod,
+  monthlySirPersonLabel,
   monthlySirRequestNumber,
   monthlySirWorkflowBadgeClass,
   monthlySirWorkflowLabel,
@@ -102,6 +103,11 @@ export function MonthlySirRequestTable({
         id: "period",
         header: "Period",
         cell: ({ row }) => formatMonthlySirPeriod(row.original.createdAt),
+      }),
+      sirColumn.display({
+        id: "createdBy",
+        header: "Created by",
+        cell: ({ row }) => monthlySirPersonLabel(row.original.requestedBy) ?? "\u2014",
       }),
       sirColumn.display({
         id: "status",

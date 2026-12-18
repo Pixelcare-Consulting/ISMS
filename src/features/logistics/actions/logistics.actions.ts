@@ -327,6 +327,8 @@ export async function listDeliveriesAction(input?: {
   limit?: number;
   sort?: string;
   sortDir?: string;
+  /** Delivery no., SAP or DR no., branch, order, status, or a unit serial. */
+  q?: string;
   status?: string;
   /** SP approval date range, YYYY-MM-DD inclusive (Manila). */
   from?: string;
@@ -344,6 +346,7 @@ export async function listDeliveriesAction(input?: {
     parseKpiStatusParam(input?.status),
     parseDateRangeFilter({ from: input?.from, to: input?.to }),
     scope,
+    parseListSearch(input?.q),
   );
 }
 

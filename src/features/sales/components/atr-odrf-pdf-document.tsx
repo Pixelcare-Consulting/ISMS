@@ -300,7 +300,7 @@ export type AtrOdrfPdfData = {
   issuedAt: Date;
   /** Dealer / branch the sale was made at: "To", Dealer/Vendor and the ODRF remarks. */
   branchName: string;
-  /** Delivery address for the replacement unit (the branch's address). */
+  /** Delivery address. ATR uses the branch address; ODRF uses the service center and its default location. */
   branchAddress?: string | null;
   /** The person the ATR is addressed to: "Name (email)". */
   attention: string | null;

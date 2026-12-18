@@ -4,7 +4,7 @@ import { DrNoText } from "@/app/(app)/logistics/_components/dr-no-text";
 import { createColumnHelper } from "@tanstack/react-table";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { formatInventoryDrDate } from "@/app/(app)/inventory/_components/inventory-list-format";
 import { StatusCodeBadge } from "@/features/reason-status/components/status-code-badge";
@@ -43,7 +43,6 @@ import {
   LogisticsListViewSwitch,
   useLogisticsListProgressView,
 } from "@/app/(app)/logistics/_components/logistics-list-view-switch";
-import { matchesTableSearch } from "@/utils/match-table-search";
 import { parseDateRangeFilter, type DateRangeFilter } from "@/utils/date-range-filter";
 import { TableDateRangeFilter } from "@/components/data-table/table-date-range-filter";
 import { useUrlFilterParams } from "@/components/data-table/use-url-filter-params";
@@ -91,7 +90,11 @@ interface DeliveriesPanelProps {
   canCheckSap?: boolean;
   initialSort?: string;
   initialSortDir?: string;
+  /** Search term from the URL. The server filters on it, across every page. */
+  initialQuery?: string;
 }
+
+const SEARCH_DEBOUNCE_MS = 350;
 
 const deliveryColumn = createColumnHelper<DataTableFeatures, DeliveryRow>();
 
@@ -115,6 +118,7 @@ export function DeliveriesPanel({
   canCheckSap = false,
   initialSort = "",
   initialSortDir = "desc",
+  initialQuery = "",
 }: DeliveriesPanelProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -129,12 +133,20 @@ export function DeliveriesPanel({
     (range: DateRangeFilter) => applyFilters({ from: range.from, to: range.to }),
     [applyFilters],
   );
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pageSize = parseTablePageSize(deliveries.limit);
   const sort = (searchParams.get("sort") ?? initialSort) || "";
   const sortDir = (
     (searchParams.get("dir") ?? initialSortDir) === "asc" ? "asc" : "desc"
   ) as DeliverySortDir;
+
+  useEffect(
+    () => () => {
+      if (searchTimer.current) clearTimeout(searchTimer.current);
+    },
+    [],
+  );
 
   function handlePageSizeChange(limit: TablePageSize) {
     router.push(
@@ -144,7 +156,7 @@ export function DeliveriesPanel({
         limit,
         sort,
         sort ? sortDir : undefined,
-        undefined,
+        query,
         statusFilter,
         dateRange,
       ),
@@ -160,27 +172,32 @@ export function DeliveriesPanel({
         pageSize,
         next.sort,
         next.dir,
-        undefined,
+        query,
         statusFilter,
         dateRange,
       ),
     );
   }
 
-  const filtered = useMemo(
-    () =>
-      deliveries.items.filter((d) =>
-        matchesTableSearch(query, [
-          d.deliveryNo,
-          sapDocNo(d),
-          d.branch.name,
-          d.order?.orderNumber,
-          d.statusCode.name,
-          d.statusCode.code,
-        ]),
-      ),
-    [deliveries.items, query],
-  );
+  /** Searches every page on the server, so a branch on another page is still found. */
+  function handleSearch(value: string) {
+    setQuery(value);
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    searchTimer.current = setTimeout(() => {
+      router.replace(
+        buildLogisticsPageHref(
+          LOGISTICS_DELIVERIES_PATH,
+          1,
+          pageSize,
+          sort,
+          sort ? sortDir : undefined,
+          value,
+          statusFilter,
+          dateRange,
+        ),
+      );
+    }, SEARCH_DEBOUNCE_MS);
+  }
 
   const suggestions = useMemo(
     () =>
@@ -319,7 +336,7 @@ export function DeliveriesPanel({
 
   return (
     <DataTable
-      data={filtered}
+      data={deliveries.items}
       columns={columns}
       getRowId={(row) => row.id}
       manualSorting
@@ -331,7 +348,7 @@ export function DeliveriesPanel({
         onSort: (columnId) => toggleSort(columnId as DeliverySortField),
       }}
       stickyHeader
-      search={{ value: query, onChange: setQuery, placeholder: "Search deliveries…", suggestions }}
+      search={{ value: query, onChange: handleSearch, placeholder: "Search deliveries…", suggestions }}
       searchTrailing={
         // SP approval date and status narrow the cards and the table together (`?from=&to=&status=`).
         <div
@@ -380,13 +397,13 @@ export function DeliveriesPanel({
             pageSize,
             sort,
             sort ? sortDir : undefined,
-            undefined,
+            query,
             statusFilter,
             dateRange,
           ),
       }}
       pageSize={{ value: pageSize, onChange: handlePageSizeChange }}
-      empty={filtered.length === 0}
+      empty={deliveries.items.length === 0}
       emptyMessage={query.trim() ? "No results match your search." : "No deliveries."}
     />
   );

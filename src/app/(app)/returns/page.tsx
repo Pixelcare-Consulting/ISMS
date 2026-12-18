@@ -43,16 +43,18 @@ interface ReturnsPageProps {
     sort?: string;
     dir?: string;
     status?: string;
+    q?: string;
   }>;
 }
 
 /** Returns tab href for a status KPI card. Keeps page size and sort; resets to page 1. */
 function returnsStatusHref(
   tab: ReturnsPageTab,
-  current: { limit?: string; sort?: string; dir?: string },
+  current: { limit?: string; sort?: string; dir?: string; q?: string },
   status: string | undefined,
 ): string {
   const params = new URLSearchParams({ tab });
+  if (current.q?.trim()) params.set("q", current.q.trim());
   if (current.limit) params.set("limit", current.limit);
   if (current.sort) params.set("sort", current.sort);
   if (current.sort && current.dir) params.set("dir", current.dir);
@@ -103,6 +105,7 @@ export default async function ReturnsPage({ searchParams }: ReturnsPageProps) {
     limit,
     sort: params.sort,
     sortDir: params.dir,
+    q: params.q,
   };
 
   const tableCaps = {
@@ -156,7 +159,12 @@ export default async function ReturnsPage({ searchParams }: ReturnsPageProps) {
         kpis={activeKpis}
         filter={{
           selected: status,
-          hrefFor: (next) => returnsStatusHref(activeTab, params, next),
+          hrefFor: (next) =>
+            returnsStatusHref(
+              activeTab,
+              { limit: params.limit, sort: params.sort, dir: params.dir, q: params.q },
+              next,
+            ),
         }}
       />
       <ReturnsPageTabs
@@ -170,6 +178,7 @@ export default async function ReturnsPage({ searchParams }: ReturnsPageProps) {
               initialSort={params.sort ?? ""}
               initialSortDir={params.dir ?? "desc"}
               listTab="branch"
+              initialQuery={params.q ?? ""}
             />
           ) : null
         }
@@ -182,6 +191,7 @@ export default async function ReturnsPage({ searchParams }: ReturnsPageProps) {
               salesCapabilities={salesCapabilities}
               initialSort={params.sort ?? ""}
               initialSortDir={params.dir ?? "desc"}
+              initialQuery={params.q ?? ""}
             />
           ) : null
         }

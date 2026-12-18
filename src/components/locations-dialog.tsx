@@ -39,7 +39,7 @@ interface LocationsDialogProps {
   /** Calls `onAdded` only when the location was saved, so the inputs keep their text on error. */
   onAdd: (ownerId: string, code: string, name: string, onAdded: () => void) => void;
   onRemove: (ownerId: string, location: LocationRow) => void;
-  /** Shows a "Set as default" tick per location. Service centers have no default location. */
+  /** Shows a "Set as default" tick per location. Warehouses and service centers both use it. */
   onSetDefault?: (ownerId: string, location: LocationRow, isDefault: boolean) => void;
 }
 

@@ -259,6 +259,8 @@ describe("workbook header order", () => {
       "BRAND",
       "SO",
       "SAP DOCUMENT ITR/SO",
+      "DR NUMBER",
+      "DR QTY",
       "MODEL",
       "BRANCH ORDER",
       "APPROVED QTY",

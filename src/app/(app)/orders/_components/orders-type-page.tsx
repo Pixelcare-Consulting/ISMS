@@ -59,6 +59,8 @@ interface OrdersTypePageProps {
     type?: string;
     /** Status KPI card filter on the Orders and Order History tabs. */
     status?: string;
+    /** Order number, branch, status, creator, team leader, or mode of payment. */
+    q?: string;
   }>;
 }
 
@@ -128,6 +130,7 @@ function combinedListHref(
     dir?: string;
     tl?: string;
     brand?: string;
+    q?: string;
   },
 ): string {
   const params = new URLSearchParams();
@@ -138,6 +141,7 @@ function combinedListHref(
   if (current.sort && current.dir) params.set("dir", current.dir);
   if (current.tl && current.tab !== "history") params.set("tl", current.tl);
   if (current.brand && current.tab !== "history") params.set("brand", current.brand);
+  if (current.q?.trim()) params.set("q", current.q.trim());
   const query = params.toString();
   return query ? `/orders/manual?${query}` : "/orders/manual";
 }
@@ -153,6 +157,7 @@ function ordersStatusHref(
     dir?: string;
     tl?: string;
     brand?: string;
+    q?: string;
   },
   status: string | undefined,
 ): string {
@@ -164,6 +169,7 @@ function ordersStatusHref(
   if (current.sort && current.dir) params.set("dir", current.dir);
   if (current.tl) params.set("tl", current.tl);
   if (current.brand) params.set("brand", current.brand);
+  if (current.q?.trim()) params.set("q", current.q.trim());
   if (status) params.set("status", status);
   const query = params.toString();
   return query ? `${basePath}?${query}` : basePath;
@@ -262,6 +268,7 @@ export async function OrdersTypePage({
     dir: params.dir,
     tl: params.tl,
     brand: params.brand,
+    q: params.q,
   };
 
   const teamLeaderId = params.tl?.trim() || undefined;
@@ -282,6 +289,7 @@ export async function OrdersTypePage({
                 teamLeaderId,
                 brandId,
                 status,
+                q: params.q,
               }
             : {
                 page,
@@ -292,6 +300,7 @@ export async function OrdersTypePage({
                 teamLeaderId,
                 brandId,
                 status,
+                q: params.q,
               },
         )
       : Promise.resolve(null),
@@ -305,6 +314,7 @@ export async function OrdersTypePage({
                 sort: params.sort,
                 sortDir: params.dir,
                 status,
+                q: params.q,
               }
             : {
                 page,
@@ -313,6 +323,7 @@ export async function OrdersTypePage({
                 sort: params.sort,
                 sortDir: params.dir,
                 status,
+                q: params.q,
               },
         )
       : Promise.resolve(null),
@@ -439,6 +450,7 @@ export async function OrdersTypePage({
                   initialSortDir={params.dir ?? "desc"}
                   teamLeaders={teamLeaders}
                   brands={brands}
+                  initialQuery={params.q ?? ""}
                 />
               </div>
             ) : null
@@ -459,6 +471,7 @@ export async function OrdersTypePage({
                           limit: params.limit,
                           sort: params.sort,
                           dir: params.dir,
+                          q: params.q,
                         },
                         next,
                       ),
@@ -470,6 +483,7 @@ export async function OrdersTypePage({
                   basePath={basePath}
                   initialSort={params.sort ?? "createdAt"}
                   initialSortDir={params.dir ?? "desc"}
+                  initialQuery={params.q ?? ""}
                 />
               </div>
             ) : null

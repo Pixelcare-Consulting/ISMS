@@ -514,6 +514,8 @@ export const orderService = {
       brandId?: string;
       /** Status KPI card filter. Unknown codes are ignored. */
       status?: string;
+      /** Order number, branch, status, creator, team leader, or mode of payment. */
+      q?: string;
     },
     sort?: { field?: OrderListSort; dir?: OrderListSortDir },
   ) {
