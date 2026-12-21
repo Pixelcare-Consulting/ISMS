@@ -54,6 +54,8 @@ function workbookRow(
       | "spaRemarks"
       | "drNumber"
       | "drQty"
+      | "processedAt"
+      | "spaApprovedAt"
     >
   > = {},
 ): string[] {
@@ -210,5 +212,26 @@ describe("processed orders workbook SPA remarks", () => {
   it("prints the same text once and stays blank when neither is filled", () => {
     expect(spa("Short stock", " Short stock ")).toBe("Short stock");
     expect(spa("", "  ")).toBe("");
+  });
+});
+
+describe("processed orders workbook dates", () => {
+  const cell = (
+    header: (typeof WORKBOOK_PROCESSED_ORDERS_HEADERS)[number],
+    source: Parameters<typeof workbookRow>[0],
+  ) =>
+    workbookRow(source)[WORKBOOK_PROCESSED_ORDERS_HEADERS.indexOf(header)];
+
+  it("prints the SPA approval time in Manila, not UTC", () => {
+    // 10:11 AM Manila on Dec 17 is 02:11 UTC.
+    const spaApprovedAt = new Date("2026-12-17T02:11:55.000Z");
+    expect(cell("SPA DATETIME APPROVED", { spaApprovedAt })).toBe("2026-12-17 10:11");
+  });
+
+  it("puts an early-morning approval on the Manila day", () => {
+    // 7:30 AM Manila on Dec 17 is still Dec 16 in UTC.
+    const processedAt = new Date("2026-12-16T23:30:00.000Z");
+    expect(cell("DATE PROCESSED", { processedAt })).toBe("2026-12-17");
+    expect(cell("SPA DATETIME APPROVED", { processedAt })).toBe("2026-12-17 07:30");
   });
 });

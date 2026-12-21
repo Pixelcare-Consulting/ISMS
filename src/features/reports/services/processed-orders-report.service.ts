@@ -5,6 +5,7 @@ import {
   reportOrgCells,
   type ReportOrgColumns,
 } from "@/features/reports/lib/report-org-columns";
+import { reportDate, reportDateTime } from "@/features/reports/lib/report-display";
 import { prisma } from "@/lib/database/client";
 import { buildCsvContent } from "@/lib/shared/csv";
 import { orderSapDocNumberText } from "@/features/orders/constants/order-sap-doc-type";
@@ -16,16 +17,6 @@ export interface ProcessedOrdersReportFilters {
   branchIds?: string[];
   /** Optional search used by the direct download URL. */
   q?: string;
-}
-
-function formatDate(value: Date | null | undefined): string {
-  if (!value) return "";
-  return value.toISOString().slice(0, 10);
-}
-
-function formatDateTime(value: Date | null | undefined): string {
-  if (!value) return "";
-  return value.toISOString().replace("T", " ").slice(0, 19);
 }
 
 function personName(user: { name: string | null; email: string } | null | undefined): string {
@@ -354,7 +345,7 @@ export type ProcessedOrdersWorkbookSource = {
 /** One workbook row in {@link WORKBOOK_PROCESSED_ORDERS_HEADERS} order. */
 export function processedOrdersWorkbookCells(source: ProcessedOrdersWorkbookSource): string[] {
   const cells = [
-    formatDate(source.processedAt),
+    reportDate(source.processedAt),
     source.org.dealerName,
     source.branchName,
     source.brandName,
@@ -369,8 +360,8 @@ export function processedOrdersWorkbookCells(source: ProcessedOrdersWorkbookSour
     processedOrderSpaRemarks(source.lineSpRemarks, source.spaRemarks),
     personName(source.createdBy),
     source.spaName,
-    formatDateTime(source.spaApprovedAt ?? source.processedAt),
-    formatDate(source.deliveryDueDate),
+    reportDateTime(source.spaApprovedAt ?? source.processedAt),
+    reportDate(source.deliveryDueDate),
     totalCbmText(source.cbm, source.approvedQty),
     ...reportOrgCells(source.org),
   ];
@@ -437,7 +428,7 @@ export const processedOrdersReportService = {
         const cbmText = totalCbmText(detail.model.cbm, approvedQty);
 
         rows.push({
-          dateProcessed: formatDate(order.processedAt),
+          dateProcessed: reportDate(order.processedAt),
           dealerName: order.branch.dealer?.name ?? "",
           branch: order.branch.name,
           brand: order.brand?.name ?? detail.model.brand?.name ?? "",
@@ -452,8 +443,8 @@ export const processedOrdersReportService = {
           // BranchOrder has no updatedBy. Last updated user is the person who created the order.
           lastUpdatedBy: personName(order.createdBy),
           spaApprovedBy: spa?.name ?? "",
-          spaApprovedAt: formatDateTime(spa?.approvedAt ?? order.processedAt),
-          deliveryDueDate: formatDate(order.deliveryDueDate),
+          spaApprovedAt: reportDateTime(spa?.approvedAt ?? order.processedAt),
+          deliveryDueDate: reportDate(order.deliveryDueDate),
           totalCbm: cbmPerUnit > 0 ? Number((cbmPerUnit * approvedQty).toFixed(4)) : null,
           totalCbmText: cbmText,
           area: areaName,
