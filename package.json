@@ -1,6 +1,6 @@
 {
   "name": "isms",
-  "version": "0.122.6",
+  "version": "0.122.7",
   "private": true,
   "packageManager": "pnpm@11.6.0",
   "scripts": {
