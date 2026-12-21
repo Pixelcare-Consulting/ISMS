@@ -71,8 +71,13 @@ export const appModules: AppModule[] = [
     route: "/settings/users",
     slugPrefix: "users",
     navPermission: "users.manage",
-    description: "Team members and assignments",
-    actions: permissionActions("view", "manage"),
+    description:
+      "Team members and assignments. Reset session and Enable / disable account show those buttons.",
+    actions: [
+      ...permissionActions("view", "manage"),
+      { value: "reset_session", label: "Reset session" },
+      { value: "enable_account", label: "Enable / disable account" },
+    ],
   },
   {
     id: "departments",
@@ -262,7 +267,7 @@ export const appModules: AppModule[] = [
     navPermission: "inventory.monthly_sir.view",
     area: "Inventory",
     description:
-      "Opens Monthly SIR (P-COUNT, PCount) in Inventory. Download template, Scan serials, Upload P-COUNT, Generate variance, Open P-Count, Recount, and Approve each follow their own checkbox. Recount lets someone recount a variance line on an open P-Count. Upload P-COUNT also covers Request to upload. Upload P-COUNT (Scheduled) is the promodiser button: it opens on the scheduled upload days and fills the report's P.COUNT/SIR columns. Upload P-COUNT (Not Scheduled) is the Team Leader button: it has no calendar days and fills the TL P.COUNT/SIR columns. Each button needs Upload P-COUNT as well. Manage inventory shows both. Each account's first count at a branch this month starts immediately. Another count by that account waits for Accounting, which uses Approve extra monthly count. Approve and Manage inventory do not approve that later count.",
+      "Opens Monthly SIR (P-COUNT, PCount) in Inventory. Download template, Scan serials, Upload P-COUNT, Generate variance, Open P-Count, Recount, and Approve each follow their own checkbox. On an open P-Count session, Scan serials covers Start counting, scanning, and Complete counting; Approve covers Investigate, Reject, Post differences, and Close session. Both work for branches in the person's area of responsibility, and Manage inventory covers them too. Recount lets someone recount a variance line on an open P-Count. Upload P-COUNT also covers Request to upload. Upload P-COUNT (Scheduled) is the promodiser button: it opens on the scheduled upload days and fills the report's P.COUNT/SIR columns. Upload P-COUNT (Not Scheduled) is the Team Leader button: it has no calendar days and fills the TL P.COUNT/SIR columns. Each button needs Upload P-COUNT as well. Manage inventory shows both. Each account's first count at a branch this month starts immediately. Another count by that account waits for Accounting, which uses Approve extra monthly count. Approve and Manage inventory do not approve that later count.",
     actions: [
       { value: "view", label: "View" },
       { value: "download_template", label: "Download template" },

@@ -24,6 +24,7 @@ import { branchRepository } from "@/features/branches/repositories/branch.reposi
 import { dealerRepository } from "@/features/dealers/repositories/dealer.repository";
 import { masterDataRepository } from "@/features/master-data/repositories/master-data.repository";
 import { orderingPolicyService } from "@/features/ordering/services/ordering-policy.service";
+import { canEditPastMaxQty } from "@/features/orders/lib/edit-order-lines";
 import { readLinePoNumber } from "@/features/orders/lib/line-po-number";
 import { SapOrderPostRejectedError } from "@/features/orders/lib/sap-order-rejection";
 import { checkOrderingAllowed } from "@/features/orders/utils/order-window";
@@ -57,6 +58,7 @@ import {
 } from "@/lib/auth/permissions";
 import { getUserBranchIds } from "@/lib/aor/scope";
 import { parseTablePageSize } from "@/components/data-table/table-page-size";
+import { parseListSearch } from "@/lib/shared/pagination";
 import { parseKpiStatusParam } from "@/lib/kpi-cards/status-filter";
 import { resolveActiveOrderPrice } from "@/features/master-data/utils/resolve-active-order-price";
 import { resolveOrderModeOfPayment } from "@/features/orders/constants/order-sap-doc-type";
@@ -165,6 +167,8 @@ export async function listOrdersAction(input?: {
   brandId?: string;
   /** Status KPI card filter (`?status=`). */
   status?: string;
+  /** Order number, branch, status, creator, team leader, or mode of payment. */
+  q?: string;
 }) {
   const session = input?.listFilter
     ? await requireManualSpecialListAccess()
@@ -195,6 +199,7 @@ export async function listOrdersAction(input?: {
       teamLeaderId: input?.teamLeaderId?.trim() || undefined,
       brandId: typeof input?.brandId === "string" ? input.brandId.trim() || undefined : undefined,
       status: parseKpiStatusParam(input?.status),
+      q: parseListSearch(input?.q),
     },
     { field: parseOrderSort(input?.sort), dir: parseOrderSortDir(input?.sortDir) },
   );
@@ -627,6 +632,7 @@ export async function updateOrderAction(
       canCreateManual: hasOrderPermission(session.user.permissions, "manual", "create"),
       details: editedOrderLines(input.details, canCreateSpecial),
       additionalItemOnSheet: canCreateSpecial && input.additionalItemOnSheet === true,
+      allowOverMaxQty: canEditPastMaxQty({ status: existing.status, canCreateSpecial }),
     });
     revalidateOrderPaths(existing.orderType);
     if (updated.orderType !== existing.orderType) revalidateOrderPaths(updated.orderType);
@@ -867,6 +873,8 @@ export async function listOrderHistoryAction(input?: {
   sortDir?: string;
   /** Status card filter. Unknown codes are ignored. */
   status?: string;
+  /** Order number, branch, status, last updated by, or mode of payment. */
+  q?: string;
 }) {
   const session = input?.listFilter
     ? await requireManualSpecialListAccess()
@@ -891,6 +899,7 @@ export async function listOrderHistoryAction(input?: {
       orderType: typeScopes ? undefined : input?.orderType,
       typeScopes,
       status: input?.status,
+      q: parseListSearch(input?.q),
     },
     { field: parseOrderSort(input?.sort), dir: parseOrderSortDir(input?.sortDir) },
   );

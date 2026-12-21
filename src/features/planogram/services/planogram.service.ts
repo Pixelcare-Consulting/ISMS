@@ -2,6 +2,10 @@ import { auditService } from "@/features/audit/services/audit.service";
 import { masterDataRepository } from "@/features/master-data/repositories/master-data.repository";
 import { formatPeriodDate } from "@/features/master-data/types/client-price-list";
 import {
+  BRANCH_ORDER_STATUS_LABELS,
+  BRANCH_ORDER_TYPE_LABELS,
+} from "@/features/orders/constants/order-status";
+import {
   parseMaxQtyCalc,
   type MaxQtyCalc,
 } from "@/features/planogram/lib/target-forecast-qty";
@@ -63,6 +67,26 @@ export class PlanogramModelNotAllowedError extends Error {
     super("Model is not on this branch's allowed-models list");
     this.name = "PlanogramModelNotAllowedError";
   }
+}
+
+const OPEN_ORDERS_SHOWN = 3;
+
+/**
+ * Names the blocking orders. The person removing the SKU may not see them in their own
+ * order lists (another type, another creator, or a step they do not act on).
+ */
+function describeOpenOrders(
+  orders: Awaited<ReturnType<typeof planogramRepository.listOpenOrdersForModel>>,
+): string {
+  const shown = orders
+    .slice(0, OPEN_ORDERS_SHOWN)
+    .map(
+      (order) =>
+        `${order.orderNumber} (${BRANCH_ORDER_TYPE_LABELS[order.orderType]}, ${BRANCH_ORDER_STATUS_LABELS[order.status]})`,
+    )
+    .join(", ");
+  const more = orders.length - OPEN_ORDERS_SHOWN;
+  return more > 0 ? `${shown} and ${more} more` : shown;
 }
 
 function formatSrp(value: { toNumber?: () => number } | number | null | undefined) {
@@ -351,13 +375,13 @@ export const planogramService = {
     );
     if (!entry) throw new Error("Planogram entry not found");
 
-    const openOrder = await planogramRepository.hasOpenOrdersForModel(
+    const openOrders = await planogramRepository.listOpenOrdersForModel(
       input.tenantId,
       entry.branchId,
       entry.modelId,
     );
-    if (openOrder) {
-      throw new Error("Cannot remove model with open pending orders");
+    if (openOrders.length > 0) {
+      throw new Error(`Cannot remove model with open pending orders: ${describeOpenOrders(openOrders)}`);
     }
 
     await planogramRepository.deleteMil(input.tenantId, entry.branchId, entry.modelId);
@@ -394,13 +418,13 @@ export const planogramService = {
         errors.push({ planogramId, message: "Planogram entry not found" });
         continue;
       }
-      const openOrder = await planogramRepository.hasOpenOrdersForModel(
+      const openOrders = await planogramRepository.listOpenOrdersForModel(
         input.tenantId,
         entry.branchId,
         entry.modelId,
       );
-      if (openOrder) {
-        errors.push({ planogramId, message: "Has open pending orders" });
+      if (openOrders.length > 0) {
+        errors.push({ planogramId, message: `Has open pending orders: ${describeOpenOrders(openOrders)}` });
         continue;
       }
 
@@ -543,13 +567,13 @@ export const planogramService = {
       throw new Error("Cannot remove a model that is still on the branch planogram");
     }
 
-    const openOrder = await planogramRepository.hasOpenOrdersForModel(
+    const openOrders = await planogramRepository.listOpenOrdersForModel(
       input.tenantId,
       input.branchId,
       input.modelId,
     );
-    if (openOrder) {
-      throw new Error("Cannot remove model with open pending orders");
+    if (openOrders.length > 0) {
+      throw new Error(`Cannot remove model with open pending orders: ${describeOpenOrders(openOrders)}`);
     }
 
     await planogramRepository.removeAllowedModel(input.tenantId, input.branchId, input.modelId);
@@ -586,13 +610,13 @@ export const planogramService = {
       if (onPlanogram) {
         throw new Error("Cannot remove a model that is still on the branch planogram");
       }
-      const openOrder = await planogramRepository.hasOpenOrdersForModel(
+      const openOrders = await planogramRepository.listOpenOrdersForModel(
         input.tenantId,
         input.branchId,
         modelId,
       );
-      if (openOrder) {
-        throw new Error("Cannot remove model with open pending orders");
+      if (openOrders.length > 0) {
+        throw new Error(`Cannot remove model with open pending orders: ${describeOpenOrders(openOrders)}`);
       }
     }
 

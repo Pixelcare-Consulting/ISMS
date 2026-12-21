@@ -2,6 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { parseTablePageSize } from "@/components/data-table/table-page-size";
+import {
+  DEFECT_PHOTO_MAX_BYTES,
+  DEFECT_PHOTO_SIZE_ERROR,
+  DEFECT_PHOTO_TYPE_ERROR,
+  MAX_DEFECT_PHOTOS,
+  isAllowedDefectPhoto,
+} from "@/features/inventory/constants/defect-photos";
 import { DEFECT_APPROVE_PERMISSION } from "@/features/inventory/lib/defect-approver";
 import { defectReportPhotoUrl } from "@/features/inventory/lib/defect-report-photo";
 import {
@@ -23,6 +30,55 @@ function revalidateInventoryPaths() {
   revalidatePath("/inventory/defect-approvals");
 }
 
+type StoredDefectPhoto = {
+  storagePath: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+};
+
+function pickedDefectPhotos(
+  formData: FormData,
+): { files: File[]; error?: undefined } | { files?: undefined; error: string } {
+  const files = formData
+    .getAll("photos")
+    .filter((entry): entry is File => entry instanceof File && entry.size > 0);
+  if (files.length === 0) return { error: "No file selected" };
+  if (files.length > MAX_DEFECT_PHOTOS) {
+    return { error: `You can attach up to ${MAX_DEFECT_PHOTOS} pictures` };
+  }
+  if (files.some((file) => !isAllowedDefectPhoto(file))) return { error: DEFECT_PHOTO_TYPE_ERROR };
+  if (files.some((file) => file.size > DEFECT_PHOTO_MAX_BYTES)) {
+    return { error: DEFECT_PHOTO_SIZE_ERROR };
+  }
+  return { files };
+}
+
+async function storeDefectPhotos(
+  tenantId: string,
+  reportId: string,
+  files: readonly File[],
+): Promise<StoredDefectPhoto[]> {
+  const storage = await getObjectStorage();
+  const uploaded: StoredDefectPhoto[] = [];
+  for (const file of files) {
+    const storagePath = buildDefectReportPhotoPath({
+      tenantId,
+      reportId,
+      fileId: crypto.randomUUID(),
+      fileName: file.name,
+    });
+    const mimeType = file.type || "application/octet-stream";
+    await storage.upload({
+      path: storagePath,
+      body: Buffer.from(await file.arrayBuffer()),
+      contentType: mimeType,
+    });
+    uploaded.push({ storagePath, fileName: file.name, mimeType, sizeBytes: file.size });
+  }
+  return uploaded;
+}
+
 export async function uploadDefectReportPhotoAction(formData: FormData) {
   const session = await requirePermission("inventory.view");
   try {
@@ -31,42 +87,9 @@ export async function uploadDefectReportPhotoAction(formData: FormData) {
       return { error: "Missing report reference" as const };
     }
 
-    const files = formData
-      .getAll("photos")
-      .filter((entry): entry is File => entry instanceof File && entry.size > 0);
-    if (files.length === 0) {
-      return { error: "No file selected" as const };
-    }
-
-    const storage = await getObjectStorage();
-    const uploaded: Array<{
-      storagePath: string;
-      fileName: string;
-      mimeType: string;
-      sizeBytes: number;
-    }> = [];
-
-    for (const file of files) {
-      const fileId = crypto.randomUUID();
-      const storagePath = buildDefectReportPhotoPath({
-        tenantId: session.user.tenantId,
-        reportId,
-        fileId,
-        fileName: file.name,
-      });
-      const buffer = Buffer.from(await file.arrayBuffer());
-      await storage.upload({
-        path: storagePath,
-        body: buffer,
-        contentType: file.type || "application/octet-stream",
-      });
-      uploaded.push({
-        storagePath,
-        fileName: file.name,
-        mimeType: file.type || "application/octet-stream",
-        sizeBytes: file.size,
-      });
-    }
+    const picked = pickedDefectPhotos(formData);
+    if (!picked.files) return { error: picked.error };
+    const uploaded = await storeDefectPhotos(session.user.tenantId, reportId, picked.files);
 
     return { success: true as const, photos: uploaded };
   } catch (e) {
@@ -259,42 +282,13 @@ export async function uploadDefectReportPhotoDraftAction(formData: FormData) {
     const draftKey =
       typeof draftId === "string" && draftId ? draftId : crypto.randomUUID();
 
-    const files = formData
-      .getAll("photos")
-      .filter((entry): entry is File => entry instanceof File && entry.size > 0);
-    if (files.length === 0) {
-      return { error: "No file selected" as const };
-    }
-
-    const storage = await getObjectStorage();
-    const uploaded: Array<{
-      storagePath: string;
-      fileName: string;
-      mimeType: string;
-      sizeBytes: number;
-    }> = [];
-
-    for (const file of files) {
-      const fileId = crypto.randomUUID();
-      const storagePath = buildDefectReportPhotoPath({
-        tenantId: session.user.tenantId,
-        reportId: `draft-${draftKey}`,
-        fileId,
-        fileName: file.name,
-      });
-      const buffer = Buffer.from(await file.arrayBuffer());
-      await storage.upload({
-        path: storagePath,
-        body: buffer,
-        contentType: file.type || "application/octet-stream",
-      });
-      uploaded.push({
-        storagePath,
-        fileName: file.name,
-        mimeType: file.type || "application/octet-stream",
-        sizeBytes: file.size,
-      });
-    }
+    const picked = pickedDefectPhotos(formData);
+    if (!picked.files) return { error: picked.error };
+    const uploaded = await storeDefectPhotos(
+      session.user.tenantId,
+      `draft-${draftKey}`,
+      picked.files,
+    );
 
     return { success: true as const, draftId: draftKey, photos: uploaded };
   } catch (e) {

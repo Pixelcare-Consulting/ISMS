@@ -138,12 +138,16 @@ export function MonthlySirRowActions({
           className={ACTION_CLASS}
           variant={variantFor("upload")}
           disabled={scheduledUploadClosed}
-          title={scheduledUploadClosed ? uploadClosedMessage : undefined}
           onClick={() => onUpload(request, "scheduled")}
         >
           <Upload aria-hidden="true" />
           {PCOUNT_UPLOAD_KIND_LABEL.scheduled}
         </Button>
+      ) : null}
+      {uploadKinds.scheduled && scheduledUploadClosed && uploadClosedMessage ? (
+        <p className="whitespace-normal text-xs text-muted-foreground">
+          {uploadClosedMessage}
+        </p>
       ) : null}
     </div>
   ) : null;

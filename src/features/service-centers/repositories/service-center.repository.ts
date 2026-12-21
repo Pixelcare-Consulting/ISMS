@@ -7,7 +7,7 @@ import {
   type SapWriteFailure,
 } from "@/features/sap/services/sap-sync-writer";
 import type { SapSyncApplyResult } from "@/features/sap/types/sap-sync-entity";
-import type { BranchStatus } from "@/lib/database/generated/prisma/client";
+import { Prisma, type BranchStatus } from "@/lib/database/generated/prisma/client";
 import { duplicateLocationCodeMessage, sameLocationCode } from "@/utils/location-code";
 
 export const serviceCenterRepository = {
@@ -78,16 +78,75 @@ export const serviceCenterRepository = {
         provinceId: data.provinceId ?? null,
         branchAreaId: data.branchAreaId ?? null,
       },
-      select: { id: true, code: true, name: true },
+      select: { id: true, code: true, name: true, isDefault: true },
     });
   },
 
-  /** Deletes a location only when its service center belongs to this tenant. */
-  async deleteLocation(tenantId: string, id: string) {
-    const deleted = await prisma.serviceCenterLocation.deleteMany({
-      where: { id, serviceCenter: { tenantId } },
+  /**
+   * Moves the service center's one default to this location.
+   * `isDefault: false` clears it and leaves the center with none.
+   */
+  async setDefaultLocation(
+    tenantId: string,
+    serviceCenterId: string,
+    locationId: string,
+    isDefault: boolean,
+  ) {
+    const location = await prisma.serviceCenterLocation.findFirst({
+      where: {
+        id: locationId,
+        serviceCenterId,
+        serviceCenter: { tenantId, deletedAt: null },
+      },
+      select: { id: true, isDefault: true },
     });
-    if (deleted.count !== 1) throw new Error("Location not found");
+    if (!location) throw new Error("Location not found");
+    if (location.isDefault === isDefault) return;
+
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tx.serviceCenterLocation.updateMany({
+          where: { serviceCenterId, isDefault: true },
+          data: { isDefault: false },
+        });
+        if (!isDefault) return;
+        const { count } = await tx.serviceCenterLocation.updateMany({
+          where: { id: locationId, serviceCenterId },
+          data: { isDefault: true },
+        });
+        if (count !== 1) throw new Error("Location not found");
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new Error("The default location just changed. Reload and try again.");
+      }
+      throw error;
+    }
+  },
+
+  /**
+   * Deletes an empty location of this tenant's service center. Units at a location are
+   * removed with it by the FK cascade, which silently loses stock (and strands open Service
+   * Returns whose Reserve ODRF unit waits there), so a location holding any unit is refused.
+   * The row lock makes a placement at the same moment wait, so it cannot slip past the check.
+   */
+  async deleteLocation(tenantId: string, id: string) {
+    return prisma.$transaction(async (tx) => {
+      const location = await tx.serviceCenterLocation.findFirst({
+        where: { id, serviceCenter: { tenantId } },
+        select: { id: true, code: true, serviceCenterId: true, serviceCenter: { select: { sapCode: true } } },
+      });
+      if (!location) throw new Error("Location not found");
+      await tx.$queryRaw`SELECT id FROM service_center_locations WHERE id = ${location.id} FOR UPDATE`;
+      const units = await tx.serviceCenterInventory.count({ where: { serviceCenterLocationId: location.id } });
+      if (units > 0) {
+        throw new Error(
+          `${location.code} still has ${units} ${units === 1 ? "unit" : "units"}. Move or pull them out before deleting the location.`,
+        );
+      }
+      await tx.serviceCenterLocation.delete({ where: { id: location.id } });
+      return { code: location.code, serviceCenterId: location.serviceCenterId, serviceCenterSapCode: location.serviceCenter.sapCode };
+    });
   },
 
   /**

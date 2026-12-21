@@ -9,6 +9,7 @@ interface PageProps {
     dir?: string;
     tl?: string;
     type?: string;
+    q?: string;
   }>;
 }
 
@@ -22,6 +23,7 @@ export default async function SpecialOrdersPage({ searchParams }: PageProps) {
   if (params.sort) next.set("sort", params.sort);
   if (params.dir) next.set("dir", params.dir);
   if (params.tl) next.set("tl", params.tl);
+  if (params.q?.trim()) next.set("q", params.q.trim());
   next.set("type", "special");
   redirect(`/orders/manual?${next.toString()}`);
 }

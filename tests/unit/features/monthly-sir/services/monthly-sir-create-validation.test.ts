@@ -37,6 +37,7 @@ jest.mock("@/features/monthly-sir/services/monthly-sir.workbook", () => ({
   parseMonthlySirUpload: jest.fn(),
 }));
 
+import { aorService } from "@/features/aors/services/aor.service";
 import { auditService } from "@/features/audit/services/audit.service";
 import { monthlySirRepository } from "@/features/monthly-sir/repositories/monthly-sir.repository";
 import { monthlySirPolicyService } from "@/features/monthly-sir/services/monthly-sir-policy.service";
@@ -134,6 +135,33 @@ describe("monthlySirService createRequest & startDirectUpload open P-Count valid
 
     expect(stockAuditService.createSession).not.toHaveBeenCalled();
     expect(monthlySirRepository.create).not.toHaveBeenCalled();
+  });
+
+  it("lets a role with both upload checkboxes start on a closed day, but not Scheduled alone", async () => {
+    (monthlySirRepository.countApprovedByRequester as jest.Mock).mockResolvedValue(0);
+    const base = {
+      tenantId: "tenant-1",
+      userId: "user-1",
+      branchId: "branch-1",
+      unrestricted: false,
+      at: new Date("2026-12-21T04:00:00Z"),
+    };
+    (aorService.getBranchIdsForUser as jest.Mock).mockResolvedValue(["branch-1"]);
+
+    const both = await monthlySirService.getUploadAllowance({
+      ...base,
+      permissions: [
+        "inventory.monthly_sir.upload_scheduled",
+        "inventory.monthly_sir.upload_slots",
+      ],
+    });
+    expect(both.canDirectUpload).toBe(true);
+
+    const scheduledOnly = await monthlySirService.getUploadAllowance({
+      ...base,
+      permissions: ["inventory.monthly_sir.upload_scheduled"],
+    });
+    expect(scheduledOnly.canDirectUpload).toBe(false);
   });
 
   it("allows creating a request when all P-Counts in the period are closed", async () => {

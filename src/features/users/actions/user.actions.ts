@@ -5,6 +5,10 @@ import { revalidatePath } from "next/cache";
 import { createUserSchema } from "@/features/users/schemas/create-user.schema";
 import { userService } from "@/features/users/services/user.service";
 import { updateUserSchema } from "@/features/users/schemas/update-user.schema";
+import {
+  USERS_ENABLE_ACCOUNT,
+  USERS_RESET_SESSION,
+} from "@/features/users/constants/user-permissions";
 import { requireAuth, requirePermission } from "@/lib/auth/permissions";
 
 function readRoleSlugs(formData: FormData) {
@@ -120,7 +124,7 @@ export async function deleteUserAction(userId: string) {
 }
 
 export async function resetUserSessionAction(userId: string) {
-  const session = await requirePermission("users.manage");
+  const session = await requirePermission(USERS_RESET_SESSION);
 
   if (!userId) {
     return { error: "User is required" };
@@ -143,7 +147,7 @@ export async function resetUserSessionAction(userId: string) {
 }
 
 export async function disableUserAction(userId: string) {
-  const session = await requirePermission("users.manage");
+  const session = await requirePermission(USERS_ENABLE_ACCOUNT);
 
   if (!userId) {
     return { error: "User is required" };
@@ -165,7 +169,7 @@ export async function disableUserAction(userId: string) {
 }
 
 export async function enableUserAction(userId: string) {
-  const session = await requirePermission("users.manage");
+  const session = await requirePermission(USERS_ENABLE_ACCOUNT);
 
   if (!userId) {
     return { error: "User is required" };

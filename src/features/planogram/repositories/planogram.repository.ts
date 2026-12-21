@@ -338,19 +338,19 @@ export const planogramRepository = {
     });
   },
 
-  hasOpenOrdersForModel(tenantId: string, branchId: string, modelId: string) {
-    return prisma.branchOrderDetail.findFirst({
+  /** Orders still in approval that carry this model for the branch, oldest first. */
+  listOpenOrdersForModel(tenantId: string, branchId: string, modelId: string) {
+    return prisma.branchOrder.findMany({
       where: {
-        modelId,
-        order: {
-          tenantId,
-          branchId,
-          status: {
-            in: ["pending_ps", "pending_tl", "pending_sp", "pending_logistics"],
-          },
+        tenantId,
+        branchId,
+        status: {
+          in: ["pending_ps", "pending_tl", "pending_sp", "pending_logistics"],
         },
+        details: { some: { modelId } },
       },
-      select: { id: true },
+      select: { orderNumber: true, orderType: true, status: true },
+      orderBy: { createdAt: "asc" },
     });
   },
 

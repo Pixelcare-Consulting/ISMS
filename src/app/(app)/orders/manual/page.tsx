@@ -10,6 +10,7 @@ interface PageProps {
     tl?: string;
     brand?: string;
     type?: string;
+    q?: string;
   }>;
 }
 

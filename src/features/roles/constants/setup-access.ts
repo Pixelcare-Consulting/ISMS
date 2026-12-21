@@ -11,6 +11,7 @@ export const SETUP_HOME = "/setup";
  * inventory.view, reports.view, or competitors.view.
  * Oversight covers audit logs, policies, SAP integration, and planning.
  * Custom dashboard setup is included. Site traffic reuses users.manage.
+ * Reset session and Enable / disable account have their own checkboxes.
  */
 export const SETUP_PERMISSION_SLUGS = [
   "company.view",
@@ -18,6 +19,8 @@ export const SETUP_PERMISSION_SLUGS = [
   "departments.manage",
   "status_settings.manage",
   "users.manage",
+  "users.reset_session",
+  "users.enable_account",
   "roles.manage",
   "aors.view",
   "aors.manage",

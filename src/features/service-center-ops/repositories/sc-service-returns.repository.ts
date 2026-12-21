@@ -121,6 +121,7 @@ const detailSelect = {
   saleDetailId: true,
   heldSerialNumberId: true,
   classification: true,
+  inventoryType: true,
   natureOfTransaction: true,
   refContactPo: true,
   evaluationNotes: true,

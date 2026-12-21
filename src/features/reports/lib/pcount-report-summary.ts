@@ -55,6 +55,8 @@ export const PCOUNT_SUMMARY_WIDTHS = [22, 32, 14, 28, 20, 16, 26, 22, 12, 12, 14
 export type PcountSummaryLine = {
   counted: boolean;
   hasVariance: boolean;
+  /** Uncounted in-transit (DIT) unit: neither matched nor a variance. */
+  inTransit?: boolean;
 };
 
 export type PcountSummarySession = {
@@ -88,7 +90,7 @@ function lineTotals(lines: readonly PcountSummaryLine[]) {
     lines: lines.length,
     counted,
     notCounted: lines.length - counted,
-    matched: lines.length - variances,
+    matched: lines.filter((line) => !line.hasVariance && !line.inTransit).length,
     variances,
   };
 }

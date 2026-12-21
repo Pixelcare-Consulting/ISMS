@@ -33,14 +33,15 @@ export function isClosedOrderStatus(status: BranchOrderStatus): boolean {
 /**
  * Type for the lines about to be saved.
  * Auto replenish is left alone. A closed order is left alone.
- * An off-planogram or Additional item line makes it Special. Otherwise someone who can
+ * An off-planogram or Additional item line makes it Special, and so does an edit past
+ * Max Qty when the editor may do that. Otherwise someone who can
  * create Manual orders gets Manual, including a Team Leader editing at Pending SP who
  * only changes planogram quantities. A special-only creator stays Special.
  */
 export function resolveSavedOrderType(input: {
   orderType: BranchOrderType;
   status?: BranchOrderStatus;
-  /** An off-planogram line or a line added through Additional item. */
+  /** An off-planogram line, a line added through Additional item, or an allowed edit past Max Qty. */
   hasSpecialLine: boolean;
   canCreateManual: boolean;
 }): BranchOrderType {

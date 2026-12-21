@@ -8,6 +8,7 @@ import {
   type MonthlySirStageFilter,
   type MonthlySirSummary,
 } from "@/features/monthly-sir/lib/monthly-sir-workflow";
+import { IN_TRANSIT_STATUS } from "@/features/stock-audit/lib/in-transit-line";
 import { prisma } from "@/lib/database/client";
 import { resolvePagination, toPaginatedResult } from "@/lib/shared/pagination";
 
@@ -216,7 +217,16 @@ export const monthlySirRepository = {
     if (sessionIds.length === 0) return [];
     const rows = await prisma.stockCountLine.groupBy({
       by: ["sessionId", "status", "expectedInCount"],
-      where: { sessionId: { in: sessionIds } },
+      where: {
+        sessionId: { in: sessionIds },
+        // Uncounted in-transit units are not waiting to be counted (`isInTransitLine`).
+        // The null branch keeps lines without a note, which SQL NOT would drop.
+        OR: [
+          { status: { not: "pending" } },
+          { notes: null },
+          { notes: { not: IN_TRANSIT_STATUS } },
+        ],
+      },
       _count: { id: true },
     });
     return rows.map((row) => ({

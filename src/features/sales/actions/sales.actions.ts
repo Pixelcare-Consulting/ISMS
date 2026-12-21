@@ -183,6 +183,7 @@ import { hasPermission, requireAnyPermission, requirePermission } from "@/lib/au
 import { prisma } from "@/lib/database/client";
 import type { Prisma } from "@/lib/database/generated/prisma/client";
 import {
+  parseListSearch,
   toPaginatedResult,
   type PaginatedResult,
 } from "@/lib/shared/pagination";
@@ -455,6 +456,8 @@ export async function listSalesReturnsAction(input?: {
   documentTypeScope?: "branch" | "service" | "all";
   /** Status KPI card filter (`?status=`). Narrows `statusIn`. */
   status?: string;
+  /** Branch, customer, transaction, status, serial, or team leader. */
+  q?: string;
 }) {
   const forApprovalsQueue = Boolean(input?.statusIn?.length);
   const requestedScope = input?.documentTypeScope ?? "branch";
@@ -483,6 +486,7 @@ export async function listSalesReturnsAction(input?: {
         statusIn: input?.statusIn,
         documentTypeScope,
         status: parseReturnRequestStatus(input?.status),
+        q: parseListSearch(input?.q),
       },
     ),
     loadSalesAtrCodesByCode(session.user.tenantId),

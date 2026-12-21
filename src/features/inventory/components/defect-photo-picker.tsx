@@ -6,8 +6,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { uploadDefectReportPhotoDraftAction } from "@/features/inventory/actions/defect.actions";
-
-const MAX_DEFECT_PHOTOS = 10;
+import { MAX_DEFECT_PHOTOS } from "@/features/inventory/constants/defect-photos";
+import { shrinkImageFile } from "@/utils/shrink-image-file";
 
 export type StagedDefectPhoto = {
   storagePath: string;
@@ -29,26 +29,47 @@ export function DefectPhotoPicker({
   const [uploading, setUploading] = useState(false);
   const atLimit = photos.length >= MAX_DEFECT_PHOTOS;
 
+  async function uploadOne(file: File): Promise<StagedDefectPhoto | null> {
+    const formData = new FormData();
+    formData.append("photos", await shrinkImageFile(file));
+    try {
+      const result = await uploadDefectReportPhotoDraftAction(formData);
+      if (result?.success && result.photos[0]) return result.photos[0];
+      toast.error(`${file.name}: ${result?.error ?? "Failed to upload picture"}`);
+    } catch {
+      // Thrown (not returned) when the request itself fails, e.g. too large or offline.
+      toast.error(`${file.name}: could not upload. Check the connection and try again.`);
+    }
+    return null;
+  }
+
   async function onPick(event: ChangeEvent<HTMLInputElement>) {
     const list = event.target.files;
+    // Copy before clearing: the FileList empties when the input value resets.
+    const picked = list ? Array.from(list) : [];
     event.target.value = "";
-    if (!list || list.length === 0 || disabled || uploading) return;
+    if (picked.length === 0 || disabled || uploading) return;
     const room = MAX_DEFECT_PHOTOS - photos.length;
     if (room <= 0) {
-      toast.error("You can attach up to 10 pictures");
+      toast.error(`You can attach up to ${MAX_DEFECT_PHOTOS} pictures`);
       return;
     }
-    const files = Array.from(list).slice(0, room);
-    const formData = new FormData();
-    for (const file of files) formData.append("photos", file);
+    if (picked.length > room) {
+      toast.message(`Only ${room} more picture${room === 1 ? "" : "s"} can be added`);
+    }
+
     setUploading(true);
-    const result = await uploadDefectReportPhotoDraftAction(formData);
-    setUploading(false);
-    if (!result?.success) {
-      toast.error(result?.error ?? "Failed to upload photo");
-      return;
+    const uploaded: StagedDefectPhoto[] = [];
+    try {
+      // One request per picture keeps each body small.
+      for (const file of picked.slice(0, room)) {
+        const photo = await uploadOne(file);
+        if (photo) uploaded.push(photo);
+      }
+    } finally {
+      setUploading(false);
+      if (uploaded.length > 0) onPhotosChange([...photos, ...uploaded]);
     }
-    onPhotosChange([...photos, ...result.photos].slice(0, MAX_DEFECT_PHOTOS));
   }
 
   return (

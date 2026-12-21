@@ -68,6 +68,143 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.122.7",
+    date: "2026-12-21",
+    releasedAt: "2026-12-21T13:10:00+08:00",
+    title: "Processed Orders status, Inventory Type on the ODRF, and user account checkboxes",
+    highlights: [
+      "Processed Orders shows where each order is now, and SPA Remarks include the notes typed on each line.",
+      "Process Return lets you pick the Inventory Type (Class A, B or C) that prints on the ODRF.",
+      "Team Leaders can raise a qty-0 planogram row on Edit Order, and defect pictures upload again.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Processed Orders, in the preview and the CSV, adds a STATUS column. Once the order is approved and its delivery is open, it shows the delivery's status as named on the Deliveries page (for example Pending acceptance or Partially accepted). Before that, it shows the order's own status.",
+      },
+      {
+        type: "feature",
+        description:
+          "Process Return: the Service Return box has an optional Inventory Type (Class A, Class B or Class C). The ODRF prints the class you pick. With none picked, it prints CLASS A for stock units and DEFECTIVE for defective units, as before. The ATR is unchanged.",
+      },
+      {
+        type: "feature",
+        description:
+          "Settings → Roles: Users has two new checkboxes, \"Reset session\" and \"Enable / disable account\". Each one shows its button on Settings → Users (Reset session also on Site Traffic), and Manage users no longer covers them. Roles that could already manage users have both ticked, so nothing changes for them.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Processed Orders: SPA Remarks now start with the SP note typed on that line in the approval worksheet, followed by the final approval comment.",
+      },
+      {
+        type: "fix",
+        description:
+          "Edit Order: planogram rows already at Max Qty (suggested 0) take a quantity again instead of being locked. A Team Leader editing at Pending SP, or anyone who can create Special orders, can go past Max Qty, and the order then becomes Special. Staying within Max Qty keeps it Manual.",
+      },
+      {
+        type: "fix",
+        description:
+          "Report a defect: pictures attach again. Large pictures are made smaller before upload and are sent one at a time. If one fails, the message names that picture and the others still attach.",
+      },
+      {
+        type: "fix",
+        description:
+          "Processed Orders and Transfers reports: dates and times now show in Philippine time. Before, an order approved early in the morning could show the previous day.",
+      },
+      {
+        type: "fix",
+        description:
+          "Service centers: a location that still holds units can no longer be deleted. The message says how many units are there, so they can be moved or pulled out first. Before, deleting it removed those units from the service center's stock.",
+      },
+    ],
+  },
+  {
+    version: "0.122.6",
+    date: "2026-12-21",
+    releasedAt: "2026-12-21T09:30:00+08:00",
+    title: "P-Count buttons follow the Monthly SIR checkboxes",
+    highlights: [
+      "Counting and Post differences no longer show \"Permission denied\" to people whose role already has the matching Monthly SIR checkbox.",
+    ],
+    changes: [
+      {
+        type: "fix",
+        description:
+          "P-Count session: \"Scan serials\" now lets someone start counting, scan and complete the count. \"Approve\" lets them investigate, reject, post differences and close the session. Before, these buttons also needed Branch inventory \"Manage\". They work for branches in the person's area of responsibility, and \"Manage\" still covers them.",
+      },
+      {
+        type: "fix",
+        description:
+          "Recount on a P-Count session now needs only its own \"Recount\" checkbox.",
+      },
+      {
+        type: "fix",
+        description:
+          "P-Count dashboard: Post differences now shows for people with Monthly SIR \"Approve\".",
+      },
+      {
+        type: "fix",
+        description:
+          "Monthly SIR: someone with both Upload P-COUNT (Scheduled) and (Not Scheduled) can now start a count on any day. Before, the scheduled days stopped them even though Not Scheduled has no calendar.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Monthly SIR: when Upload P-COUNT (Scheduled) is closed today, the reason and the open days now show under the button.",
+      },
+      {
+        type: "improvement",
+        description:
+          "P-Count session: Post differences and Close session are now green like Complete counting, so the next step is easy to spot.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Branch planogram: when a SKU cannot be removed because of open pending orders, the message now names each order with its type and status.",
+      },
+      {
+        type: "improvement",
+        description:
+          "P-Count: in-transit (DIT) units that are not in the upload file are now tagged DIT instead of Variance, and they are left out of the variance reports. A DIT unit that is in the file with another status, such as STK, DU or DEF, still shows as a status mismatch.",
+      },
+    ],
+  },
+  {
+    version: "0.122.5",
+    date: "2026-12-18",
+    releasedAt: "2026-12-18T16:45:00+08:00",
+    title: "List search, delivery receipt on Processed Orders, and a default service center location",
+    highlights: [
+      "Deliveries, Orders, Order History, and Returns search the whole list, not only the page on screen.",
+      "Processed Orders shows the delivery receipt and how many of each model arrived.",
+      "Monthly SIR shows who created each request, and a service center can pick the location new ODRFs use as the delivery address.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Processed Orders, in the preview and the CSV, adds DR Number and DR Qty right after the SAP document. DR Number is the receipt on that order's delivery. DR Qty is how many units of that model arrived. Both stay empty until a receipt number is saved. An order split into several ITRs shows the same receipt and the same model count on each slice.",
+      },
+      {
+        type: "feature",
+        description:
+          "Service center locations have Set as default. A new ODRF prints the service center and that location as the complete delivery address. With no default, it prints the service center name only. Forms already saved keep the address they were printed with.",
+      },
+      {
+        type: "feature",
+        description:
+          "Monthly SIR adds a Created by column between Period and Status.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The search box on Deliveries, on Orders and Order History (Manual, Special, and Auto replenish), and on Returns / Replacement (the branch list and the branch rows under Approvals) now looks through every page. It starts again at page 1 after a short pause.",
+      },
+    ],
+  },
+  {
     version: "0.122.4",
     date: "2026-12-17",
     releasedAt: "2026-12-17T11:13:00+08:00",

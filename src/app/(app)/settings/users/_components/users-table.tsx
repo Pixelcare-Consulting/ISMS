@@ -72,6 +72,10 @@ interface UsersTableProps {
   departments: DepartmentOption[];
   hideSystemRoles: boolean;
   currentUserId: string;
+  /** Holds the Reset session checkbox (users.reset_session). */
+  canResetSessions: boolean;
+  /** Holds the Enable / disable account checkbox (users.enable_account). */
+  canEnableAccounts: boolean;
   toolbarActions?: ReactNode;
 }
 
@@ -93,6 +97,8 @@ export function UsersTable({
   departments,
   hideSystemRoles,
   currentUserId,
+  canResetSessions,
+  canEnableAccounts,
   toolbarActions,
 }: UsersTableProps) {
   const router = useRouter();
@@ -349,40 +355,44 @@ export function UsersTable({
               editTitle={isProtected ? "This user cannot be edited" : "Edit user"}
               deleteTitle={isProtected ? "This user cannot be deleted" : "Delete user"}
             >
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="size-8"
-                disabled={Boolean(resetDenied)}
-                title={resetDenied ?? "Reset session"}
-                aria-label="Reset session"
-                onClick={() => setResettingUser(row.original)}
-              >
-                <LogOut className="size-4" />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className={
-                  isDisabled
-                    ? "size-8"
-                    : "size-8 text-destructive hover:text-destructive"
-                }
-                disabled={Boolean(disableDenied)}
-                title={
-                  isDisabled ? "Enable account" : (disableDenied ?? "Disable account")
-                }
-                aria-label={isDisabled ? "Enable account" : "Disable account"}
-                onClick={() => setAccessUser(row.original)}
-              >
-                {isDisabled ? (
-                  <CircleCheck className="size-4" />
-                ) : (
-                  <Ban className="size-4" />
-                )}
-              </Button>
+              {canResetSessions ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-8"
+                  disabled={Boolean(resetDenied)}
+                  title={resetDenied ?? "Reset session"}
+                  aria-label="Reset session"
+                  onClick={() => setResettingUser(row.original)}
+                >
+                  <LogOut className="size-4" />
+                </Button>
+              ) : null}
+              {canEnableAccounts ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className={
+                    isDisabled
+                      ? "size-8"
+                      : "size-8 text-destructive hover:text-destructive"
+                  }
+                  disabled={Boolean(disableDenied)}
+                  title={
+                    isDisabled ? "Enable account" : (disableDenied ?? "Disable account")
+                  }
+                  aria-label={isDisabled ? "Enable account" : "Disable account"}
+                  onClick={() => setAccessUser(row.original)}
+                >
+                  {isDisabled ? (
+                    <CircleCheck className="size-4" />
+                  ) : (
+                    <Ban className="size-4" />
+                  )}
+                </Button>
+              ) : null}
             </TableRowActions>
           );
         },
@@ -390,7 +400,7 @@ export function UsersTable({
       }),
     ];
     return cols;
-  }, [currentUserId, indexOffset]);
+  }, [canEnableAccounts, canResetSessions, currentUserId, indexOffset]);
 
   return (
     <>

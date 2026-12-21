@@ -35,6 +35,16 @@ describe("resolvePcountAllowanceRole", () => {
     expect(resolvePcountAllowanceRole(["inventory.view"])).toBe("none");
   });
 
+  it("uses the free slots on a closed day when both upload checkboxes are held", () => {
+    const scheduled = "inventory.monthly_sir.upload_scheduled";
+    const slots = "inventory.monthly_sir.upload_slots";
+    const closed = { year: 2026, month: 12, day: 21 };
+    const open = { year: 2026, month: 12, day: 15 };
+    expect(resolvePcountAllowanceRole([scheduled, slots], { today: closed })).toBe("tl");
+    expect(resolvePcountAllowanceRole([scheduled, slots], { today: open })).toBe("ps");
+    expect(resolvePcountAllowanceRole([scheduled], { today: closed })).toBe("ps");
+  });
+
   it("ignores role slugs", () => {
     expect(resolvePcountAllowanceRole(["inventory.view", "ps", "tl"])).toBe("none");
   });

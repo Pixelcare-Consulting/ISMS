@@ -494,7 +494,10 @@ export const stockAuditService = {
     });
   },
 
-  /** Complete counting and generate missing + surplus variances. */
+  /**
+   * Complete counting and generate missing + surplus variances. A unit still in transit
+   * (DIT) that was not counted is tagged DIT instead of missing.
+   */
   async completeCounting(tenantId: string, userId: string, sessionId: string) {
     const session = await stockAuditRepository.findSessionById(tenantId, sessionId);
     if (!session) throw new Error("Count session not found");
@@ -502,9 +505,16 @@ export const stockAuditService = {
       throw new Error("Session is not in counting mode");
     }
 
-    const missingLines = session.lines.filter(
+    const uncountedLines = session.lines.filter(
       (l) => l.status === "pending" && l.expectedInCount,
     );
+    const inTransitIds = new Set(
+      await stockAuditRepository.findInTransitLineIds(
+        session.branchId,
+        uncountedLines.map((l) => l.id),
+      ),
+    );
+    const missingLines = uncountedLines.filter((l) => !inTransitIds.has(l.id));
     const surplusLines = session.lines.filter(
       (l) => l.status === "counted" && !l.expectedInCount,
     );
@@ -518,6 +528,7 @@ export const stockAuditService = {
       sessionId,
       missingLines.map((l) => l.id),
       surplusLines.map((l) => l.id),
+      [...inTransitIds],
       nextStatus,
     );
 
@@ -531,6 +542,7 @@ export const stockAuditService = {
         sessionNo: session.sessionNo,
         missingCount: missingLines.length,
         surplusCount: surplusLines.length,
+        inTransitCount: inTransitIds.size,
       },
     });
   },

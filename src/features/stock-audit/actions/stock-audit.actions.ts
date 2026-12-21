@@ -16,8 +16,13 @@ import {
 } from "@/lib/auth/permissions";
 import { aorService } from "@/features/aors/services/aor.service";
 import { branchRepository } from "@/features/branches/repositories/branch.repository";
-import { MONTHLY_SIR_RECOUNT_SLUG } from "@/features/monthly-sir/constants/monthly-sir-permissions";
-import { STOCK_COUNT_PERMISSION_MESSAGE } from "@/features/stock-audit/constants/stock-count-permissions";
+import { INVENTORY_MANAGE_SLUG } from "@/features/monthly-sir/constants/monthly-sir-permissions";
+import {
+  canDoStockCountStep,
+  STOCK_COUNT_PERMISSION_MESSAGE,
+  type StockCountStep,
+} from "@/features/stock-audit/constants/stock-count-permissions";
+import { stockAuditRepository } from "@/features/stock-audit/repositories/stock-audit.repository";
 import { stockAuditService } from "@/features/stock-audit/services/stock-audit.service";
 import type {
   StockCountListSort,
@@ -42,13 +47,48 @@ function parseStockCountSortDir(value?: string): StockCountListSortDir | undefin
   return value === "asc" || value === "desc" ? value : undefined;
 }
 
-/** Soft permission check for client-called manage actions — returns error instead of redirecting. */
-async function requireStockCountManage() {
+/**
+ * Soft permission check for client-called session actions — returns an error instead of
+ * redirecting. People who pass on a Monthly SIR checkbox act only on branches in their area
+ * of responsibility. `loadBranchId` returns null when the record does not exist.
+ */
+async function requireStockCountStep(
+  step: StockCountStep,
+  loadBranchId?: (tenantId: string) => Promise<string | null>,
+) {
   const session = await requireAuth();
-  if (!hasPermission(session.user.permissions, "inventory.manage")) {
+  const { id: userId, tenantId, permissions } = session.user;
+  if (!canDoStockCountStep(permissions, step)) {
     return { error: STOCK_COUNT_PERMISSION_MESSAGE as string, session: null };
   }
+  if (
+    loadBranchId &&
+    !hasPermission(permissions, INVENTORY_MANAGE_SLUG) &&
+    !isPcountReportUnrestricted(permissions)
+  ) {
+    const [branchId, branchIds] = await Promise.all([
+      loadBranchId(tenantId),
+      aorService.getBranchIdsForUser(tenantId, userId),
+    ]);
+    if (!branchId) return { error: "Count session not found", session: null };
+    if (!branchIds.includes(branchId)) {
+      return { error: "Branch is outside your area of responsibility", session: null };
+    }
+  }
   return { error: null, session };
+}
+
+function requireSessionStep(step: StockCountStep, sessionId: string) {
+  return requireStockCountStep(step, (tenantId) =>
+    stockAuditRepository.findSessionBranchId(tenantId, sessionId),
+  );
+}
+
+function requireVarianceStep(step: StockCountStep, varianceId: string) {
+  return requireStockCountStep(step, async (tenantId) => {
+    const variance = await stockAuditRepository.findVariance(tenantId, varianceId);
+    return variance?.session.branchId ?? null;
+  });
 }
 
 function revalidateStockCountPaths(sessionId?: string) {
@@ -62,7 +102,7 @@ function revalidateStockCountPaths(sessionId?: string) {
 }
 
 export async function listBranchesForStockCountAction() {
-  const { error, session } = await requireStockCountManage();
+  const { error, session } = await requireStockCountStep("manage");
   if (error || !session) return { error: error ?? STOCK_COUNT_PERMISSION_MESSAGE };
 
   const unrestricted = isPcountReportUnrestricted(session.user.permissions);
@@ -124,7 +164,7 @@ export async function getStockCountSessionAction(sessionId: string) {
 const createSessionSchema = z.object({ branchId: z.string().min(1) });
 
 export async function createStockCountSessionAction(input: unknown) {
-  const { error, session } = await requireStockCountManage();
+  const { error, session } = await requireStockCountStep("manage");
   if (error || !session) return { error: error ?? STOCK_COUNT_PERMISSION_MESSAGE };
 
   const parsed = createSessionSchema.safeParse(input);
@@ -144,7 +184,7 @@ export async function createStockCountSessionAction(input: unknown) {
 }
 
 export async function startStockCountAction(sessionId: string) {
-  const { error, session } = await requireStockCountManage();
+  const { error, session } = await requireSessionStep("count", sessionId);
   if (error || !session) return { error: error ?? STOCK_COUNT_PERMISSION_MESSAGE };
 
   try {
@@ -161,7 +201,7 @@ export async function startStockCountAction(sessionId: string) {
 }
 
 export async function recordStockCountLineAction(sessionId: string, lineId: string) {
-  const { error, session } = await requireStockCountManage();
+  const { error, session } = await requireSessionStep("count", sessionId);
   if (error || !session) return { error: error ?? STOCK_COUNT_PERMISSION_MESSAGE };
 
   try {
@@ -184,11 +224,11 @@ const scanSerialSchema = z.object({
 });
 
 export async function scanStockCountSerialAction(input: unknown) {
-  const { error, session } = await requireStockCountManage();
-  if (error || !session) return { error: error ?? STOCK_COUNT_PERMISSION_MESSAGE };
-
   const parsed = scanSerialSchema.safeParse(input);
   if (!parsed.success) return { error: "Serial number is required" };
+
+  const { error, session } = await requireSessionStep("count", parsed.data.sessionId);
+  if (error || !session) return { error: error ?? STOCK_COUNT_PERMISSION_MESSAGE };
 
   try {
     const result = await stockAuditService.scanSerial(
@@ -209,13 +249,8 @@ export async function recountStockCountLineAction(
   lineId: string,
   countedStatusCode?: string,
 ) {
-  const { error, session } = await requireStockCountManage();
+  const { error, session } = await requireSessionStep("recount", sessionId);
   if (error || !session) return { error: error ?? STOCK_COUNT_PERMISSION_MESSAGE };
-  if (!hasPermission(session.user.permissions, MONTHLY_SIR_RECOUNT_SLUG)) {
-    return {
-      error: "You need the Recount permission to recount a variance on an open P-Count.",
-    };
-  }
 
   try {
     await stockAuditService.recountLine(
@@ -233,7 +268,7 @@ export async function recountStockCountLineAction(
 }
 
 export async function completeStockCountAction(sessionId: string) {
-  const { error, session } = await requireStockCountManage();
+  const { error, session } = await requireSessionStep("count", sessionId);
   if (error || !session) return { error: error ?? STOCK_COUNT_PERMISSION_MESSAGE };
 
   try {
@@ -255,7 +290,7 @@ export async function investigateStockVarianceAction(
   varianceId: string,
   input: unknown,
 ) {
-  const { error, session } = await requireStockCountManage();
+  const { error, session } = await requireVarianceStep("post", varianceId);
   if (error || !session) return { error: error ?? STOCK_COUNT_PERMISSION_MESSAGE };
 
   const parsed = investigateSchema.safeParse(input);
@@ -278,7 +313,7 @@ export async function investigateStockVarianceAction(
 const rejectSchema = z.object({ notes: z.string().optional() });
 
 export async function rejectStockVarianceAction(varianceId: string, input?: unknown) {
-  const { error, session } = await requireStockCountManage();
+  const { error, session } = await requireVarianceStep("post", varianceId);
   if (error || !session) return { error: error ?? STOCK_COUNT_PERMISSION_MESSAGE };
 
   const parsed = rejectSchema.safeParse(input ?? {});
@@ -300,11 +335,9 @@ export async function rejectStockVarianceAction(varianceId: string, input?: unkn
 
 /** @deprecated Prefer postStockCountDifferencesAction (session-level Post differences). */
 export async function requestStockAdjustmentAction(varianceId: string) {
-  const { error, session } = await requireStockCountManage();
+  const { error, session } = await requireVarianceStep("post", varianceId);
   if (error || !session) return { error: error ?? STOCK_COUNT_PERMISSION_MESSAGE };
 
-  void varianceId;
-  void session;
   return {
     error:
       "Per-variance SAP adjustment is retired. Use Post differences on the count session instead.",
@@ -312,7 +345,7 @@ export async function requestStockAdjustmentAction(varianceId: string) {
 }
 
 export async function postStockCountDifferencesAction(sessionId: string) {
-  const { error, session } = await requireStockCountManage();
+  const { error, session } = await requireSessionStep("post", sessionId);
   if (error || !session) return { error: error ?? STOCK_COUNT_PERMISSION_MESSAGE };
 
   try {
@@ -329,7 +362,7 @@ export async function postStockCountDifferencesAction(sessionId: string) {
 }
 
 export async function closeStockCountSessionAction(sessionId: string) {
-  const { error, session } = await requireStockCountManage();
+  const { error, session } = await requireSessionStep("post", sessionId);
   if (error || !session) return { error: error ?? STOCK_COUNT_PERMISSION_MESSAGE };
 
   try {

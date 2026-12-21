@@ -1,4 +1,5 @@
 import { MONTHLY_SIR_VARIANCE_LABELS } from "@/features/monthly-sir/constants/monthly-sir";
+import { IN_TRANSIT_STATUS, isInTransitLine } from "@/features/stock-audit/lib/in-transit-line";
 
 const LEGACY_MATCHED_REMARK = /^P-COUNT:\s*(STK|DEF|DU)$/i;
 const LEGACY_VARIANCE_REMARK = /^P-COUNT:\s*VAR$/i;
@@ -77,10 +78,11 @@ export function pcountRemarkForUploadedRow(input: {
   return `IN FILE NOT IN ${fileStatus}`;
 }
 
-/** Unit is at the branch and was not on the uploaded file. */
+/** Unit is at the branch and was not on the uploaded file. In transit is DIT, not missing. */
 export function pcountMissingRemark(liveStatus: string | null | undefined): string {
   const code = liveStatus?.trim().toUpperCase() ?? "";
   if (!code) return MONTHLY_SIR_VARIANCE_LABELS.missing;
+  if (code === IN_TRANSIT_STATUS) return IN_TRANSIT_STATUS;
   return `${code} NOT IN FILE`;
 }
 
@@ -95,6 +97,7 @@ export function pcountDisplayRemark(input: {
   notes?: string | null;
 }): string {
   const notes = input.notes?.trim() ?? "";
+  if (isInTransitLine({ status: input.lineStatus, notes })) return IN_TRANSIT_STATUS;
   if (STATUS_SPECIFIC_REMARK.test(notes) || CANONICAL_REMARKS.has(notes)) {
     return notes;
   }

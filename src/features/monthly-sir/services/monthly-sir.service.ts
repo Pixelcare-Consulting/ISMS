@@ -329,6 +329,7 @@ export const monthlySirService = {
     );
     const role = resolvePcountAllowanceRole(input.permissions, {
       unrestricted: input.unrestricted,
+      today: pcountMonthWindows(input.at),
     });
     const [counts, policy] = await Promise.all([
       loadApprovedCountForAllowance({
@@ -990,7 +991,8 @@ export const monthlySirService = {
     }
 
     // Units still at the branch and missing from the file. Notes name the live status.
-    // completeCounting then marks those pending expected lines as missing variances.
+    // completeCounting then marks those pending expected lines as missing variances, except
+    // units in transit (DIT).
     for (const line of session.lines) {
       if (line.status !== "pending" || !line.expectedInCount) continue;
       if (uploadedLineIds.has(line.id)) continue;

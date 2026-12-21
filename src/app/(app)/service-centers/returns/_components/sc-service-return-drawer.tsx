@@ -376,6 +376,7 @@ function ScServiceReturnDrawerContent({
                   <Detail label="Sale date" value={formatDateTime(detail.transactionDate)} />
                   <Detail label="Requested" value={`${formatDateTime(detail.createdAt)}${detail.requestedByName ? ` by ${detail.requestedByName}` : ""}`} />
                   {detail.classification ? <Detail label="Warranty Status" value={detail.classification} /> : null}
+                  {detail.inventoryTypeLabel ? <Detail label="Inventory Type" value={detail.inventoryTypeLabel} /> : null}
                   {detail.natureOfTransaction ? <Detail label="Nature of transaction" value={detail.natureOfTransaction} /> : null}
                   {detail.refContactPo ? <Detail label="Ref / contact / PO" value={detail.refContactPo} /> : null}
                   {detail.serviceModelLabel ? <Detail label="Requested replacement model" value={detail.serviceModelLabel} /> : null}

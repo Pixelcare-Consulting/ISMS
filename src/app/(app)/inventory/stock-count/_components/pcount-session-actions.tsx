@@ -76,6 +76,9 @@ function isUploadPreview(value: object): value is UploadPreview {
 const toolbarButtonClass =
   "h-10 min-h-10 w-full whitespace-normal focus-visible:ring-emerald-600 sm:w-auto";
 
+/** The session's next step: Complete counting, then Post differences, then Close session. */
+const nextStepButtonClass = `${toolbarButtonClass} bg-emerald-600 text-white hover:bg-emerald-700`;
+
 export function PcountSessionActions({
   requestId,
   sessionStatus,
@@ -225,7 +228,7 @@ export function PcountSessionActions({
       {canComplete ? (
         <Button
           type="button"
-          className={`${toolbarButtonClass} bg-emerald-600 text-white hover:bg-emerald-700`}
+          className={nextStepButtonClass}
           disabled={busy}
           onClick={onAskComplete}
         >
@@ -246,8 +249,7 @@ export function PcountSessionActions({
       {canPost ? (
         <Button
           type="button"
-          variant="outline"
-          className={toolbarButtonClass}
+          className={nextStepButtonClass}
           disabled={busy}
           onClick={onAskPost}
         >
@@ -257,8 +259,7 @@ export function PcountSessionActions({
       {canClose ? (
         <Button
           type="button"
-          variant="outline"
-          className={toolbarButtonClass}
+          className={nextStepButtonClass}
           disabled={busy}
           onClick={onAskClose}
         >

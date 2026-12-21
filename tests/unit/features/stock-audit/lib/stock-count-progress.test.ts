@@ -2,6 +2,12 @@ import { stockCountProgress } from "@/features/stock-audit/lib/stock-count-progr
 
 describe("stockCountProgress", () => {
   it("is zero for an empty session", () => {
+    expect(
+      stockCountProgress([
+        { expectedInCount: true, status: "counted", notes: null },
+        { expectedInCount: true, status: "pending", notes: "DIT" },
+      ]),
+    ).toMatchObject({ expectedCount: 1, countedCount: 1, pendingCount: 0, percent: 100 });
     expect(stockCountProgress([])).toEqual({
       expectedCount: 0,
       countedCount: 0,

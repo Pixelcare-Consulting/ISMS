@@ -41,7 +41,10 @@ import {
   noBranchBpCode,
   resolveOrderSapRouting,
 } from "@/features/orders/services/order-sap-routing";
-import { validateOrderLines } from "@/features/orders/services/order-line-validation";
+import {
+  anyLineOverMaxQty,
+  validateOrderLines,
+} from "@/features/orders/services/order-line-validation";
 import type {
   OrderListSort,
   OrderListSortDir,
@@ -514,6 +517,8 @@ export const orderService = {
       brandId?: string;
       /** Status KPI card filter. Unknown codes are ignored. */
       status?: string;
+      /** Order number, branch, status, creator, team leader, or mode of payment. */
+      q?: string;
     },
     sort?: { field?: OrderListSort; dir?: OrderListSortDir },
   ) {
@@ -841,6 +846,11 @@ export const orderService = {
       /** An extra item is on the Edit Order sheet, even at quantity 0: the order is Special. */
       additionalItemOnSheet?: boolean;
       /**
+       * This editor may take a planogram line past Max Qty − STK, which makes the order
+       * Special. Otherwise Manual keeps its Max Qty check.
+       */
+      allowOverMaxQty?: boolean;
+      /**
        * False when this person cannot create a Manual order.
        * They stay on Special when every saved line is on the shelf plan.
        */
@@ -873,15 +883,19 @@ export const orderService = {
       const additionalModelIds = new Set(
         order.details.filter((detail) => detail.additionalItem).map((detail) => detail.modelId),
       );
+      const hasMarkedLine =
+        marked.hasOffPlanogramLine ||
+        opts.additionalItemOnSheet === true ||
+        opts.details.some(
+          (line) => line.additionalItem === true || additionalModelIds.has(line.modelId),
+        );
       orderType = resolveSavedOrderType({
         orderType: order.orderType,
         status: order.status,
         hasSpecialLine:
-          marked.hasOffPlanogramLine ||
-          opts.additionalItemOnSheet === true ||
-          opts.details.some(
-            (line) => line.additionalItem === true || additionalModelIds.has(line.modelId),
-          ),
+          hasMarkedLine ||
+          (opts.allowOverMaxQty === true &&
+            (await anyLineOverMaxQty(tenantId, order.branchId, opts.details))),
         canCreateManual: opts.canCreateManual ?? false,
       });
       notes = refreshSpecialOrderNote(order.notes, marked.skus);
