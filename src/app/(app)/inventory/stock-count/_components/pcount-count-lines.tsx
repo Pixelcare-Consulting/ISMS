@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Download, Eye, Filter, Search } from "lucide-react";
 import { createColumnHelper, type RowSelectionState } from "@tanstack/react-table";
 
+import { isInTransitLine } from "@/features/stock-audit/lib/in-transit-line";
 import type { StockCountSessionDetailDto } from "@/features/stock-audit/services/stock-count-session-detail";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,7 @@ import { PCOUNT_SCANNED_LINE_STATUSES, csvCell, formatManilaDateTime } from "./p
 
 type CountLineRow = StockCountSessionDetailDto["lines"][number];
 type LineTab = "all" | "scanned" | "pending";
-type StatusFilter = "all" | "pending" | "counted" | "variance" | "resolved";
+type StatusFilter = "all" | "in_transit" | "pending" | "counted" | "variance" | "resolved";
 
 const lineColumn = createColumnHelper<DataTableFeatures, CountLineRow>();
 const HEAD_CLASS = "normal-case tracking-normal text-xs font-medium text-slate-500";
@@ -36,6 +37,7 @@ const LINE_TABS: { id: LineTab; label: string }[] = [
 const STATUS_FILTERS: { id: StatusFilter; label: string }[] = [
   { id: "all", label: "All statuses" },
   { id: "pending", label: "Pending" },
+  { id: "in_transit", label: "DIT (in transit)" },
   { id: "counted", label: "Scanned" },
   { id: "variance", label: "Variance" },
   { id: "resolved", label: "Resolved" },
@@ -51,6 +53,11 @@ interface PcountCountLinesProps {
   onMarkCounted: (lineId: string) => void;
 }
 
+/** Uncounted in-transit units show as DIT, apart from lines still waiting to be counted. */
+function displayStatus(line: CountLineRow): string {
+  return isInTransitLine(line) ? "in_transit" : line.status;
+}
+
 function lineStatusPresentation(status: string): { label: string; className: string } {
   switch (status) {
     case "counted":
@@ -62,6 +69,11 @@ function lineStatusPresentation(status: string): { label: string; className: str
       return {
         label: "Pending",
         className: "border-amber-200 bg-amber-50 text-amber-800",
+      };
+    case "in_transit":
+      return {
+        label: "DIT",
+        className: "border-sky-200 bg-sky-50 text-sky-700",
       };
     case "variance":
       return {
@@ -85,7 +97,7 @@ function exportVisibleLines(sessionNo: string, rows: CountLineRow[]) {
     line.serialNumber.serialNo,
     line.model.skuCode,
     line.model.name,
-    line.status,
+    isInTransitLine(line) ? "DIT" : line.status,
     line.expectedInCount ? "" : "Surplus",
     line.countedStatusCode ?? "",
     line.notes ?? "",
@@ -126,7 +138,7 @@ export function PcountCountLines({
   }, [lines]);
 
   const scannedCount = lines.filter((line) => PCOUNT_SCANNED_LINE_STATUSES.has(line.status)).length;
-  const pendingCount = lines.filter((line) => line.status === "pending").length;
+  const pendingCount = lines.filter((line) => displayStatus(line) === "pending").length;
   const tabCount: Record<LineTab, number> = {
     all: lines.length,
     scanned: scannedCount,
@@ -137,9 +149,9 @@ export function PcountCountLines({
   const filtered = useMemo(() => {
     const query = serialQuery.trim().toLowerCase();
     return lines.filter((line) => {
-      if (tab === "pending" && line.status !== "pending") return false;
+      if (tab === "pending" && displayStatus(line) !== "pending") return false;
       if (tab === "scanned" && !PCOUNT_SCANNED_LINE_STATUSES.has(line.status)) return false;
-      if (statusFilter !== "all" && line.status !== statusFilter) return false;
+      if (statusFilter !== "all" && displayStatus(line) !== statusFilter) return false;
       if (pcountFilter !== "all" && (line.countedStatusCode?.trim() || "") !== pcountFilter) {
         return false;
       }
@@ -150,7 +162,7 @@ export function PcountCountLines({
 
   const lineSort = useClientTableSort(filtered, {
     serial: (line) => line.serialNumber.serialNo,
-    status: (line) => line.status,
+    status: displayStatus,
     pcount: (line) => line.countedStatusCode,
   });
 
@@ -183,7 +195,7 @@ export function PcountCountLines({
         header: "Status",
         enableSorting: true,
         cell: ({ row }) => {
-          const presentation = lineStatusPresentation(row.original.status);
+          const presentation = lineStatusPresentation(displayStatus(row.original));
           return (
             <div className="flex flex-wrap items-center gap-1">
               <Badge variant="outline" className={cn("font-medium", presentation.className)}>

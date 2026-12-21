@@ -7,6 +7,7 @@ import {
   requireTenantSetupAdminOrAnyPermission,
 } from "@/lib/auth/permissions";
 import { aorService } from "@/features/aors/services/aor.service";
+import { canDoStockCountStep } from "@/features/stock-audit/constants/stock-count-permissions";
 import {
   pcountDashboardService,
   type PcountDashboardOverview,
@@ -57,7 +58,8 @@ export async function getPcountBranchDetailAction(branchId: string) {
   if (!detail) return { error: "Branch not found or not in your area" as const };
   return {
     detail,
-    canManage: hasPermission(session.user.permissions, "inventory.manage"),
+    canManage: canDoStockCountStep(session.user.permissions, "manage"),
+    canPost: canDoStockCountStep(session.user.permissions, "post"),
   };
 }
 

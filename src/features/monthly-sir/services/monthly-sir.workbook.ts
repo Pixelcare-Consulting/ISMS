@@ -17,6 +17,7 @@ import {
   serialFromUncataloguedVariance,
   uploadedPcountStatusText,
 } from "@/features/monthly-sir/constants/pcount-upload";
+import { IN_TRANSIT_STATUS, isInTransitRemark } from "@/features/stock-audit/lib/in-transit-line";
 import { inventoryRepository } from "@/features/inventory/repositories/inventory.repository";
 import { prisma } from "@/lib/database/client";
 
@@ -116,6 +117,18 @@ function comparisonRemark(input: {
       atBranch: input.atBranch,
       systemStatus: input.liveStatus,
     });
+  }
+  const notCounted =
+    !input.line ||
+    input.line.status === "pending" ||
+    input.line.variance?.varianceType === "missing";
+  if (
+    notCounted &&
+    input.atBranch &&
+    input.postUpload &&
+    input.liveStatus === IN_TRANSIT_STATUS
+  ) {
+    return IN_TRANSIT_STATUS;
   }
   if (input.line) {
     const fromLine = pcountDisplayRemark({
@@ -783,6 +796,8 @@ export async function buildMonthlySirVarianceWorkbook(input: {
     if (!key || seen.has(key)) return;
     seen.add(key);
     if (isMatchedVarianceLabel(row.isVariance)) return;
+    // In transit and not counted: the unit has not arrived, so it is not a variance.
+    if (isInTransitRemark(row.isVariance)) return;
     sheet.addRow([
       session.branch.name,
       row.serialNo,

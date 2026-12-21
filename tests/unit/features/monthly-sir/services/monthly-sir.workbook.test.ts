@@ -440,6 +440,61 @@ describe("P-Count filled sheet and variance workbook", () => {
     expect(cell.value).not.toBe("VAR");
   });
 
+  it("leaves uncounted DIT units off the variance sheet and keeps a DIT unit counted as STK", async () => {
+    const dit = { branchId: "branch-1", createdAt: new Date("2026-12-16T00:00:00.000Z"), statusCode: { code: "DIT" } };
+    const line = (serialNo: string, extra: object) => ({
+      expectedInCount: true,
+      status: "pending",
+      notes: null,
+      countedStatusCode: null,
+      variance: null,
+      serialNumber: { serialNo },
+      model: { skuCode: "SKU" },
+      branchInventory: dit,
+      ...extra,
+    });
+    (prisma.stockCountSession.findFirst as jest.Mock).mockResolvedValue({
+      status: "variances_under_investigation",
+      branchId: "branch-1",
+      branch: { name: "Main", sapCode: "BR01" },
+      lines: [
+        line("DIT-NEW", { notes: "DIT" }),
+        line("DIT-OLD-RULE", {
+          status: "variance",
+          notes: "DIT NOT IN FILE",
+          variance: { varianceType: "missing", status: "open" },
+        }),
+        line("DIT-NO-NOTE", { status: "variance", variance: { varianceType: "missing", status: "open" } }),
+        line("DIT-COUNTED", {
+          status: "variance",
+          notes: "IN FILE NOT IN STK",
+          countedStatusCode: "STK",
+          variance: { varianceType: "status_mismatch", status: "open" },
+        }),
+      ],
+      variances: [],
+    });
+    // Arrived in the branch list after the count was opened: no count line.
+    (prisma.branchInventory.findMany as jest.Mock).mockResolvedValueOnce([
+      { ...dit, serialNumber: { serialNo: "DIT-NO-LINE", model: { skuCode: "SKU" } } },
+    ]);
+
+    const { buffer } = await buildMonthlySirVarianceWorkbook({
+      tenantId: "tenant-1",
+      sessionId: "session-1",
+      generatedBy: "Ada",
+    });
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
+    const sheet = workbook.worksheets[0]!;
+
+    expect(cellText(sheet, 6, 2)).toBe("DIT-COUNTED");
+    expect(cellText(sheet, 6, 5)).toBe("DIT");
+    expect(cellText(sheet, 6, 6)).toBe("STK");
+    expect(cellText(sheet, 6, 9)).toBe("status mismatch");
+    expect(sheet.rowCount).toBe(6);
+  });
+
   it("lists a catalog-unknown surplus on the variance sheet with a blank model", async () => {
     (prisma.stockCountSession.findFirst as jest.Mock).mockResolvedValue({
       status: "counting_complete",

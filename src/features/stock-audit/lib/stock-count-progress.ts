@@ -1,9 +1,12 @@
+import { isInTransitLine } from "@/features/stock-audit/lib/in-transit-line";
+
 /** Count-line statuses that finish an expected serial for progress. */
 const COUNTED_LINE_STATUSES = new Set(["counted", "variance", "resolved"]);
 
 export type StockCountProgressLine = {
   expectedInCount: boolean;
   status: string;
+  notes?: string | null;
 };
 
 export type StockCountProgress = {
@@ -26,6 +29,7 @@ function isCountedStatus(status: string): boolean {
 /**
  * Progress uses expected lines only.
  * Surplus scans are reported separately and never change the percentage.
+ * Uncounted in-transit (DIT) units are left out: they have not reached the branch.
  * An empty session, or a session with only surplus lines, is 0% (no division).
  */
 export function stockCountProgress(
@@ -37,6 +41,7 @@ export function stockCountProgress(
   let pendingCount = 0;
 
   for (const line of lines) {
+    if (isInTransitLine({ status: line.status, notes: line.notes ?? null })) continue;
     if (line.expectedInCount) {
       expectedCount += 1;
       if (line.status === "pending") pendingCount += 1;

@@ -180,18 +180,29 @@ export const PCOUNT_UPLOAD_SLOTS = "inventory.monthly_sir.upload_slots";
  * Map session permissions to a P-Count upload budget. `inventory.manage` (and unrestricted
  * admins) still resolve as `unlimited`, but one approved count per account per branch per
  * Manila month removes that bypass in `resolvePcountUploadAllowance`. Scheduled days win
- * over free slots when both are held. The budget kinds keep their old names (`ps` / `tl`);
+ * over free slots when both are held, except on a closed calendar day (pass `today`):
+ * Not Scheduled has no calendar, so the free-slot budget applies then. The budget kinds keep their old names (`ps` / `tl`);
  * no role name decides them.
  */
 export function resolvePcountAllowanceRole(
   permissions: readonly string[] | undefined,
-  options?: { unrestricted?: boolean },
+  options?: {
+    unrestricted?: boolean;
+    /** Manila date, for choosing between the two budgets when both are held. */
+    today?: { year: number; month: number; day: number };
+  },
 ): PcountAllowanceRole {
   if (options?.unrestricted || (permissions?.includes("inventory.manage") ?? false)) {
     return "unlimited";
   }
-  if (permissions?.includes(PCOUNT_UPLOAD_SCHEDULED)) return "ps";
-  if (permissions?.includes(PCOUNT_UPLOAD_SLOTS)) return "tl";
+  const slots = permissions?.includes(PCOUNT_UPLOAD_SLOTS) ?? false;
+  if (permissions?.includes(PCOUNT_UPLOAD_SCHEDULED)) {
+    const today = options?.today;
+    const closedToday =
+      today !== undefined && !isPsPcountUploadDay(today.year, today.month, today.day);
+    return slots && closedToday ? "tl" : "ps";
+  }
+  if (slots) return "tl";
   return "none";
 }
 

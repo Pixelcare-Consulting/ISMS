@@ -68,6 +68,57 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.122.4",
+    date: "2026-12-21",
+    releasedAt: "2026-12-21T09:30:00+08:00",
+    title: "P-Count buttons follow the Monthly SIR checkboxes",
+    highlights: [
+      "Counting and Post differences no longer show \"Permission denied\" to people whose role already has the matching Monthly SIR checkbox.",
+    ],
+    changes: [
+      {
+        type: "fix",
+        description:
+          "P-Count session: \"Scan serials\" now lets someone start counting, scan and complete the count. \"Approve\" lets them investigate, reject, post differences and close the session. Before, these buttons also needed Branch inventory \"Manage\". They work for branches in the person's area of responsibility, and \"Manage\" still covers them.",
+      },
+      {
+        type: "fix",
+        description:
+          "Recount on a P-Count session now needs only its own \"Recount\" checkbox.",
+      },
+      {
+        type: "fix",
+        description:
+          "P-Count dashboard: Post differences now shows for people with Monthly SIR \"Approve\".",
+      },
+      {
+        type: "fix",
+        description:
+          "Monthly SIR: someone with both Upload P-COUNT (Scheduled) and (Not Scheduled) can now start a count on any day. Before, the scheduled days stopped them even though Not Scheduled has no calendar.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Monthly SIR: when Upload P-COUNT (Scheduled) is closed today, the reason and the open days now show under the button.",
+      },
+      {
+        type: "improvement",
+        description:
+          "P-Count session: Post differences and Close session are now green like Complete counting, so the next step is easy to spot.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Branch planogram: when a SKU cannot be removed because of open pending orders, the message now names each order with its type and status.",
+      },
+      {
+        type: "improvement",
+        description:
+          "P-Count: in-transit (DIT) units that are not in the upload file are now tagged DIT instead of Variance, and they are left out of the variance reports. A DIT unit that is in the file with another status, such as STK, DU or DEF, still shows as a status mismatch.",
+      },
+    ],
+  },
+  {
     version: "0.122.3",
     date: "2026-12-16",
     releasedAt: "2026-12-16T17:57:00+08:00",

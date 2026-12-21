@@ -81,6 +81,7 @@ export function PcountDashboardPanel({
   const [sheetLoading, setSheetLoading] = useState(false);
   const [detail, setDetail] = useState<PcountBranchDetail | null>(null);
   const [canManage, setCanManage] = useState(false);
+  const [canPost, setCanPost] = useState(false);
 
   const dealerOptions = useMemo(
     () =>
@@ -145,6 +146,7 @@ export function PcountDashboardPanel({
       }
       setDetail(result.detail);
       setCanManage(result.canManage);
+      setCanPost(result.canPost);
     });
   };
 
@@ -245,6 +247,7 @@ export function PcountDashboardPanel({
         onOpenChange={setSheetOpen}
         detail={detail}
         canManage={canManage}
+        canPost={canPost}
         loading={sheetLoading}
       />
     </div>

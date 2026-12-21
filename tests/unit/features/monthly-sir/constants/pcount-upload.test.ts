@@ -92,6 +92,7 @@ describe("P-Count upload statuses and variance remarks", () => {
 
     expect(pcountMissingRemark("RSV")).toBe("RSV NOT IN FILE");
     expect(pcountMissingRemark("PO")).toBe("PO NOT IN FILE");
+    expect(pcountMissingRemark("DIT")).toBe("DIT");
     expect(pcountMissingRemark("")).toBe(MONTHLY_SIR_VARIANCE_LABELS.missing);
   });
 

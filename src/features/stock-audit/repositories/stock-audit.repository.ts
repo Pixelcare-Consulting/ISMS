@@ -4,6 +4,7 @@ import {
   resolvePagination,
   toPaginatedResult,
 } from "@/lib/shared/pagination";
+import { IN_TRANSIT_STATUS, isInTransitLine } from "@/features/stock-audit/lib/in-transit-line";
 import { prisma } from "@/lib/database/client";
 
 const sessionListInclude = {
@@ -149,6 +150,15 @@ export const stockAuditRepository = {
     });
   },
 
+  /** Branch of a session, without loading its lines. Null when it does not exist. */
+  async findSessionBranchId(tenantId: string, sessionId: string): Promise<string | null> {
+    const session = await prisma.stockCountSession.findFirst({
+      where: { id: sessionId, tenantId },
+      select: { branchId: true },
+    });
+    return session?.branchId ?? null;
+  },
+
   findSessionById(tenantId: string, sessionId: string) {
     return prisma.stockCountSession.findFirst({
       where: { id: sessionId, tenantId },
@@ -254,18 +264,39 @@ export const stockAuditRepository = {
     });
   },
 
+  /** Which of these lines are for units now in transit (DIT) to the session's branch. */
+  async findInTransitLineIds(branchId: string, lineIds: string[]): Promise<string[]> {
+    if (lineIds.length === 0) return [];
+    const rows = await prisma.stockCountLine.findMany({
+      where: {
+        id: { in: lineIds },
+        branchInventory: { branchId, statusCode: { code: IN_TRANSIT_STATUS } },
+      },
+      select: { id: true },
+    });
+    return rows.map((row) => row.id);
+  },
+
   /**
    * Mark pending expected lines as missing variances and counted unexpected
-   * lines as surplus variances, then advance session status.
+   * lines as surplus variances, then advance session status. In-transit lines
+   * only get their DIT note.
    */
   completeCountingTx(
     tenantId: string,
     sessionId: string,
     missingLineIds: string[],
     surplusLineIds: string[],
+    inTransitLineIds: string[],
     nextStatus: Prisma.StockCountSessionUpdateInput["status"],
   ) {
     return prisma.$transaction(async (tx) => {
+      if (inTransitLineIds.length > 0) {
+        await tx.stockCountLine.updateMany({
+          where: { id: { in: inTransitLineIds }, sessionId },
+          data: { notes: IN_TRANSIT_STATUS },
+        });
+      }
       for (const lineId of missingLineIds) {
         await tx.stockCountLine.update({
           where: { id: lineId },
@@ -376,7 +407,7 @@ export const stockAuditRepository = {
           sessionId,
           OR: [{ countedAt: { not: null } }, { expectedInCount: true }],
         },
-        select: { serialNumberId: true, status: true, countedAt: true },
+        select: { serialNumberId: true, status: true, countedAt: true, notes: true },
       });
 
       if (countedLines.length === 0) return { historyCount: 0 };
@@ -388,8 +419,10 @@ export const stockAuditRepository = {
           txnType: "pcount" as const,
           details: line.countedAt
             ? `P-Count session ${sessionNo}`
-            : `P-Count session ${sessionNo}: not found in the count`,
-          status: line.status,
+            : isInTransitLine(line)
+              ? `P-Count session ${sessionNo}: in transit (${IN_TRANSIT_STATUS}), not counted`
+              : `P-Count session ${sessionNo}: not found in the count`,
+          status: isInTransitLine(line) ? IN_TRANSIT_STATUS : line.status,
           createdById: userId,
           createdAt: closedAt,
         })),

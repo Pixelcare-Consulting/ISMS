@@ -34,6 +34,8 @@ interface PcountBranchDetailSheetProps {
   onOpenChange: (open: boolean) => void;
   detail: PcountBranchDetail | null;
   canManage: boolean;
+  /** Post differences follows Monthly SIR Approve or Branch inventory Manage. */
+  canPost: boolean;
   loading?: boolean;
 }
 
@@ -59,6 +61,7 @@ export function PcountBranchDetailSheet({
   onOpenChange,
   detail,
   canManage,
+  canPost,
   loading,
 }: PcountBranchDetailSheetProps) {
   const router = useRouter();
@@ -214,7 +217,7 @@ export function PcountBranchDetailSheet({
                     </Link>
                   </Button>
                 ) : null}
-                {canManage && detail.canPostDifferences && detail.latestSessionId ? (
+                {canPost && detail.canPostDifferences && detail.latestSessionId ? (
                   <Button
                     size="sm"
                     variant="secondary"
@@ -234,7 +237,7 @@ export function PcountBranchDetailSheet({
                     New session
                   </Button>
                 ) : null}
-                {canManage && detail.latestSessionId ? (
+                {(canManage || canPost) && detail.latestSessionId ? (
                   <Button asChild size="sm" variant="outline">
                     <Link href="/inventory/stock-count">Sessions list</Link>
                   </Button>

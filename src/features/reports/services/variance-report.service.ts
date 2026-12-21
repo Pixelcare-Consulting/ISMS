@@ -7,6 +7,7 @@ import { reportDate, reportDateTime, reportModelName } from "@/features/reports/
 import { closedCountAtFilter } from "@/features/reports/lib/variance-report-filters";
 import type { ReportInstantRange } from "@/features/reports/lib/workbook-report-math";
 import { buildTableWorkbook, type WorkbookCell } from "@/features/reports/utils/workbook-report.workbook";
+import { isInTransitRemark } from "@/features/stock-audit/lib/in-transit-line";
 import { prisma } from "@/lib/database/client";
 
 export const VARIANCE_WIDTHS = [36, 22, 28, 12, 14, 18, 28, 28, 24, 18];
@@ -227,6 +228,16 @@ export async function loadClosedCountSessions(
     );
 }
 
+function lineRemark(line: CountLine): string {
+  return pcountDisplayRemark({
+    expectedInCount: line.expectedInCount,
+    lineStatus: line.lineStatus,
+    varianceType: line.varianceType,
+    notes: line.notes,
+  });
+}
+
+/** Lines for the variance reports. Uncounted in-transit (DIT) units are left out. */
 async function loadConsolidatedLines(
   tenantId: string,
   branchIds: string[] | undefined,
@@ -235,6 +246,7 @@ async function loadConsolidatedLines(
   const sessions = await loadClosedCountSessions(tenantId, branchIds, range);
   return sessions
     .flatMap((session) => session.lines)
+    .filter((line) => !isInTransitRemark(lineRemark(line)))
     .sort((a, b) => a.branchName.localeCompare(b.branchName) || a.serialNo.localeCompare(b.serialNo));
 }
 
@@ -272,12 +284,7 @@ export async function discrepancyRows(tenantId: string, lines: CountLine[]): Pro
       statusUponCount: line.countedStatusCode?.trim() ?? "",
       remarks: line.notes?.trim() ?? "",
       accountingRemarks: line.investigationNotes?.trim() ?? "",
-      isVariance: pcountDisplayRemark({
-        expectedInCount: line.expectedInCount,
-        lineStatus: line.lineStatus,
-        varianceType: line.varianceType,
-        notes: line.notes,
-      }),
+      isVariance: lineRemark(line),
       drDate: reportDate(delivery?.deliveryDate),
     });
   });

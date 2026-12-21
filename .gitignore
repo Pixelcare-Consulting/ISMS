@@ -54,6 +54,8 @@ yarn-error.log*
 !/scripts/permission-fallbacks.ts
 !/scripts/report-permission-fallbacks.ts
 !/scripts/report-step-permissions.ts
+!/scripts/in-transit-variances.ts
+!/scripts/cleanup-in-transit-variances.ts
 .scripts/
 .scripts/*
 !/scripts/check-migrations.mjs

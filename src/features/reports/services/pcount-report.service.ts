@@ -1,3 +1,4 @@
+import { isInTransitLine } from "@/features/stock-audit/lib/in-transit-line";
 import {
   emptyPcountReportMessage,
   PCOUNT_SUMMARY_WIDTHS,
@@ -63,6 +64,7 @@ export const pcountReportService = {
       lines: session.lines.map((line) => ({
         counted: line.lineCountedAt != null,
         hasVariance: line.hasVariance,
+        inTransit: isInTransitLine({ status: line.lineStatus, notes: line.notes }),
       })),
     }));
     const totals = pcountTotals(summarySessions);
