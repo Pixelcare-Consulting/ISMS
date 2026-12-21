@@ -6,6 +6,7 @@ import { WORKBOOK_PROCESSED_ORDERS_HEADERS } from "@/features/reports/constants/
 import { emptyReportOrgColumns } from "@/features/reports/lib/report-org-columns";
 import {
   processedOrderLineParts,
+  processedOrderStatus,
   processedOrdersWorkbookCells,
   type ProcessedOrdersWorkbookSource,
 } from "@/features/reports/services/processed-orders-report.service";
@@ -23,6 +24,7 @@ function emptySource(): ProcessedOrdersWorkbookSource {
     sapDocRef: null,
     drNumber: "",
     drQty: null,
+    status: "Approved",
     skuCode: "SKU-1",
     quantity: 1,
     approvedQty: 1,
@@ -54,6 +56,7 @@ function workbookRow(
       | "spaRemarks"
       | "drNumber"
       | "drQty"
+      | "status"
       | "processedAt"
       | "spaApprovedAt"
     >
@@ -69,6 +72,7 @@ function workbookRow(
     sapDocRef: null,
     drNumber: "",
     drQty: null,
+    status: "Approved",
     skuCode: "SKU-1",
     quantity: 2,
     approvedQty: 1,
@@ -172,6 +176,25 @@ describe("processed orders workbook delivery receipt", () => {
 
   it("prints zero once a DR exists and none of this model arrived", () => {
     expect(workbookRow({ drNumber: "DR# 555", drQty: 0 })[qtyIndex]).toBe("0");
+  });
+});
+
+describe("processed orders status", () => {
+  it("shows the order status until approval opens a delivery", () => {
+    expect(processedOrderStatus("approved", null)).toBe("Approved");
+  });
+
+  it("shows the delivery status, named as in Status settings, once there is a delivery", () => {
+    expect(processedOrderStatus("approved", { code: "pending", name: "Pending acceptance" })).toBe(
+      "Pending acceptance",
+    );
+    expect(processedOrderStatus("approved", { code: "partial", name: " " })).toBe("partial");
+  });
+
+  it("prints STATUS right after DR QTY", () => {
+    const statusIndex = WORKBOOK_PROCESSED_ORDERS_HEADERS.indexOf("STATUS");
+    expect(statusIndex).toBe(WORKBOOK_PROCESSED_ORDERS_HEADERS.indexOf("DR QTY") + 1);
+    expect(workbookRow({ status: "Accepted" })[statusIndex]).toBe("Accepted");
   });
 });
 

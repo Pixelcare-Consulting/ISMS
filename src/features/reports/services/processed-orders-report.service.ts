@@ -1,3 +1,5 @@
+import type { BranchOrderStatus } from "@prisma/client";
+
 import { WORKBOOK_PROCESSED_ORDERS_HEADERS } from "@/features/reports/constants/report-headers";
 import {
   emptyReportOrgColumns,
@@ -8,7 +10,9 @@ import {
 import { reportDate, reportDateTime } from "@/features/reports/lib/report-display";
 import { prisma } from "@/lib/database/client";
 import { buildCsvContent } from "@/lib/shared/csv";
+import { workflowStatusLabel } from "@/features/logistics/constants/workflow-codes";
 import { orderSapDocNumberText } from "@/features/orders/constants/order-sap-doc-type";
+import { getOrderStatusLabel } from "@/features/orders/constants/order-workflow";
 import { splitOrderLines } from "@/features/sap/services/sap-order-split";
 
 export interface ProcessedOrdersReportFilters {
@@ -237,6 +241,8 @@ export interface ProcessedOrdersReportRow {
   drNumber: string;
   /** Units of this model on that delivery. Null until a DR number exists. */
   drQty: number | null;
+  /** Where the order is now: {@link processedOrderStatus}. */
+  status: string;
   skuCode: string;
   orderedQty: number;
   approvedQty: number;
@@ -266,15 +272,34 @@ function paymentColumns(
   return { ...org, modeOfPayment: override };
 }
 
-/** Receipt number, and how many units of each model arrived on that delivery. */
-type DeliveryReceipt = { drNumber: string; qtyBySku: Map<string, number> };
+/** Delivery status from Organization → Status settings (`delivery_workflow`). */
+type DeliveryStatusCode = { code: string; name: string };
+
+/** The order's delivery: its status, and the receipt once it has a DR number. */
+type OrderDelivery = {
+  status: DeliveryStatusCode;
+  /** Blank until SAP gives the delivery a DR number. */
+  drNumber: string;
+  /** Units of each model that arrived on that delivery. */
+  qtyBySku: Map<string, number>;
+};
 
 /**
- * One receipt per order. Orders with no delivery, or a delivery that has no DR number yet,
- * are left out so both report cells stay blank.
+ * STATUS cell: one current status for the order and its delivery. Once approval opens a
+ * delivery, the delivery's status (Approved, Pending acceptance, Partially accepted, ...)
+ * is the furthest step, named as on the Deliveries page. Before that, the order's own status.
  */
-async function loadDeliveryReceipts(tenantId: string, orderIds: string[]): Promise<Map<string, DeliveryReceipt>> {
-  const result = new Map<string, DeliveryReceipt>();
+export function processedOrderStatus(
+  orderStatus: BranchOrderStatus,
+  deliveryStatus: DeliveryStatusCode | null | undefined,
+): string {
+  if (deliveryStatus) return workflowStatusLabel(deliveryStatus);
+  return getOrderStatusLabel(orderStatus);
+}
+
+/** One delivery per order (`@@unique([tenantId, orderId])`). Orders without one are left out. */
+async function loadOrderDeliveries(tenantId: string, orderIds: string[]): Promise<Map<string, OrderDelivery>> {
+  const result = new Map<string, OrderDelivery>();
   if (orderIds.length === 0) return result;
 
   const deliveries = await prisma.branchDelivery.findMany({
@@ -282,6 +307,7 @@ async function loadDeliveryReceipts(tenantId: string, orderIds: string[]): Promi
     select: {
       orderId: true,
       drNo: true,
+      statusCode: { select: { code: true, name: true } },
       lines: {
         select: { serialNumber: { select: { model: { select: { skuCode: true } } } } },
       },
@@ -289,26 +315,28 @@ async function loadDeliveryReceipts(tenantId: string, orderIds: string[]): Promi
   });
 
   for (const delivery of deliveries) {
-    const drNumber = delivery.drNo?.trim() ?? "";
-    if (!delivery.orderId || drNumber.length === 0) continue;
+    if (!delivery.orderId) continue;
     const qtyBySku = new Map<string, number>();
     for (const line of delivery.lines) {
       const sku = line.serialNumber.model.skuCode;
       qtyBySku.set(sku, (qtyBySku.get(sku) ?? 0) + 1);
     }
-    result.set(delivery.orderId, { drNumber, qtyBySku });
+    result.set(delivery.orderId, {
+      status: delivery.statusCode,
+      drNumber: delivery.drNo?.trim() ?? "",
+      qtyBySku,
+    });
   }
   return result;
 }
 
+/** DR cells stay blank (qty null) until the order's delivery has a DR number. */
 function deliveryDrForSku(
-  receipts: Map<string, DeliveryReceipt>,
-  orderId: string,
+  delivery: OrderDelivery | undefined,
   skuCode: string,
 ): { drNumber: string; drQty: number | null } {
-  const receipt = receipts.get(orderId);
-  if (!receipt) return { drNumber: "", drQty: null };
-  return { drNumber: receipt.drNumber, drQty: receipt.qtyBySku.get(skuCode) ?? 0 };
+  if (!delivery || delivery.drNumber.length === 0) return { drNumber: "", drQty: null };
+  return { drNumber: delivery.drNumber, drQty: delivery.qtyBySku.get(skuCode) ?? 0 };
 }
 
 export type ProcessedOrdersWorkbookSource = {
@@ -325,6 +353,8 @@ export type ProcessedOrdersWorkbookSource = {
   /** Blank, with `drQty` null, until the order's delivery has a DR number. */
   drNumber: string;
   drQty: number | null;
+  /** STATUS cell, from {@link processedOrderStatus}. */
+  status: string;
   skuCode: string;
   quantity: number;
   approvedQty: number;
@@ -353,6 +383,7 @@ export function processedOrdersWorkbookCells(source: ProcessedOrdersWorkbookSour
     source.sapDocument ?? processedOrderSapDocument(source),
     source.drNumber,
     source.drQty == null ? "" : String(source.drQty),
+    source.status,
     source.skuCode,
     String(source.quantity),
     String(source.approvedQty),
@@ -410,14 +441,16 @@ export const processedOrdersReportService = {
       orderBy: { processedAt: "desc" },
     });
 
-    const [spaByOrder, receipts] = await Promise.all([
+    const [spaByOrder, deliveries] = await Promise.all([
       loadSpaApprovals(orders),
-      loadDeliveryReceipts(tenantId, orders.map((order) => order.id)),
+      loadOrderDeliveries(tenantId, orders.map((order) => order.id)),
     ]);
     const rows: ProcessedOrdersReportRow[] = [];
 
     for (const order of orders) {
       const spa = spaByOrder.get(order.id);
+      const delivery = deliveries.get(order.id);
+      const status = processedOrderStatus(order.status, delivery?.status);
       const areaName = order.branch.area?.name ?? order.branch.branchArea?.name ?? "";
 
       const partsByDetail = processedOrderLineParts(order, order.details);
@@ -434,7 +467,8 @@ export const processedOrdersReportService = {
           brand: order.brand?.name ?? detail.model.brand?.name ?? "",
           soNumber: order.orderNumber,
           sapDocument: part.sapDocument,
-          ...deliveryDrForSku(receipts, order.id, detail.model.skuCode),
+          ...deliveryDrForSku(delivery, detail.model.skuCode),
+          status,
           skuCode: detail.model.skuCode,
           orderedQty: part.orderedQty,
           approvedQty,
@@ -485,13 +519,13 @@ export const processedOrdersReportService = {
       orderBy: { processedAt: "desc" },
     });
 
-    const [spaByOrder, orgByBranch, receipts] = await Promise.all([
+    const [spaByOrder, orgByBranch, deliveries] = await Promise.all([
       loadSpaApprovals(orders),
       loadReportOrgColumns(
         tenantId,
         orders.map((order) => order.branchId),
       ),
-      loadDeliveryReceipts(tenantId, orders.map((order) => order.id)),
+      loadOrderDeliveries(tenantId, orders.map((order) => order.id)),
     ]);
 
     const rows: string[][] = [];
@@ -501,6 +535,8 @@ export const processedOrdersReportService = {
         orgByBranch.get(order.branchId) ?? emptyReportOrgColumns(),
         order.modeOfPayment?.name,
       );
+      const delivery = deliveries.get(order.id);
+      const status = processedOrderStatus(order.status, delivery?.status);
 
       const partsByDetail = processedOrderLineParts(order, order.details);
       for (const detail of order.details) {
@@ -516,7 +552,8 @@ export const processedOrdersReportService = {
             sapDocNum: order.sapDocNum,
             sapDocNums: order.sapDocNums,
             sapDocRef: order.sapDocRef,
-            ...deliveryDrForSku(receipts, order.id, detail.model.skuCode),
+            ...deliveryDrForSku(delivery, detail.model.skuCode),
+            status,
             skuCode: detail.model.skuCode,
             quantity: part.orderedQty,
             approvedQty: part.approvedQty,

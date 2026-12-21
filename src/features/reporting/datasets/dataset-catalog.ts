@@ -88,6 +88,7 @@ export const DATASET_CATALOG = {
       str("sapDocument", "SAP DOCUMENT ITR/SO"),
       str("drNumber", "DR NUMBER"),
       num("drQty", "DR QTY"),
+      str("status", "Status"),
       str("skuCode", "SKU"),
       num("orderedQty", "Ordered Qty"),
       num("approvedQty", "Approved Qty"),

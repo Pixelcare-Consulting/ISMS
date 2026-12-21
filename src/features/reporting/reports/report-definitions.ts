@@ -83,6 +83,7 @@ export const REPORT_DEFINITIONS = {
           { name: "sapDocument", weight: 8 },
           { name: "drNumber", weight: 7 },
           { name: "drQty", weight: 4 },
+          { name: "status", weight: 7 },
           { name: "skuCode", weight: 7 },
           { name: "orderedQty", weight: 4 },
           { name: "approvedQty", weight: 4 },
