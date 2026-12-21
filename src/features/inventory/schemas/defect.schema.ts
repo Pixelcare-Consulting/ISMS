@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { MAX_DEFECT_PHOTOS } from "@/features/inventory/constants/defect-photos";
+
 export const reportDefectSchema = z.object({
   branchInventoryId: z.string().min(1),
   reason: z.string().trim().min(1, "Reason is required").max(500),
@@ -14,7 +16,7 @@ export const reportDefectSchema = z.object({
       }),
     )
     .min(1, "Attach at least one picture")
-    .max(10),
+    .max(MAX_DEFECT_PHOTOS),
 });
 
 export const decideDefectSchema = z.object({
