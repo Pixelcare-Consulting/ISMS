@@ -7,6 +7,7 @@ interface PageProps {
     limit?: string;
     sort?: string;
     dir?: string;
+    q?: string;
   }>;
 }
 

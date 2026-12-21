@@ -2,7 +2,7 @@
 
 import { createColumnHelper } from "@tanstack/react-table";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import {
@@ -66,7 +66,8 @@ import {
   type DataTableFeatures,
 } from "@/lib/data-table";
 import { formatPeso } from "@/utils/format-currency";
-import { matchesTableSearch } from "@/utils/match-table-search";
+
+const SEARCH_DEBOUNCE_MS = 350;
 
 interface ReturnRow {
   id: string;
@@ -134,6 +135,8 @@ interface SalesReturnsTableProps {
   initialSort?: string;
   initialSortDir?: string;
   listTab?: "branch" | "approvals";
+  /** Search term from the URL. The server filters on it, across every page. */
+  initialQuery?: string;
 }
 
 type EditingLine = {
@@ -166,9 +169,11 @@ function buildReturnsHref(
   tab: "branch" | "approvals" = "branch",
   /** Status KPI card filter (`?status=`). */
   status?: string | null,
+  q?: string | null,
 ): string {
   const params = new URLSearchParams();
   params.set("tab", tab);
+  if (q?.trim()) params.set("q", q.trim());
   if (status) params.set("status", status);
   if (page > 1) params.set("page", String(page));
   if (limit !== DEFAULT_TABLE_PAGE_SIZE) params.set("limit", String(limit));
@@ -201,11 +206,13 @@ export function SalesReturnsTable({
   initialSort = "",
   initialSortDir = "desc",
   listTab = "branch",
+  initialQuery = "",
 }: SalesReturnsTableProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const statusFilter = searchParams.get("status");
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showAllColumns, setShowAllColumns] = usePersistedBoolean(
     "isms.sales.returns.showAllColumns",
   );
@@ -230,42 +237,36 @@ export function SalesReturnsTable({
     (searchParams.get("dir") ?? initialSortDir) === "asc" ? "asc" : "desc"
   ) as ReturnsSortDir;
 
+  useEffect(
+    () => () => {
+      if (searchTimer.current) clearTimeout(searchTimer.current);
+    },
+    [],
+  );
+
   function handlePageSizeChange(limit: TablePageSize) {
     router.push(
-      buildReturnsHref(1, limit, sort, sort ? sortDir : undefined, listTab, statusFilter),
+      buildReturnsHref(1, limit, sort, sort ? sortDir : undefined, listTab, statusFilter, query),
     );
   }
 
   function toggleSort(field: ReturnsSortField) {
     const next = nextTableSort(field, sort, sortDir);
-    router.push(buildReturnsHref(1, pageSize, next.sort, next.dir, listTab, statusFilter));
+    router.push(
+      buildReturnsHref(1, pageSize, next.sort, next.dir, listTab, statusFilter, query),
+    );
   }
 
-  const filtered = useMemo(
-    () =>
-      result.items.filter((row) =>
-        matchesTableSearch(query, [
-          row.saleId,
-          row.transactionNo,
-          row.customerName,
-          row.branch.name,
-          ...row.teamLeaderNames,
-          row.amount,
-          row.atrStatus,
-          row.returnStatus,
-          row.actionType,
-          row.documentTypeName,
-          row.problemDescriptionText,
-          row.origModelLabel,
-          row.origSerialNo,
-          row.newModelLabel,
-          row.newSerialNo,
-          row.replSerialNo,
-          row.requestNotes,
-        ]),
-      ),
-    [query, result.items],
-  );
+  /** Searches every page on the server, so a branch on another page is still found. */
+  function handleSearch(value: string) {
+    setQuery(value);
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    searchTimer.current = setTimeout(() => {
+      router.replace(
+        buildReturnsHref(1, pageSize, sort, sort ? sortDir : undefined, listTab, statusFilter, value),
+      );
+    }, SEARCH_DEBOUNCE_MS);
+  }
 
   const suggestions = useMemo(
     () =>
@@ -682,7 +683,7 @@ export function SalesReturnsTable({
   return (
     <div className="space-y-4">
       <DataTable
-        data={filtered}
+        data={result.items}
         columns={columns}
         getRowId={(row) => row.id}
         manualSorting
@@ -696,7 +697,7 @@ export function SalesReturnsTable({
         stickyHeader
         search={{
           value: query,
-          onChange: setQuery,
+          onChange: handleSearch,
           placeholder: "Search returns…",
           suggestions,
         }}
@@ -725,14 +726,15 @@ export function SalesReturnsTable({
               sort ? sortDir : undefined,
               listTab,
               statusFilter,
+              query,
             ),
         }}
         pageSize={{ value: pageSize, onChange: handlePageSizeChange }}
-        empty={filtered.length === 0}
+        empty={result.items.length === 0}
         emptyMessage={
-          result.total === 0
-            ? "No return requests yet. Start one from Sales → View details → Request return."
-            : "No results match your search."
+          query.trim()
+            ? "No results match your search."
+            : "No return requests yet. Start one from Sales → View details → Request return."
         }
       />
 

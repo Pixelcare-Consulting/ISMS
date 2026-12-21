@@ -1,4 +1,4 @@
-import { createOrderHasOffPlanQuantity } from "@/features/orders/lib/create-order-special";
+import { createOrderHasAdditionalItem } from "@/features/orders/lib/create-order-special";
 
 const brand = new Map<string, string | null>([
   ["on-plan", "brand-1"],
@@ -14,7 +14,7 @@ function special(input: {
   activeBrandId?: string;
 }) {
   const modelId = input.modelId ?? "off-plan";
-  return createOrderHasOffPlanQuantity({
+  return createOrderHasAdditionalItem({
     activeBrandId: input.activeBrandId ?? "brand-1",
     removedIds: input.removed ? [modelId] : [],
     sheetLines: [
@@ -32,16 +32,16 @@ function special(input: {
   });
 }
 
-describe("create order special clears when off-plan lines are gone", () => {
-  it("stays special while an off-plan line still has a quantity", () => {
+describe("an Additional item makes the create order Special", () => {
+  it("is Special while the Additional item is on the sheet", () => {
     expect(special({ qty: 1 })).toBe(true);
   });
 
-  it("clears when that quantity goes back to 0", () => {
-    expect(special({ qty: 0 })).toBe(false);
+  it("stays Special when that quantity is cleared to 0", () => {
+    expect(special({ qty: 0 })).toBe(true);
   });
 
-  it("clears when the off-plan line is removed", () => {
+  it("clears when the Additional item is removed", () => {
     expect(special({ qty: 1, removed: true })).toBe(false);
   });
 
@@ -54,7 +54,7 @@ describe("create order special clears when off-plan lines are gone", () => {
 describe("a planogram model removed and put back through Additional item", () => {
   it("keeps the order Special, so its quantity is not held to Max Qty", () => {
     expect(
-      createOrderHasOffPlanQuantity({
+      createOrderHasAdditionalItem({
         activeBrandId: "brand-1",
         removedIds: [],
         // Put back on the sheet: it is a planogram line, so it is not in additionalIds.

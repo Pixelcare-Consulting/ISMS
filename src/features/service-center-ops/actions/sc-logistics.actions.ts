@@ -22,6 +22,7 @@ import {
   SC_LOGISTICS_ACTION_CAPABILITIES,
   SC_LOGISTICS_CREATE,
   SC_LOGISTICS_MANAGE,
+  SC_LOGISTICS_REMARKS,
   SC_LOGISTICS_VIEW,
 } from "@/features/service-center-ops/constants/sc-permissions";
 import { checkScOrdersInSap } from "@/features/service-center-ordering/services/sc-order-sap-check.service";
@@ -58,7 +59,11 @@ import {
   resolveScIdsForUser,
 } from "@/features/service-center-ops/services/sc-scope";
 import { parseTablePageSize } from "@/components/data-table/table-page-size";
-import { requireAnyPermission } from "@/lib/auth/permissions";
+import {
+  deliveryRemarksSchema,
+  SC_DELIVERY_REMARKS_AUDIT_ACTION,
+} from "@/features/logistics/lib/delivery-remarks";
+import { requireAnyPermission, requirePermission } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/database/client";
 import { orderSapDocNumberText } from "@/features/orders/constants/order-sap-doc-type";
 
@@ -202,6 +207,7 @@ export async function getScDeliveryDetailAction(deliveryId: string) {
       sapSoNum: delivery.order ? orderSapDocNumberText(delivery.order) : null,
       drNo: delivery.sapDocNo,
       drDate: delivery.sapDocDate?.toISOString() ?? null,
+      remarks: delivery.remarks,
       /** A SAP DR from an SC order: its units can be rejected back to SAP. */
       canRejectUnits: delivery.order !== null && delivery.lines.length > 0,
       units: units.map((unit) => ({
@@ -237,6 +243,51 @@ export type ScDeliveryDetail = Extract<
   Awaited<ReturnType<typeof getScDeliveryDetailAction>>,
   { success: true }
 >["detail"];
+
+/** Saves the delivery's remarks at any stage. Blank clears them. */
+export async function updateScDeliveryRemarksAction(
+  deliveryId: string,
+  remarks: unknown,
+): Promise<{ success: true; remarks: string | null } | { error: string }> {
+  const session = await requirePermission(SC_LOGISTICS_REMARKS);
+  const parsed = deliveryRemarksSchema.safeParse(remarks);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the remarks" };
+  const tenantId = session.user.tenantId;
+
+  const delivery = await prisma.serviceCenterDelivery.findFirst({
+    where: { id: deliveryId, tenantId },
+    select: { deliveryNo: true, remarks: true, serviceCenterId: true },
+  });
+  if (!delivery) return { error: "Delivery not found" };
+  const scopedIds = await resolveScIdsForUser(tenantId, session.user.id, session.user.permissions);
+  try {
+    assertScInScope(delivery.serviceCenterId, scopedIds);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Out of scope" };
+  }
+
+  try {
+    await prisma.serviceCenterDelivery.update({
+      where: { id: deliveryId },
+      data: { remarks: parsed.data },
+    });
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Failed to save the remarks" };
+  }
+  if (delivery.remarks !== parsed.data) {
+    await auditService.log({
+      tenantId,
+      userId: session.user.id,
+      action: SC_DELIVERY_REMARKS_AUDIT_ACTION,
+      entityType: "ServiceCenterDelivery",
+      entityId: deliveryId,
+      metadata: { deliveryNo: delivery.deliveryNo, previous: delivery.remarks, remarks: parsed.data },
+    });
+  }
+  // Only the detail page shows remarks.
+  revalidatePath(`/service-centers/deliveries/${deliveryId}`);
+  return { success: true as const, remarks: parsed.data };
+}
 
 /** The DR's units for the branch receive dialog. */
 export async function listScDeliveryReceiptLinesAction(deliveryId: string) {

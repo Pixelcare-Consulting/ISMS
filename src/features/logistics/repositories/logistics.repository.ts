@@ -104,6 +104,25 @@ function pulloutPrismaOrderBy(
   }
 }
 
+/**
+ * Matches a delivery by its number, SAP or DR number, branch, order, status,
+ * or the serial of any unit on it. Used across every page, like pull-outs.
+ */
+function deliverySearchWhere(q: string): Prisma.BranchDeliveryWhereInput {
+  const contains = { contains: q, mode: "insensitive" as const };
+  return {
+    OR: [
+      { deliveryNo: contains },
+      { sapDocNo: contains },
+      { drNo: contains },
+      { branch: { name: contains } },
+      { order: { orderNumber: contains } },
+      { statusCode: { OR: [{ name: contains }, { code: contains }] } },
+      { lines: { some: { serialNumber: { serialNo: contains } } } },
+    ],
+  };
+}
+
 /** Matches a pull-out by its number, branch, reason, status, or the serial of any of its units. */
 function pulloutSearchWhere(q: string): Prisma.BranchPulloutWhereInput {
   const contains = { contains: q, mode: "insensitive" as const };
@@ -230,13 +249,18 @@ export const logisticsRepository = {
     status?: string,
     spApproved?: DateRangeFilter,
     scope?: Prisma.BranchDeliveryWhereInput,
+    q?: string,
   ) {
     const { limit, page, skip } = resolvePagination(pagination);
+    // AND keeps the branch-scope OR and the search OR from overwriting each other.
     const where: Prisma.BranchDeliveryWhereInput = {
       tenantId,
-      ...scope,
-      ...(status ? { statusCode: { code: status } } : {}),
-      ...deliverySpApprovedWhere(spApproved),
+      AND: [
+        scope ?? {},
+        q ? deliverySearchWhere(q) : {},
+        status ? { statusCode: { code: status } } : {},
+        deliverySpApprovedWhere(spApproved),
+      ],
     };
     const orderBy = sort?.field
       ? deliveryPrismaOrderBy(sort.field, sort.dir ?? "desc")

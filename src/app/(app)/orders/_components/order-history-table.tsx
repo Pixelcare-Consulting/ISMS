@@ -3,7 +3,7 @@
 import { createColumnHelper } from "@tanstack/react-table";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   DEFAULT_TABLE_PAGE_SIZE,
@@ -19,7 +19,6 @@ import { ORDER_TYPE_ROUTE } from "@/features/orders/constants/order-type-route";
 import { BRANCH_ORDER_STATUS_LABELS } from "@/features/orders/constants/order-status";
 import type { OrderHistoryRow } from "@/features/orders/types/order-analytics";
 import { ModeOfPaymentBadge } from "@/features/orders/components/mode-of-payment-badge";
-import { orderModeOfPaymentSearchText } from "@/features/orders/constants/order-sap-doc-type";
 import {
   DataTable,
   nextTableSort,
@@ -29,8 +28,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { formatPeso } from "@/utils/format-currency";
 import { KPI_STATUS_PARAM } from "@/lib/kpi-cards";
-import { matchesTableSearch } from "@/utils/match-table-search";
 import type { BranchOrderStatus } from "@prisma/client";
+
+const SEARCH_DEBOUNCE_MS = 350;
 
 const historyColumn = createColumnHelper<DataTableFeatures, OrderHistoryRow>();
 
@@ -50,6 +50,8 @@ interface OrderHistoryTableProps {
   canCheckSap?: boolean;
   initialSort?: string;
   initialSortDir?: string;
+  /** Search term from the URL. The server filters on it, across every page. */
+  initialQuery?: string;
 }
 
 function buildHistoryHref(
@@ -60,9 +62,11 @@ function buildHistoryHref(
   sortDir?: string,
   typeFilter?: string | null,
   status?: string | null,
+  q?: string | null,
 ): string {
   const params = new URLSearchParams();
   params.set("tab", "history");
+  if (q?.trim()) params.set("q", q.trim());
   if (status) params.set(KPI_STATUS_PARAM, status);
   if (typeFilter === "manual" || typeFilter === "special") params.set("type", typeFilter);
   if (page > 1) params.set("page", String(page));
@@ -88,10 +92,12 @@ export function OrderHistoryTable({
   canCheckSap = false,
   initialSort = "createdAt",
   initialSortDir = "desc",
+  initialQuery = "",
 }: OrderHistoryTableProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pageSize = parseTablePageSize(result.limit);
   const sort = (searchParams.get("sort") ?? initialSort) || "createdAt";
   const sortDir = (
@@ -102,7 +108,25 @@ export function OrderHistoryTable({
   const status = searchParams.get(KPI_STATUS_PARAM);
 
   function historyHref(page: number, limit: number, nextSort?: string, nextDir?: string) {
-    return buildHistoryHref(basePath, page, limit, nextSort, nextDir, preservedType, status);
+    return buildHistoryHref(basePath, page, limit, nextSort, nextDir, preservedType, status, query);
+  }
+
+  useEffect(
+    () => () => {
+      if (searchTimer.current) clearTimeout(searchTimer.current);
+    },
+    [],
+  );
+
+  /** Searches every page on the server, so a branch on another page is still found. */
+  function handleSearch(value: string) {
+    setQuery(value);
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    searchTimer.current = setTimeout(() => {
+      router.replace(
+        buildHistoryHref(basePath, 1, pageSize, sort, sort ? sortDir : undefined, preservedType, status, value),
+      );
+    }, SEARCH_DEBOUNCE_MS);
   }
 
   function handlePageSizeChange(limit: TablePageSize) {
@@ -113,20 +137,6 @@ export function OrderHistoryTable({
     const next = nextTableSort(field, sort, sortDir);
     router.push(historyHref(1, pageSize, next.sort, next.dir));
   }
-
-  const filtered = useMemo(
-    () =>
-      result.items.filter((row) =>
-        matchesTableSearch(query, [
-          row.orderNumber,
-          row.branchName,
-          row.status,
-          row.lastUpdatedBy,
-          orderModeOfPaymentSearchText(row.modeOfPayment),
-        ]),
-      ),
-    [result.items, query],
-  );
 
   const suggestions = useMemo(
     () =>
@@ -251,7 +261,7 @@ export function OrderHistoryTable({
 
   return (
     <DataTable
-      data={filtered}
+      data={result.items}
       columns={columns}
       getRowId={(row) => row.id}
       manualSorting
@@ -265,7 +275,7 @@ export function OrderHistoryTable({
       stickyHeader
       search={{
         value: query,
-        onChange: setQuery,
+        onChange: handleSearch,
         placeholder: "Search history…",
         suggestions,
       }}
@@ -278,7 +288,7 @@ export function OrderHistoryTable({
         itemLabel: "order",
         buildHref: (page) => historyHref(page, pageSize, sort, sort ? sortDir : undefined),
       }}
-      empty={filtered.length === 0}
+      empty={result.items.length === 0}
       emptyMessage={
         query.trim()
           ? "No results match your search."

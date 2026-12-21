@@ -37,6 +37,13 @@ describe("ATR / ODRF print text", () => {
     expect(atrOdrfInventoryType("DEF")).toBe("DEFECTIVE");
   });
 
+  it("prints the Inventory Type picked in Process Return over the stock status", () => {
+    expect(atrOdrfInventoryType("STK", "CLASS_B")).toBe("CLASS B");
+    expect(atrOdrfInventoryType("DEF", "CLASS_C")).toBe("CLASS C");
+    expect(atrOdrfInventoryType("DEF", null)).toBe("DEFECTIVE");
+    expect(atrOdrfInventoryType("STK", "UNKNOWN")).toBe("CLASS A");
+  });
+
   it("names the model on the ATR and codes it on the ODRF", () => {
     const model = { skuCode: "55QUHW01", name: "SONIQUE SURF" };
     expect(atrModelName(model)).toBe("SONIQUE SURF");

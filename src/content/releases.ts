@@ -68,7 +68,7 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
-    version: "0.122.4",
+    version: "0.122.6",
     date: "2026-12-21",
     releasedAt: "2026-12-21T09:30:00+08:00",
     title: "P-Count buttons follow the Monthly SIR checkboxes",
@@ -115,6 +115,97 @@ export const RELEASES: ReleaseNote[] = [
         type: "improvement",
         description:
           "P-Count: in-transit (DIT) units that are not in the upload file are now tagged DIT instead of Variance, and they are left out of the variance reports. A DIT unit that is in the file with another status, such as STK, DU or DEF, still shows as a status mismatch.",
+      },
+    ],
+  },
+  {
+    version: "0.122.5",
+    date: "2026-12-18",
+    releasedAt: "2026-12-18T16:45:00+08:00",
+    title: "List search, delivery receipt on Processed Orders, and a default service center location",
+    highlights: [
+      "Deliveries, Orders, Order History, and Returns search the whole list, not only the page on screen.",
+      "Processed Orders shows the delivery receipt and how many of each model arrived.",
+      "Monthly SIR shows who created each request, and a service center can pick the location new ODRFs use as the delivery address.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Processed Orders, in the preview and the CSV, adds DR Number and DR Qty right after the SAP document. DR Number is the receipt on that order's delivery. DR Qty is how many units of that model arrived. Both stay empty until a receipt number is saved. An order split into several ITRs shows the same receipt and the same model count on each slice.",
+      },
+      {
+        type: "feature",
+        description:
+          "Service center locations have Set as default. A new ODRF prints the service center and that location as the complete delivery address. With no default, it prints the service center name only. Forms already saved keep the address they were printed with.",
+      },
+      {
+        type: "feature",
+        description:
+          "Monthly SIR adds a Created by column between Period and Status.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The search box on Deliveries, on Orders and Order History (Manual, Special, and Auto replenish), and on Returns / Replacement (the branch list and the branch rows under Approvals) now looks through every page. It starts again at page 1 after a short pause.",
+      },
+    ],
+  },
+  {
+    version: "0.122.4",
+    date: "2026-12-17",
+    releasedAt: "2026-12-17T11:13:00+08:00",
+    title: "Order edit history, delivery remarks, dealer filter on Sales & Returns, and ATR/ODRF fixes",
+    highlights: [
+      "An order's approval history now shows each edit made while it waited for approval: who edited it, when, and whether the edit turned it from Manual into Special.",
+      "The serial number timeline shows who did each step, such as the sale, the return request or the delivery acceptance.",
+      "Deliveries have a Remarks box you can edit and save at any stage, and the Sales & Returns report can be filtered by dealer.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Deliveries: branch and Service Center delivery details have a Remarks box with a Save button, at any stage. Only roles with the new \"Edit remarks\" checkbox (\"Edit delivery remarks\" for Service Center deliveries) can change it; everyone else sees the remarks as read only. Each save shows as \"Remarks updated\" in the delivery history.",
+      },
+      {
+        type: "feature",
+        description:
+          "Sales & Returns report: a Dealer filter sits beside Branch. Picking a dealer limits the branch list, the preview and the CSV to that dealer's branches in your area.",
+      },
+      {
+        type: "feature",
+        description:
+          "Orders: edits saved while an order is pending appear in the approval history as \"Edited\", or \"Edited · Manual → Special\" when the edit changed the order type, with the name of the person and the time.",
+      },
+      {
+        type: "feature",
+        description:
+          "Serial number details: each timeline event adds \"by\" and the name of the person who did it, where the record keeps one.",
+      },
+      {
+        type: "fix",
+        description:
+          "Create and Edit Order: an order with an Additional item on the sheet stays Special, with no Max Qty limit, even when that item's quantity is 0. Removing the item ends it.",
+      },
+      {
+        type: "fix",
+        description:
+          "Process Return: the receiving location list shows warehouse and location names instead of their codes.",
+      },
+      {
+        type: "fix",
+        description:
+          "ATR/ODRF: \"Attn\" now shows the email of the Team Leader assigned to the branch (several, separated by commas, when more than one covers it). It falls back to the requester when the branch has no Team Leader.",
+      },
+      {
+        type: "fix",
+        description:
+          "ATR/ODRF: the company logo on the letterhead now prints. Logos uploaded before this update need to be uploaded again in Company Settings.",
+      },
+      {
+        type: "fix",
+        description:
+          "ATR: the RETURN or REPLACEMENT blank now sits right after \"for:\" instead of at the far edge of the paragraph.",
       },
     ],
   },

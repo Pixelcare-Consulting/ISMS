@@ -25,7 +25,18 @@ import {
   type OpenBranchBrandOrder,
 } from "@/features/orders/lib/open-branch-brand-order";
 import { planogramRepository } from "@/features/planogram/repositories/planogram.repository";
-import type { BranchOrderStatus, BranchOrderType, Prisma, SapOrderDocType } from "@prisma/client";
+import { BRANCH_ORDER_STATUS_LABELS } from "@/features/orders/constants/order-status";
+import {
+  MODE_OF_PAYMENT_KIND_LABELS,
+  MODE_OF_PAYMENT_KINDS,
+} from "@/features/lookups/constants/mode-of-payment-kind";
+import type {
+  BranchOrderStatus,
+  BranchOrderType,
+  ModeOfPaymentKind,
+  Prisma,
+  SapOrderDocType,
+} from "@prisma/client";
 
 /** Shown when approval is attempted against a row that changed after it was opened. */
 export const ORDER_CHANGED_MESSAGE = "This order changed. Refresh and review again.";
@@ -173,6 +184,77 @@ async function withOnPlanogramDetails<
   }));
 }
 
+function textContains(q: string): { contains: string; mode: "insensitive" } {
+  return { contains: q, mode: "insensitive" };
+}
+
+/** A Team Leader whose name or email matches, covering a branch by AOR. */
+function matchingTeamLeader(tenantId: string, q: string): Prisma.UserWhereInput {
+  const contains = textContains(q);
+  return {
+    deletedAt: null,
+    disabledAt: null,
+    OR: [{ name: contains }, { email: contains }],
+    userRoles: { some: { role: teamLeaderRoleWhere(tenantId) } },
+  };
+}
+
+function matchingOrderStatuses(q: string): BranchOrderStatus[] {
+  const needle = q.trim().toLowerCase();
+  return (Object.keys(BRANCH_ORDER_STATUS_LABELS) as BranchOrderStatus[]).filter(
+    (code) =>
+      code.toLowerCase().includes(needle) ||
+      code.replaceAll("_", " ").includes(needle) ||
+      BRANCH_ORDER_STATUS_LABELS[code].toLowerCase().includes(needle),
+  );
+}
+
+function matchingPaymentKinds(q: string): ModeOfPaymentKind[] {
+  const needle = q.trim().toLowerCase();
+  return MODE_OF_PAYMENT_KINDS.filter(
+    (kind) =>
+      kind.toLowerCase().includes(needle) ||
+      MODE_OF_PAYMENT_KIND_LABELS[kind].toLowerCase().includes(needle),
+  );
+}
+
+/**
+ * Order number, branch, status, creator, team leader, mode of payment, or the person
+ * who last approved or rejected. Used across every page, like pull-outs.
+ */
+function orderSearchWhere(tenantId: string, q: string): Prisma.BranchOrderWhereInput {
+  const contains = textContains(q);
+  const leader = matchingTeamLeader(tenantId, q);
+  const statuses = matchingOrderStatuses(q);
+  const kinds = matchingPaymentKinds(q);
+  const person = { OR: [{ name: contains }, { email: contains }] };
+  return {
+    OR: [
+      { orderNumber: contains },
+      { branch: { name: contains } },
+      ...(statuses.length > 0 ? [{ status: { in: statuses } }] : []),
+      { createdBy: person },
+      { approvalLevels: { some: { approvedBy: person } } },
+      { branch: { aors: { some: { status: "active", user: leader } } } },
+      {
+        branch: {
+          deletedAt: null,
+          status: "active",
+          dealer: { aors: { some: { status: "active", user: leader } } },
+        },
+      },
+      { modeOfPayment: { name: contains } },
+      { branch: { dealer: { modeOfPayment: { name: contains } } } },
+      ...(kinds.length > 0
+        ? [
+            { modeOfPayment: { kind: { in: kinds } } },
+            { branch: { dealer: { modeOfPayment: { kind: { in: kinds } } } } },
+          ]
+        : []),
+    ],
+  };
+}
+
 function orderPrismaOrderBy(
   field: OrderListSort,
   dir: OrderListSortDir,
@@ -251,8 +333,8 @@ export const orderRepository = {
   async listTeamLeadersByBranch(
     tenantId: string,
     branchIds: readonly string[],
-  ): Promise<Map<string, { id: string; name: string }[]>> {
-    const byBranch = new Map<string, { id: string; name: string }[]>();
+  ): Promise<Map<string, { id: string; name: string; email: string }[]>> {
+    const byBranch = new Map<string, { id: string; name: string; email: string }[]>();
     const ids = [...new Set(branchIds)];
     if (ids.length === 0) return byBranch;
 
@@ -300,7 +382,7 @@ export const orderRepository = {
     });
 
     for (const user of users) {
-      const leader = { id: user.id, name: user.name.trim() || user.email };
+      const leader = { id: user.id, name: user.name.trim() || user.email, email: user.email };
       const covered = new Set<string>();
       for (const aor of user.aors) {
         if (aor.branchId && ids.includes(aor.branchId)) covered.add(aor.branchId);
@@ -329,6 +411,8 @@ export const orderRepository = {
       brandId?: string;
       /** Status KPI card filter. Narrows the queue scope; never widens it. */
       status?: BranchOrderStatus;
+      /** Order number, branch, status, creator, team leader, or mode of payment. */
+      q?: string;
     },
     sort?: { field?: OrderListSort; dir?: OrderListSortDir },
   ) {
@@ -355,6 +439,7 @@ export const orderRepository = {
           ? { details: { some: { model: { brandId: pagination.brandId } } } }
           : {},
         pagination?.status ? { status: pagination.status } : {},
+        pagination?.q ? orderSearchWhere(tenantId, pagination.q) : {},
       ],
     };
     const orderBy = sort?.field

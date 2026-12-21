@@ -59,6 +59,8 @@ export interface SerialTimelineEvent {
   branch: string | null;
   status: SerialStatusBadge | null;
   detail: string | null;
+  /** Account that performed this step; null when the record keeps no actor. */
+  actor: string | null;
   href: string | null;
 }
 
@@ -219,6 +221,25 @@ export function stockUnitsBranchHref(branchId: string): string {
   return `/inventory?branch=${encodeURIComponent(branchId)}`;
 }
 
+function actorName(user: { name: string; email: string } | null | undefined): string | null {
+  return user?.name?.trim() || user?.email?.trim() || null;
+}
+
+/**
+ * Deliveries keep no acceptor column; the acceptance ledger row ("Accepted on <DR> at …") names who did it.
+ * Only the latest 30 ledger rows are loaded, so older acceptances show no actor.
+ */
+function deliveryAcceptor(
+  deliveryNo: string,
+  history: SerialTraceabilityRow["history"],
+): string | null {
+  const prefix = `Accepted on ${deliveryNo} `;
+  const entry = history.find(
+    (row) => row.txnType === "inv_acknowledgement" && row.details?.startsWith(prefix),
+  );
+  return actorName(entry?.createdBy);
+}
+
 /** Branch → warehouse on older pull-outs. Newer ones end in transit and name no warehouse. */
 function pulloutRouteLabel(
   branch: { name: string } | null | undefined,
@@ -241,6 +262,7 @@ function buildTimeline(row: SerialTraceabilityRow): SerialTimelineEvent[] {
       branch: inv.branch?.name ?? null,
       status: statusBadge(inv.statusCode),
       detail: inv.branch?.sapCode ? `Branch ${inv.branch.sapCode}` : null,
+      actor: actorName(inv.updatedBy),
       href: inv.branch ? stockUnitsBranchHref(inv.branch.id) : null,
     });
   }
@@ -265,6 +287,7 @@ function buildTimeline(row: SerialTraceabilityRow): SerialTimelineEvent[] {
       ]
         .filter(Boolean)
         .join(" · "),
+      actor: actorName(sale.createdBy),
       href: `/sales?q=${encodeURIComponent(sale.transactionNo)}`,
     });
 
@@ -290,6 +313,7 @@ function buildTimeline(row: SerialTraceabilityRow): SerialTimelineEvent[] {
         branch: sale.branch?.name ?? null,
         status: historyStatus,
         detail: historyStatus ? action : `${action} · ${request.status}`,
+        actor: actorName(request.requestedBy),
         href: "/returns",
       });
     }
@@ -310,6 +334,7 @@ function buildTimeline(row: SerialTraceabilityRow): SerialTimelineEvent[] {
       ]
         .filter(Boolean)
         .join(" · "),
+      actor: actorName(transfer.createdBy),
       href: `/logistics/transfers?q=${encodeURIComponent(transfer.transferNo)}`,
     });
     if (line.decidedAt && (line.decision === "accepted" || line.decision === "rejected")) {
@@ -329,6 +354,7 @@ function buildTimeline(row: SerialTraceabilityRow): SerialTimelineEvent[] {
             remarks: line.remarks,
             requestRemarks: line.requestRemarks,
           }).join(" · "),
+        actor: actorName(line.decidedBy),
         href: `/logistics/transfers?q=${encodeURIComponent(transfer.transferNo)}`,
       });
     }
@@ -349,6 +375,7 @@ function buildTimeline(row: SerialTraceabilityRow): SerialTimelineEvent[] {
       ]
         .filter(Boolean)
         .join(" · "),
+      actor: actorName(pullout.createdBy),
       href: `/logistics/pickups?q=${encodeURIComponent(pullout.pulloutNo)}`,
     });
     if (line.receivedAt) {
@@ -368,6 +395,7 @@ function buildTimeline(row: SerialTraceabilityRow): SerialTimelineEvent[] {
         ]
           .filter(Boolean)
           .join(" · "),
+        actor: actorName(line.receivedBy),
         href: `/logistics/pickups?q=${encodeURIComponent(pullout.pulloutNo)}`,
       });
     }
@@ -382,6 +410,7 @@ function buildTimeline(row: SerialTraceabilityRow): SerialTimelineEvent[] {
         detail: [line.rejectionRemarks, line.priorStatusCode?.code, pullout.pulloutNo]
           .filter(Boolean)
           .join(" · "),
+        actor: actorName(line.rejectedBy),
         href: `/logistics/pickups?q=${encodeURIComponent(pullout.pulloutNo)}`,
       });
     }
@@ -408,6 +437,7 @@ function buildTimeline(row: SerialTraceabilityRow): SerialTimelineEvent[] {
       ]
         .filter(Boolean)
         .join(" · "),
+      actor: delivery.acceptedAt ? deliveryAcceptor(delivery.deliveryNo, row.history) : null,
       href: `/logistics/deliveries?q=${encodeURIComponent(delivery.deliveryNo)}`,
     });
   }
@@ -422,6 +452,8 @@ function buildTimeline(row: SerialTraceabilityRow): SerialTimelineEvent[] {
       branch: session.branch?.name ?? null,
       status: null,
       detail: `${session.sessionNo} · ${line.status}`,
+      // An uncounted line is dated by its session, so the session creator is the actor.
+      actor: line.countedAt ? actorName(line.countedBy) : actorName(session.createdBy),
       href: `/inventory/stock-count/${session.id}`,
     });
   }
@@ -440,6 +472,8 @@ function buildTimeline(row: SerialTraceabilityRow): SerialTimelineEvent[] {
       ]
         .filter(Boolean)
         .join(" · "),
+      // Backloads keep no actor column.
+      actor: null,
       href: backload.delivery
         ? `/logistics/deliveries?q=${encodeURIComponent(backload.delivery.deliveryNo)}`
         : null,

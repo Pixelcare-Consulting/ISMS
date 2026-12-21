@@ -1,4 +1,4 @@
-import type { BranchOrderType } from "@prisma/client";
+import type { BranchOrderStatus, BranchOrderType } from "@prisma/client";
 
 import { getOrderApprovalChain } from "@/features/orders/constants/order-workflow";
 
@@ -16,6 +16,8 @@ export interface ApprovalTimelineSource {
 export interface ApprovalTimelineStep {
   key: string;
   level: number;
+  /** Status the order has while it waits at this step. Null for steps off the current path. */
+  status: BranchOrderStatus | null;
   roleLabel: string;
   outcome: ApprovalTimelineOutcome;
   person: string | null;
@@ -68,11 +70,13 @@ function toStep(
   roleLabelText: string,
   roleSlug: string,
   level: number,
+  status: BranchOrderStatus | null,
   record: ApprovalTimelineSource | undefined,
 ): ApprovalTimelineStep {
   return {
     key: `${level}-${roleSlug}`,
     level,
+    status,
     roleLabel: roleLabelText,
     outcome: outcomeFor(record),
     person: personName(record),
@@ -96,6 +100,7 @@ export function buildApprovalTimeline(
       step.label,
       step.roleSlug,
       step.level,
+      step.status,
       levels.find((level) => level.level === step.level),
     ),
   );
@@ -106,7 +111,7 @@ export function buildApprovalTimeline(
     .sort((a, b) => a.level - b.level || a.roleSlug.localeCompare(b.roleSlug));
 
   for (const record of extras) {
-    steps.push(toStep(roleLabel(record.roleSlug), record.roleSlug, record.level, record));
+    steps.push(toStep(roleLabel(record.roleSlug), record.roleSlug, record.level, null, record));
   }
 
   return steps;

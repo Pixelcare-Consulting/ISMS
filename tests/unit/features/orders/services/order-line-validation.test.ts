@@ -13,7 +13,10 @@ jest.mock("@/features/planogram/repositories/planogram.repository", () => ({
 
 import { masterDataRepository } from "@/features/master-data/repositories/master-data.repository";
 import { planogramRepository } from "@/features/planogram/repositories/planogram.repository";
-import { validateOrderLines } from "@/features/orders/services/order-line-validation";
+import {
+  anyLineOverMaxQty,
+  validateOrderLines,
+} from "@/features/orders/services/order-line-validation";
 
 const findModel = masterDataRepository.findModel as jest.Mock;
 const findPlanogramEntry = planogramRepository.findPlanogramEntry as jest.Mock;
@@ -70,5 +73,26 @@ describe("validateOrderLines", () => {
 
     expect(findPlanogramEntry).not.toHaveBeenCalled();
     expect(planogramRepository.countStockForModel).not.toHaveBeenCalled();
+  });
+});
+
+describe("anyLineOverMaxQty", () => {
+  it("is true only when a planogram line asks for more than Max Qty − STK", async () => {
+    findPlanogramEntry.mockImplementation(async (_t: string, _b: string, modelId: string) =>
+      modelId === "m-off" ? null : { maxQty: 5 },
+    );
+    (planogramRepository.countStockForModel as jest.Mock).mockResolvedValue(5);
+
+    await expect(
+      anyLineOverMaxQty("tenant-1", "branch-1", [{ modelId: "m-off", quantity: 9 }]),
+    ).resolves.toBe(false);
+    await expect(
+      anyLineOverMaxQty("tenant-1", "branch-1", [{ modelId: "m-1", quantity: 1 }]),
+    ).resolves.toBe(true);
+
+    (planogramRepository.countStockForModel as jest.Mock).mockResolvedValue(3);
+    await expect(
+      anyLineOverMaxQty("tenant-1", "branch-1", [{ modelId: "m-1", quantity: 2 }]),
+    ).resolves.toBe(false);
   });
 });

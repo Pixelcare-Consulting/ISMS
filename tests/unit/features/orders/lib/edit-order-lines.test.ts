@@ -1,11 +1,16 @@
 import {
+  canEditPastMaxQty,
   editOrderDrafts,
   editOrderHasNewExtraItem,
   editOrderLines,
+  editOrderOverMaxQty,
   editSheetOrderType,
   editedOrderType,
 } from "@/features/orders/lib/edit-order-lines";
-import { EMPTY_WORKSHEET_DRAFT } from "@/features/orders/lib/order-worksheet-rows";
+import {
+  EMPTY_WORKSHEET_DRAFT,
+  projectWorksheetLines,
+} from "@/features/orders/lib/order-worksheet-rows";
 import type { OrderWorksheetLine } from "@/features/orders/types/order-analytics";
 
 function sheetLine(modelId: string, patch: Partial<OrderWorksheetLine> = {}): OrderWorksheetLine {
@@ -106,23 +111,15 @@ describe("Edit Order page save lines", () => {
 });
 
 describe("extra items on Edit Order", () => {
-  it("counts an extra item that is still on the order with a quantity", () => {
+  it("counts an extra item still on the sheet, even at quantity 0", () => {
     expect(
-      editOrderHasNewExtraItem({
-        extraIds: new Set(["back"]),
-        removedIds: new Set(),
-        drafts: { back: { requestedQty: 9 } },
-      }),
+      editOrderHasNewExtraItem({ extraIds: new Set(["zero"]), removedIds: new Set() }),
     ).toBe(true);
   });
 
-  it("ignores an extra item at quantity 0 or removed again", () => {
+  it("ignores an extra item removed again", () => {
     expect(
-      editOrderHasNewExtraItem({
-        extraIds: new Set(["zero", "gone"]),
-        removedIds: new Set(["gone"]),
-        drafts: { zero: { requestedQty: 0 }, gone: { requestedQty: 4 } },
-      }),
+      editOrderHasNewExtraItem({ extraIds: new Set(["gone"]), removedIds: new Set(["gone"]) }),
     ).toBe(false);
   });
 
@@ -160,6 +157,61 @@ describe("type shown before saving", () => {
         orderType: "manual",
         status: "draft",
         hasNewExtraItem: true,
+      }),
+    ).toBe("special");
+  });
+});
+
+describe("going past Max Qty on Edit Order", () => {
+  it("is allowed at Pending SP, or on a draft for someone who can create Special", () => {
+    expect(canEditPastMaxQty({ status: "pending_sp", canCreateSpecial: false })).toBe(true);
+    expect(canEditPastMaxQty({ status: "draft", canCreateSpecial: true })).toBe(true);
+    expect(canEditPastMaxQty({ status: "draft", canCreateSpecial: false })).toBe(false);
+  });
+
+  it("lets a planogram row at Max Qty (suggestion 0) take a quantity, uncapped", () => {
+    const lines = [sheetLine("full", { sugQty: 0 }), sheetLine("gap", { sugQty: 2 })];
+    const drafts = {
+      full: { ...EMPTY_WORKSHEET_DRAFT, requestedQty: 1 },
+      gap: { ...EMPTY_WORKSHEET_DRAFT, requestedQty: 4 },
+    };
+
+    const capped = projectWorksheetLines(lines, drafts, editSheetOrderType("manual", false), "create");
+    expect(capped.map((line) => [line.requestable, line.requestedQty])).toEqual([
+      [false, 0],
+      [true, 2],
+    ]);
+
+    const open = projectWorksheetLines(
+      lines,
+      drafts,
+      editSheetOrderType("manual", false, true),
+      "create",
+    );
+    expect(open.map((line) => [line.requestable, line.requestedQty])).toEqual([
+      [true, 1],
+      [true, 4],
+    ]);
+    expect(editOrderOverMaxQty(open)).toBe(true);
+  });
+
+  it("is not over Max Qty within the suggestion or on an off-planogram row", () => {
+    expect(
+      editOrderOverMaxQty([
+        { requestedQty: 2, onPlanogram: true, sugQty: 2 },
+        { requestedQty: 0, onPlanogram: true, sugQty: 0 },
+        { requestedQty: 5, onPlanogram: false, sugQty: null },
+      ]),
+    ).toBe(false);
+  });
+
+  it("shows Special before saving once a quantity is past Max Qty", () => {
+    expect(
+      editedOrderType({
+        orderType: "manual",
+        status: "pending_sp",
+        hasNewExtraItem: false,
+        overMaxQty: true,
       }),
     ).toBe("special");
   });

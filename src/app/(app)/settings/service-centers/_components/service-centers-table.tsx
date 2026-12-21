@@ -10,6 +10,7 @@ import {
   addServiceCenterLocationAction,
   createServiceCenterAction,
   deleteServiceCenterLocationAction,
+  setServiceCenterDefaultLocationAction,
   listServiceCenterFormOptionsAction,
   syncServiceCentersFromSapAction,
 } from "@/features/service-centers/actions/service-center.actions";
@@ -193,6 +194,35 @@ export function ServiceCentersTable({
     },
     [router],
   );
+
+  function setDefaultLocation(serviceCenterId: string, locationId: string, isDefault: boolean) {
+    startTransition(async () => {
+      const result = await setServiceCenterDefaultLocationAction({
+        serviceCenterId,
+        locationId,
+        isDefault,
+      });
+      if (result.error) {
+        toast.error(String(result.error));
+        return;
+      }
+      toast.success(isDefault ? "Default location set" : "Default location cleared");
+      setRows((currentRows) =>
+        currentRows.map((center) =>
+          center.id === serviceCenterId
+            ? {
+                ...center,
+                locations: center.locations.map((location) => ({
+                  ...location,
+                  isDefault: isDefault && location.id === locationId,
+                })),
+              }
+            : center,
+        ),
+      );
+      router.refresh();
+    });
+  }
 
   function removeLocation() {
     if (!deletingLocation) return;
@@ -380,6 +410,9 @@ export function ServiceCentersTable({
           if (!open) setLocationsCenterId(null);
         }}
         onAdd={addLocation}
+        onSetDefault={(centerId, location, isDefault) =>
+          setDefaultLocation(centerId, location.id, isDefault)
+        }
         onRemove={(centerId, location) => setDeletingLocation({ centerId, location })}
       />
 

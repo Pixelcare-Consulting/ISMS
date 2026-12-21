@@ -18,6 +18,7 @@ import {
   type ReviewReturnActions,
 } from "@/app/(app)/logistics/_components/delivery-return-dialogs";
 import { DeliveryReturnStatusBadge } from "@/app/(app)/logistics/_components/delivery-transfer-status-badge";
+import { DeliveryRemarksField } from "@/app/(app)/logistics/_components/delivery-remarks-field";
 import { DrNoText } from "@/app/(app)/logistics/_components/dr-no-text";
 import {
   DocumentDetailBand,
@@ -49,6 +50,7 @@ import {
   listScDeliveryReceiptLinesAction,
   requestScDeliveryReturnAction,
   retryScDeliveryReturnSapAction,
+  updateScDeliveryRemarksAction,
   type ScDeliveryDetail,
 } from "@/features/service-center-ops/actions/sc-logistics.actions";
 import type { ScLogisticsActionCapabilities } from "@/features/service-center-ops/constants/sc-permissions";
@@ -240,6 +242,13 @@ export function ScDeliveryDetailView({
               <ScCheckSapNowButton />
             </div>
           ) : null}
+          <DeliveryRemarksField
+            key={detail.remarks ?? ""}
+            deliveryId={detail.id}
+            remarks={detail.remarks}
+            canEdit={capabilities.canEditDeliveryRemarks}
+            save={updateScDeliveryRemarksAction}
+          />
         </RecordSection>
         <RecordSection title="Units" description="Serials on the SAP DR." divided>
           <CompactLineTable

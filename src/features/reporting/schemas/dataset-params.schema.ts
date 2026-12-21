@@ -26,6 +26,8 @@ export const datasetParamsSchema = z.object({
   statusCodes: z.array(z.string().min(1).max(32)).max(50).optional(),
   /** Optional single branch; must sit inside the caller's AOR. */
   branchId: z.string().min(1).max(64).optional(),
+  /** Optional single dealer; narrows to its branches inside the caller's AOR. */
+  dealerId: z.string().min(1).max(64).optional(),
   /** Order summary status groups. Omitted or empty → every non-draft status. */
   orderStatuses: z.array(z.enum(ORDER_SUMMARY_STATUS_GROUPS)).max(ORDER_SUMMARY_STATUS_GROUPS.length).optional(),
   /** Pull-out report status groups. Omitted or empty → every status but drafts. */

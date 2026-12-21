@@ -1131,6 +1131,7 @@ function TimelineRow({
         )}
       >
         {dateTimeFormatter.format(event.at)}
+        {event.actor ? <> · by {event.actor}</> : null}
       </p>
     </>
   );

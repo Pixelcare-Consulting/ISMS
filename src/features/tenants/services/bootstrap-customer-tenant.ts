@@ -20,6 +20,8 @@ const ROLE_PERMISSION_MATRIX: Record<string, string[]> = {
   tenant_admin: [
     "company.manage",
     "users.manage",
+    "users.reset_session",
+    "users.enable_account",
     "roles.manage",
     "policies.create",
     "policies.approve",
@@ -29,6 +31,8 @@ const ROLE_PERMISSION_MATRIX: Record<string, string[]> = {
   ],
   isms_manager: [
     "users.manage",
+    "users.reset_session",
+    "users.enable_account",
     "policies.create",
     "policies.approve",
     "audits.create",
@@ -46,6 +50,8 @@ async function ensureMinimalPermissions() {
     const defs = [
       { slug: "company.manage", name: "Manage company settings" },
       { slug: "users.manage", name: "Manage users" },
+      { slug: "users.reset_session", name: "Reset user sessions" },
+      { slug: "users.enable_account", name: "Enable or disable user accounts" },
       { slug: "roles.manage", name: "Manage roles" },
       { slug: "policies.view", name: "View policies" },
       { slug: "policies.create", name: "Create policies" },

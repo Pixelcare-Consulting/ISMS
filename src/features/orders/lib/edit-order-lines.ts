@@ -73,45 +73,71 @@ export function editOrderLines(
 
 /**
  * True while a model added through Additional item on this page (a new one, or one put
- * back after it was removed) is still on the order with a quantity of at least 1.
+ * back after it was removed) is still on the sheet, whatever its quantity. Removing it
+ * again ends it.
  */
 export function editOrderHasNewExtraItem(input: {
   extraIds: ReadonlySet<string>;
   removedIds: ReadonlySet<string>;
-  drafts: Readonly<Record<string, { requestedQty: number } | undefined>>;
 }): boolean {
   for (const modelId of input.extraIds) {
-    if (input.removedIds.has(modelId)) continue;
-    const qty = input.drafts[modelId]?.requestedQty ?? 0;
-    if (Number.isFinite(qty) && qty >= 1) return true;
+    if (!input.removedIds.has(modelId)) return true;
   }
   return false;
 }
 
 /**
+ * Whether Edit Order may take a planogram line past Max Qty − STK (the order then saves as
+ * Special): a Pending SP edit, which already needs the type's "Edit while Pending SP", or
+ * someone who can create Special. A draft edit without Special create keeps the cap.
+ */
+export function canEditPastMaxQty(input: {
+  status: BranchOrderStatus;
+  canCreateSpecial: boolean;
+}): boolean {
+  return input.status === "pending_sp" || input.canCreateSpecial;
+}
+
+/**
  * Type the Edit Order sheet lists and caps quantities with. A new extra item makes the
  * order Special, so Manual's suggestion cap no longer applies, the same as Create Order.
+ * An editor who may go past Max Qty gets the same uncapped sheet, so planogram rows at
+ * Max Qty (suggestion 0) take a quantity too.
  */
 export function editSheetOrderType(
   sheetType: BranchOrderType,
   hasNewExtraItem: boolean,
+  canExceedMaxQty = false,
 ): BranchOrderType {
-  return hasNewExtraItem && sheetType === "manual" ? "special" : sheetType;
+  return (hasNewExtraItem || canExceedMaxQty) && sheetType === "manual" ? "special" : sheetType;
+}
+
+/**
+ * True when a planogram row asks for more than its Max Qty − STK (the Sug column).
+ * Off-planogram rows have no suggestion and are left to the off-planogram rule.
+ */
+export function editOrderOverMaxQty(
+  lines: readonly { requestedQty: number; onPlanogram: boolean; sugQty: number | null }[],
+): boolean {
+  return lines.some(
+    (line) => line.onPlanogram && line.sugQty != null && line.requestedQty > line.sugQty,
+  );
 }
 
 /**
  * Type shown before saving. The server decides on save with `resolveSavedOrderType`:
- * a new extra item makes the order Special. Quantity changes on planogram lines do not,
- * including a Team Leader's edit at Pending SP.
+ * a new extra item, or a quantity past Max Qty, makes the order Special. Quantity changes
+ * within Max Qty do not, including a Team Leader's edit at Pending SP.
  */
 export function editedOrderType(input: {
   orderType: BranchOrderType;
   status: BranchOrderStatus;
   hasNewExtraItem: boolean;
+  overMaxQty?: boolean;
 }): BranchOrderType {
   if (input.orderType === "auto_replenish" || isClosedOrderStatus(input.status)) {
     return input.orderType;
   }
-  if (input.hasNewExtraItem) return "special";
+  if (input.hasNewExtraItem || input.overMaxQty) return "special";
   return input.orderType;
 }

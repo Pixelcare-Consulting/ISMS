@@ -647,6 +647,7 @@ model AuditLog {
   @@index([tenantId, action])
   @@index([tenantId, entityType])
   @@index([tenantId, userId])
+  @@index([tenantId, entityType, entityId])
   @@map("audit_logs")
 }
 
@@ -1479,6 +1480,8 @@ model ServiceCenterLocation {
   serviceCenterId String   @map("service_center_id")
   code            String
   name            String
+  /// At most one per service center: service_center_locations_default_uq in the migration.
+  isDefault       Boolean  @default(false) @map("is_default")
   areaId          String?  @map("area_id")
   dealerAreaId    String?  @map("dealer_area_id")
   regionId        String?  @map("region_id")
@@ -2592,6 +2595,8 @@ model BranchDelivery {
   courierName  String?   @map("courier_name")
   scheduledAt  DateTime? @db.Date @map("scheduled_at")
   scheduledById String?  @map("scheduled_by_id")
+  /// Free-text note on the delivery. Editable at any stage with Branch deliveries → Edit remarks.
+  remarks      String?   @map("remarks")
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
@@ -3454,6 +3459,8 @@ model BranchReturnRequest {
   /// Service Return extras (when Document Type is Service Return).
   serviceCenterId         String?                @map("service_center_id")
   classification          String?
+  /// Inventory Type picked in Process Return (CLASS_A, CLASS_B, CLASS_C); printed on the ODRF.
+  inventoryType           String?                @map("inventory_type")
   serviceModelId          String?                @map("service_model_id")
   customerDealerBranch    String?                @map("customer_dealer_branch")
   natureOfTransaction     String?                @map("nature_of_transaction")
@@ -4075,6 +4082,8 @@ model ServiceCenterDelivery {
   /// DR number shown to users: the DR's U_DR_NUMBER, else its DocNum.
   sapDocNo                String?   @map("sap_doc_no")
   sapDocDate              DateTime? @map("sap_doc_date") @db.Date
+  /// Free-text note on the delivery. Editable at any stage with SC deliveries → Edit delivery remarks.
+  remarks                 String?   @map("remarks")
   createdAt               DateTime  @default(now()) @map("created_at")
   updatedAt               DateTime  @updatedAt @map("updated_at")
 
@@ -4296,6 +4305,8 @@ model ServiceCenterReturnRequest {
   /// Inventory code the unit had before it became Reserve ODRF (SLD, OFS or RSV); a reject restores it.
   priorStatusCode String?             @map("prior_status_code")
   classification         String?
+  /// Inventory Type picked in Process Return (CLASS_A, CLASS_B, CLASS_C); printed on the ODRF.
+  inventoryType          String?      @map("inventory_type")
   serviceModelId         String?      @map("service_model_id")
   customerDealerBranch   String?      @map("customer_dealer_branch")
   natureOfTransaction    String?      @map("nature_of_transaction")

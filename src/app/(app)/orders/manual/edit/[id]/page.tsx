@@ -6,6 +6,7 @@ import {
   orderTypeAccessPermissions,
 } from "@/features/orders/constants/order-permissions";
 import { canEditOrderLines, isOrderEditable } from "@/features/orders/constants/order-workflow";
+import { canEditPastMaxQty } from "@/features/orders/lib/edit-order-lines";
 import { getSubmittedOrderSummary } from "@/features/orders/services/order-history-detail";
 import { requireAnyPermission } from "@/lib/auth/permissions";
 
@@ -33,6 +34,7 @@ export default async function EditOrderPage({
       hasCreatePermission: hasOrderPermission(permissions, order.orderType, "create"),
     });
   if (!editable) redirect(`/orders/manual/submitted/${order.id}`);
+  const canCreateSpecial = hasOrderPermission(permissions, "special", "create");
 
   return (
     <EditOrderForm
@@ -55,7 +57,8 @@ export default async function EditOrderPage({
           note: line.note,
         })),
       }}
-      canAddExtraItems={hasOrderPermission(permissions, "special", "create")}
+      canAddExtraItems={canCreateSpecial}
+      canExceedMaxQty={canEditPastMaxQty({ status: order.status, canCreateSpecial })}
       backHref={`/orders/manual?type=${order.orderType}`}
     />
   );

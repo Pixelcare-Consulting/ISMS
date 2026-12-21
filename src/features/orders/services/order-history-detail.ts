@@ -19,6 +19,8 @@ import { readLinePoNumber } from "@/features/orders/lib/line-po-number";
 import { resolveOrderBrandId } from "@/features/orders/lib/open-branch-brand-order";
 import { mayOpenOrder } from "@/features/orders/lib/manual-special-order-scope";
 import { readOrderCreationSnapshot } from "@/features/orders/lib/order-creation-snapshot";
+import type { OrderEditEvent } from "@/features/orders/lib/order-edit-history";
+import { listOrderEdits } from "@/features/orders/services/order-edit-history.service";
 import { orderRepository } from "@/features/orders/repositories/order.repository";
 import { planogramRepository } from "@/features/planogram/repositories/planogram.repository";
 import { orderAttachmentStoragePrefix } from "@/features/orders/utils/order-attachment-paths";
@@ -143,13 +145,14 @@ export async function getOrderHistoryDetail(
     }
   }
 
-  const [delivery, creationSnapshot] = await Promise.all([
+  const [delivery, creationSnapshot, editsByOrder] = await Promise.all([
     findLinkedDelivery(session.user.tenantId, order.id, branchScope),
     // The saved figures only feed the Review layout; without them it shows current figures.
     orderRepository.findCreationSnapshot(session.user.tenantId, order.id).catch((error) => {
       console.error(`[orders] creation snapshot read failed for order ${order.id}`, error);
       return null;
     }),
+    listOrderEdits(session.user.tenantId, [order.id]),
   ]);
   const attachments = parseSaleProofPaths(order.attachments);
   const onPlanogram = await planogramRepository.findOnPlanogramPairs(
@@ -240,6 +243,7 @@ export async function getOrderHistoryDetail(
       canCancelApprovedOrder(order, session.user.permissions) &&
       (delivery === null || delivery.status.code === DELIVERY_WORKFLOW_CODE.approved),
     creationSnapshot: readOrderCreationSnapshot(creationSnapshot),
+    edits: editsByOrder.get(order.id) ?? [],
   };
 }
 
@@ -288,6 +292,8 @@ export interface SubmittedOrderSummary {
     rejectedAt: string | null;
     actorName: string | null;
   }[];
+  /** Line edits made while the order waited for approval, oldest first. */
+  edits: OrderEditEvent[];
 }
 
 /**
@@ -326,10 +332,13 @@ export async function getSubmittedOrderSummary(
   }
 
   const attachments = parseSaleProofPaths(order.attachments);
-  const onPlanogramPairs = await planogramRepository.findOnPlanogramPairs(
-    session.user.tenantId,
-    order.details.map((detail) => ({ branchId: order.branchId, modelId: detail.modelId })),
-  );
+  const [onPlanogramPairs, editsByOrder] = await Promise.all([
+    planogramRepository.findOnPlanogramPairs(
+      session.user.tenantId,
+      order.details.map((detail) => ({ branchId: order.branchId, modelId: detail.modelId })),
+    ),
+    listOrderEdits(session.user.tenantId, [order.id]),
+  ]);
   const orderPayment = order.modeOfPayment?.name?.trim() || null;
   const dealerPayment = order.branch.dealer?.modeOfPayment?.name?.trim() || null;
   const paymentLabel =
@@ -381,6 +390,7 @@ export async function getSubmittedOrderSummary(
       rejectedAt: level.rejectedAt?.toISOString() ?? null,
       actorName: level.approvedBy?.name?.trim() || level.approvedBy?.email || null,
     })),
+    edits: editsByOrder.get(order.id) ?? [],
   };
 }
 

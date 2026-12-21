@@ -17,6 +17,7 @@ jest.mock("@/features/orders/services/suggestion-apply.service", () => ({
 }));
 jest.mock("@/features/orders/services/order-line-validation", () => ({
   validateOrderLines: jest.fn().mockResolvedValue(undefined),
+  anyLineOverMaxQty: jest.fn().mockResolvedValue(false),
 }));
 jest.mock("@/features/orders/repositories/order.repository", () => ({
   ORDER_CHANGED_MESSAGE: "This order changed. Refresh and review again.",
@@ -72,7 +73,10 @@ jest.mock("@/features/aors/repositories/aor.repository", () => ({
 import { MIXED_ORDER_BRAND_MESSAGE } from "@/features/orders/lib/open-branch-brand-order";
 import { masterDataRepository } from "@/features/master-data/repositories/master-data.repository";
 import { orderRepository } from "@/features/orders/repositories/order.repository";
-import { validateOrderLines } from "@/features/orders/services/order-line-validation";
+import {
+  anyLineOverMaxQty,
+  validateOrderLines,
+} from "@/features/orders/services/order-line-validation";
 import { orderService } from "@/features/orders/services/order.service";
 import { orderingPolicyService } from "@/features/ordering/services/ordering-policy.service";
 import { planogramRepository } from "@/features/planogram/repositories/planogram.repository";
@@ -208,6 +212,56 @@ describe("order type follows the lines that are saved", () => {
     );
   });
 
+  it("saves Special without a Max Qty check when an Additional item at quantity 0 is on the sheet", async () => {
+    await orderService.create("tenant-1", "user-1", {
+      branchId: "branch-1",
+      orderType: "special",
+      brandId: "brand-1",
+      hasFullAccess: true,
+      canCreateManual: true,
+      additionalItemOnSheet: true,
+      details: savedLines("model-on"),
+    });
+
+    expect(createOrder).toHaveBeenCalledWith(
+      "tenant-1",
+      expect.objectContaining({ orderType: "special" }),
+    );
+    expect(validateOrderLines).toHaveBeenCalledWith(
+      "tenant-1",
+      "branch-1",
+      "special",
+      savedLines("model-on"),
+    );
+  });
+
+  it("keeps Special on edit when an extra item at quantity 0 is on the sheet", async () => {
+    findById.mockResolvedValue({
+      id: "order-1",
+      orderNumber: "SO-9",
+      orderType: "manual",
+      status: "pending_sp",
+      branchId: "branch-1",
+      notes: null,
+      branch: { name: "Makati" },
+      details: [],
+    });
+
+    await orderService.updateLines("tenant-1", "user-1", "order-1", {
+      hasFullAccess: true,
+      canCreateManual: true,
+      additionalItemOnSheet: true,
+      details: savedLines("model-on"),
+    });
+
+    expect(validateOrderLines).toHaveBeenCalledWith(
+      "tenant-1",
+      "branch-1",
+      "special",
+      savedLines("model-on"),
+    );
+  });
+
   it("stays Special without the generated note when a special-only creator saves shelf-plan lines", async () => {
     await orderService.create("tenant-1", "user-1", {
       branchId: "branch-1",
@@ -334,6 +388,67 @@ describe("order type follows the lines that are saved", () => {
       expect.objectContaining({ orderType: "manual", fromStatus: "pending_sp" }),
     );
     expect(saved).not.toHaveProperty("convertedFromType");
+  });
+
+  it("makes a Manual order Special when a Team Leader takes a planogram line past Max Qty", async () => {
+    (anyLineOverMaxQty as jest.Mock).mockResolvedValueOnce(true);
+    findById.mockResolvedValue({
+      id: "order-1",
+      orderNumber: "SO-9",
+      orderType: "manual",
+      status: "pending_sp",
+      branchId: "branch-1",
+      notes: null,
+      branch: { name: "Makati" },
+      brandId: "brand-1",
+      details: [
+        { modelId: "model-on", quantity: 1, additionalItem: false, model: { brandId: "brand-1" } },
+      ],
+    });
+
+    await orderService.updateLines("tenant-1", "user-1", "order-1", {
+      hasFullAccess: true,
+      canCreateManual: false,
+      allowOverMaxQty: true,
+      details: [{ modelId: "model-on", quantity: 9 }],
+    });
+
+    expect(anyLineOverMaxQty).toHaveBeenCalledWith("tenant-1", "branch-1", [
+      { modelId: "model-on", quantity: 9 },
+    ]);
+    expect(validateOrderLines).toHaveBeenLastCalledWith("tenant-1", "branch-1", "special", [
+      { modelId: "model-on", quantity: 9 },
+    ]);
+    expect(updateLines.mock.calls[0][2]).toEqual(
+      expect.objectContaining({ orderType: "special", convertedFromType: "manual" }),
+    );
+  });
+
+  it("keeps Manual and its Max Qty check when the editor may not go past Max Qty", async () => {
+    findById.mockResolvedValue({
+      id: "order-1",
+      orderNumber: "SO-9",
+      orderType: "manual",
+      status: "draft",
+      branchId: "branch-1",
+      notes: null,
+      branch: { name: "Makati" },
+      brandId: "brand-1",
+      details: [
+        { modelId: "model-on", quantity: 1, additionalItem: false, model: { brandId: "brand-1" } },
+      ],
+    });
+
+    await orderService.updateLines("tenant-1", "user-1", "order-1", {
+      hasFullAccess: true,
+      canCreateManual: true,
+      details: [{ modelId: "model-on", quantity: 9 }],
+    });
+
+    expect(anyLineOverMaxQty).not.toHaveBeenCalled();
+    expect(validateOrderLines).toHaveBeenLastCalledWith("tenant-1", "branch-1", "manual", [
+      { modelId: "model-on", quantity: 9 },
+    ]);
   });
 
   it("passes each line's note through to the save", async () => {

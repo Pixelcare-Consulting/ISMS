@@ -71,8 +71,13 @@ export const appModules: AppModule[] = [
     route: "/settings/users",
     slugPrefix: "users",
     navPermission: "users.manage",
-    description: "Team members and assignments",
-    actions: permissionActions("view", "manage"),
+    description:
+      "Team members and assignments. Reset session and Enable / disable account show those buttons.",
+    actions: [
+      ...permissionActions("view", "manage"),
+      { value: "reset_session", label: "Reset session" },
+      { value: "enable_account", label: "Enable / disable account" },
+    ],
   },
   {
     id: "departments",
@@ -298,6 +303,7 @@ export const appModules: AppModule[] = [
     actions: [
       { value: "dispatch", label: "Dispatch" },
       { value: "receive", label: "Receive" },
+      { value: "remarks", label: "Edit remarks" },
     ],
   },
   {
@@ -360,8 +366,11 @@ export const appModules: AppModule[] = [
     navPermission: "service_centers.logistics.view",
     area: "Inventory",
     description:
-      "Opens service center Deliveries and Pull-outs. Approve covers pull-out approve and reject. View, Create, and Manage cover both pages.",
-    actions: permissionActions("view", "create", "manage", "approve"),
+      "Opens service center Deliveries and Pull-outs. Approve covers pull-out approve and reject. View, Create, and Manage cover both pages. Edit delivery remarks saves the Remarks on a delivery at any stage.",
+    actions: [
+      ...permissionActions("view", "create", "manage", "approve"),
+      { value: "remarks", label: "Edit delivery remarks" },
+    ],
   },
   {
     id: "orders",

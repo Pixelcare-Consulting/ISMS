@@ -1,3 +1,5 @@
+import type { BranchOrderStatus } from "@prisma/client";
+
 import { WORKBOOK_PROCESSED_ORDERS_HEADERS } from "@/features/reports/constants/report-headers";
 import {
   emptyReportOrgColumns,
@@ -5,9 +7,12 @@ import {
   reportOrgCells,
   type ReportOrgColumns,
 } from "@/features/reports/lib/report-org-columns";
+import { reportDate, reportDateTime } from "@/features/reports/lib/report-display";
 import { prisma } from "@/lib/database/client";
 import { buildCsvContent } from "@/lib/shared/csv";
+import { workflowStatusLabel } from "@/features/logistics/constants/workflow-codes";
 import { orderSapDocNumberText } from "@/features/orders/constants/order-sap-doc-type";
+import { getOrderStatusLabel } from "@/features/orders/constants/order-workflow";
 import { splitOrderLines } from "@/features/sap/services/sap-order-split";
 
 export interface ProcessedOrdersReportFilters {
@@ -16,16 +21,6 @@ export interface ProcessedOrdersReportFilters {
   branchIds?: string[];
   /** Optional search used by the direct download URL. */
   q?: string;
-}
-
-function formatDate(value: Date | null | undefined): string {
-  if (!value) return "";
-  return value.toISOString().slice(0, 10);
-}
-
-function formatDateTime(value: Date | null | undefined): string {
-  if (!value) return "";
-  return value.toISOString().replace("T", " ").slice(0, 19);
 }
 
 function personName(user: { name: string | null; email: string } | null | undefined): string {
@@ -129,17 +124,27 @@ export function processedOrderLineParts(
   return result;
 }
 
+/** Line text first, then the order-level text; blanks dropped, the same text printed once. */
+function joinLineAndOrderRemarks(
+  lineText: string | null | undefined,
+  orderText: string | null | undefined,
+): string {
+  const parts = [lineText, orderText].map((text) => text?.trim() ?? "").filter(Boolean);
+  return [...new Set(parts)].join(" | ");
+}
+
 /**
  * ORDER REMARKS cell: the line's remarks, then the order note. Requesters put the dealer's
  * PO number in either one, and SPAs copy it from here into SAP.
  */
-function processedOrderRemarks(
-  lineRemarks: string | null | undefined,
-  orderNote: string | null | undefined,
-): string {
-  const parts = [lineRemarks, orderNote].map((text) => text?.trim() ?? "").filter(Boolean);
-  return [...new Set(parts)].join(" | ");
-}
+const processedOrderRemarks = joinLineAndOrderRemarks;
+
+/**
+ * SPA REMARKS cell: the SP note typed on the line in the approval worksheet, then the final
+ * approval comment. SPAs explain short or zero approvals in the line note, which the order
+ * fill rate report reads.
+ */
+const processedOrderSpaRemarks = joinLineAndOrderRemarks;
 
 function orderWhere(tenantId: string, filters: ProcessedOrdersReportFilters) {
   const q = filters.q?.trim();
@@ -232,6 +237,12 @@ export interface ProcessedOrdersReportRow {
   soNumber: string;
   /** `ITR 12345` or `SO 97580`. Blank when SAP has no document. */
   sapDocument: string;
+  /** Delivery receipt number. Blank until the order's delivery has one. */
+  drNumber: string;
+  /** Units of this model on that delivery. Null until a DR number exists. */
+  drQty: number | null;
+  /** Where the order is now: {@link processedOrderStatus}. */
+  status: string;
   skuCode: string;
   orderedQty: number;
   approvedQty: number;
@@ -261,6 +272,73 @@ function paymentColumns(
   return { ...org, modeOfPayment: override };
 }
 
+/** Delivery status from Organization → Status settings (`delivery_workflow`). */
+type DeliveryStatusCode = { code: string; name: string };
+
+/** The order's delivery: its status, and the receipt once it has a DR number. */
+type OrderDelivery = {
+  status: DeliveryStatusCode;
+  /** Blank until SAP gives the delivery a DR number. */
+  drNumber: string;
+  /** Units of each model that arrived on that delivery. */
+  qtyBySku: Map<string, number>;
+};
+
+/**
+ * STATUS cell: one current status for the order and its delivery. Once approval opens a
+ * delivery, the delivery's status (Approved, Pending acceptance, Partially accepted, ...)
+ * is the furthest step, named as on the Deliveries page. Before that, the order's own status.
+ */
+export function processedOrderStatus(
+  orderStatus: BranchOrderStatus,
+  deliveryStatus: DeliveryStatusCode | null | undefined,
+): string {
+  if (deliveryStatus) return workflowStatusLabel(deliveryStatus);
+  return getOrderStatusLabel(orderStatus);
+}
+
+/** One delivery per order (`@@unique([tenantId, orderId])`). Orders without one are left out. */
+async function loadOrderDeliveries(tenantId: string, orderIds: string[]): Promise<Map<string, OrderDelivery>> {
+  const result = new Map<string, OrderDelivery>();
+  if (orderIds.length === 0) return result;
+
+  const deliveries = await prisma.branchDelivery.findMany({
+    where: { tenantId, orderId: { in: orderIds } },
+    select: {
+      orderId: true,
+      drNo: true,
+      statusCode: { select: { code: true, name: true } },
+      lines: {
+        select: { serialNumber: { select: { model: { select: { skuCode: true } } } } },
+      },
+    },
+  });
+
+  for (const delivery of deliveries) {
+    if (!delivery.orderId) continue;
+    const qtyBySku = new Map<string, number>();
+    for (const line of delivery.lines) {
+      const sku = line.serialNumber.model.skuCode;
+      qtyBySku.set(sku, (qtyBySku.get(sku) ?? 0) + 1);
+    }
+    result.set(delivery.orderId, {
+      status: delivery.statusCode,
+      drNumber: delivery.drNo?.trim() ?? "",
+      qtyBySku,
+    });
+  }
+  return result;
+}
+
+/** DR cells stay blank (qty null) until the order's delivery has a DR number. */
+function deliveryDrForSku(
+  delivery: OrderDelivery | undefined,
+  skuCode: string,
+): { drNumber: string; drQty: number | null } {
+  if (!delivery || delivery.drNumber.length === 0) return { drNumber: "", drQty: null };
+  return { drNumber: delivery.drNumber, drQty: delivery.qtyBySku.get(skuCode) ?? 0 };
+}
+
 export type ProcessedOrdersWorkbookSource = {
   processedAt: Date | null;
   branchName: string;
@@ -272,11 +350,19 @@ export type ProcessedOrdersWorkbookSource = {
   sapDocNum: number | null;
   sapDocNums?: number[];
   sapDocRef: string | null;
+  /** Blank, with `drQty` null, until the order's delivery has a DR number. */
+  drNumber: string;
+  drQty: number | null;
+  /** STATUS cell, from {@link processedOrderStatus}. */
+  status: string;
   skuCode: string;
   quantity: number;
   approvedQty: number;
   notes: string | null;
   lineRemarks: string | null;
+  /** The line's SP note (`BranchOrderDetail.spRemarks`). */
+  lineSpRemarks: string | null;
+  /** The final approval comment (`BranchOrder.spaRemarks`). */
   spaRemarks: string | null;
   createdBy: { name: string | null; email: string } | null;
   spaName: string;
@@ -289,21 +375,24 @@ export type ProcessedOrdersWorkbookSource = {
 /** One workbook row in {@link WORKBOOK_PROCESSED_ORDERS_HEADERS} order. */
 export function processedOrdersWorkbookCells(source: ProcessedOrdersWorkbookSource): string[] {
   const cells = [
-    formatDate(source.processedAt),
+    reportDate(source.processedAt),
     source.org.dealerName,
     source.branchName,
     source.brandName,
     source.orderNumber,
     source.sapDocument ?? processedOrderSapDocument(source),
+    source.drNumber,
+    source.drQty == null ? "" : String(source.drQty),
+    source.status,
     source.skuCode,
     String(source.quantity),
     String(source.approvedQty),
     processedOrderRemarks(source.lineRemarks, source.notes),
-    source.spaRemarks ?? "",
+    processedOrderSpaRemarks(source.lineSpRemarks, source.spaRemarks),
     personName(source.createdBy),
     source.spaName,
-    formatDateTime(source.spaApprovedAt ?? source.processedAt),
-    formatDate(source.deliveryDueDate),
+    reportDateTime(source.spaApprovedAt ?? source.processedAt),
+    reportDate(source.deliveryDueDate),
     totalCbmText(source.cbm, source.approvedQty),
     ...reportOrgCells(source.org),
   ];
@@ -352,11 +441,16 @@ export const processedOrdersReportService = {
       orderBy: { processedAt: "desc" },
     });
 
-    const spaByOrder = await loadSpaApprovals(orders);
+    const [spaByOrder, deliveries] = await Promise.all([
+      loadSpaApprovals(orders),
+      loadOrderDeliveries(tenantId, orders.map((order) => order.id)),
+    ]);
     const rows: ProcessedOrdersReportRow[] = [];
 
     for (const order of orders) {
       const spa = spaByOrder.get(order.id);
+      const delivery = deliveries.get(order.id);
+      const status = processedOrderStatus(order.status, delivery?.status);
       const areaName = order.branch.area?.name ?? order.branch.branchArea?.name ?? "";
 
       const partsByDetail = processedOrderLineParts(order, order.details);
@@ -367,22 +461,24 @@ export const processedOrdersReportService = {
         const cbmText = totalCbmText(detail.model.cbm, approvedQty);
 
         rows.push({
-          dateProcessed: formatDate(order.processedAt),
+          dateProcessed: reportDate(order.processedAt),
           dealerName: order.branch.dealer?.name ?? "",
           branch: order.branch.name,
           brand: order.brand?.name ?? detail.model.brand?.name ?? "",
           soNumber: order.orderNumber,
           sapDocument: part.sapDocument,
+          ...deliveryDrForSku(delivery, detail.model.skuCode),
+          status,
           skuCode: detail.model.skuCode,
           orderedQty: part.orderedQty,
           approvedQty,
           orderRemarks: processedOrderRemarks(detail.remarks, order.notes),
-          spaRemarks: order.spaRemarks ?? "",
+          spaRemarks: processedOrderSpaRemarks(detail.spRemarks, order.spaRemarks),
           // BranchOrder has no updatedBy. Last updated user is the person who created the order.
           lastUpdatedBy: personName(order.createdBy),
           spaApprovedBy: spa?.name ?? "",
-          spaApprovedAt: formatDateTime(spa?.approvedAt ?? order.processedAt),
-          deliveryDueDate: formatDate(order.deliveryDueDate),
+          spaApprovedAt: reportDateTime(spa?.approvedAt ?? order.processedAt),
+          deliveryDueDate: reportDate(order.deliveryDueDate),
           totalCbm: cbmPerUnit > 0 ? Number((cbmPerUnit * approvedQty).toFixed(4)) : null,
           totalCbmText: cbmText,
           area: areaName,
@@ -423,12 +519,13 @@ export const processedOrdersReportService = {
       orderBy: { processedAt: "desc" },
     });
 
-    const [spaByOrder, orgByBranch] = await Promise.all([
+    const [spaByOrder, orgByBranch, deliveries] = await Promise.all([
       loadSpaApprovals(orders),
       loadReportOrgColumns(
         tenantId,
         orders.map((order) => order.branchId),
       ),
+      loadOrderDeliveries(tenantId, orders.map((order) => order.id)),
     ]);
 
     const rows: string[][] = [];
@@ -438,6 +535,8 @@ export const processedOrdersReportService = {
         orgByBranch.get(order.branchId) ?? emptyReportOrgColumns(),
         order.modeOfPayment?.name,
       );
+      const delivery = deliveries.get(order.id);
+      const status = processedOrderStatus(order.status, delivery?.status);
 
       const partsByDetail = processedOrderLineParts(order, order.details);
       for (const detail of order.details) {
@@ -453,11 +552,14 @@ export const processedOrdersReportService = {
             sapDocNum: order.sapDocNum,
             sapDocNums: order.sapDocNums,
             sapDocRef: order.sapDocRef,
+            ...deliveryDrForSku(delivery, detail.model.skuCode),
+            status,
             skuCode: detail.model.skuCode,
             quantity: part.orderedQty,
             approvedQty: part.approvedQty,
             notes: order.notes,
             lineRemarks: detail.remarks,
+            lineSpRemarks: detail.spRemarks,
             spaRemarks: order.spaRemarks,
             // BranchOrder has no updatedBy. Last updated user is the person who created the order.
             createdBy: order.createdBy,

@@ -15,6 +15,7 @@ import {
 } from "@/features/inventory/services/serial-placement";
 import { reasonStatusService } from "@/features/reason-status/services/reason-status.service";
 import { returnCancelledHistoryDetails } from "@/features/serial-activity/lib/serial-history-log";
+import { loadBranchTeamLeaderEmails } from "@/features/returns/services/return-team-leaders";
 import { replacementContextRecord } from "@/features/serial-activity/lib/transaction-snapshot";
 import {
   isReplacementDocumentTypeName,
@@ -154,6 +155,14 @@ type ScServiceRequest = Prisma.ServiceCenterReturnRequestGetPayload<{ select: ty
 function scLabel(center: { name: string; sapCode: string } | null): string {
   if (!center) return "Service center";
   return center.sapCode ? `${center.sapCode} · ${center.name}` : center.name;
+}
+
+/** ODRF delivery line: service center name, plus the default location's name when one is set. */
+function odrfDeliveryAddress(centerName: string, defaultLocationName: string | null | undefined): string {
+  const name = centerName.trim();
+  const address = defaultLocationName?.trim();
+  if (!address) return name;
+  return `${name} - ${address}`;
 }
 
 function actionOf(request: { actionType: ReturnActionType | null }): ReturnActionType {
@@ -312,7 +321,8 @@ async function releaseHeldUnit(
 
 /**
  * The service center the CSR picked, active, with the location the unit waits at as Reserve
- * ODRF (its first by code). The service center chooses the receiving location when it finishes.
+ * ODRF (its first by code). The default location's name is the address printed on the ODRF.
+ * The service center chooses the receiving location when it finishes.
  */
 async function requireReceivingServiceCenter(tenantId: string, serviceCenterId: string | null | undefined) {
   const id = serviceCenterId?.trim();
@@ -323,7 +333,10 @@ async function requireReceivingServiceCenter(tenantId: string, serviceCenterId: 
       id: true,
       name: true,
       sapCode: true,
-      locations: { orderBy: { code: "asc" }, take: 1, select: { id: true, code: true } },
+      locations: {
+        orderBy: { code: "asc" },
+        select: { id: true, code: true, name: true, isDefault: true },
+      },
     },
   });
   if (!center) throw new Error("Service center not found");
@@ -331,7 +344,14 @@ async function requireReceivingServiceCenter(tenantId: string, serviceCenterId: 
   if (!holdLocation) {
     throw new Error(`${center.name} has no locations yet. Add one in Settings → Service Centers first.`);
   }
-  return { id: center.id, name: center.name, sapCode: center.sapCode, holdLocation };
+  const defaultLocationName = center.locations.find((location) => location.isDefault)?.name ?? null;
+  return {
+    id: center.id,
+    name: center.name,
+    sapCode: center.sapCode,
+    holdLocation,
+    defaultLocationName,
+  };
 }
 
 /**
@@ -917,6 +937,7 @@ export const scServiceReturnService = {
       problemDescriptionId: checked.problemDescriptionId,
       problemDescriptionText: checked.problemDescriptionText,
       classification: payload.classification?.trim() || null,
+      inventoryType: payload.inventoryType ?? null,
       serviceModelId: checked.serviceModel?.id ?? null,
       customerDealerBranch: payload.customerDealerBranch?.trim() || null,
       natureOfTransaction: payload.natureOfTransaction?.trim() || null,
@@ -1064,9 +1085,10 @@ export const scServiceReturnService = {
 
     // Best effort: the request stands even when the PDF cannot be stored.
     try {
-      const [sequence, contact] = await Promise.all([
+      const [sequence, contact, teamLeaderEmails] = await Promise.all([
         atrOdrfSequence({ tenantId, createdAt: created.createdAt, source: "branch" }),
         userEmail(userId),
+        loadBranchTeamLeaderEmails(tenantId, sale.branchId),
       ]);
       const path = await generateAndStoreAtrOdrfPdf({
         tenantId,
@@ -1077,8 +1099,8 @@ export const scServiceReturnService = {
           controlNo: atrOdrfControlNo(created.createdAt, sequence),
           issuedAt: created.createdAt,
           branchName: sale.branch.name,
-          branchAddress: sale.branch.address,
-          attention: personWithEmail(requester.name, contact?.email),
+          branchAddress: odrfDeliveryAddress(center.name, center.defaultLocationName),
+          attention: teamLeaderEmails ?? personWithEmail(requester.name, contact?.email),
           customerName,
           customerContactNo: sale.contactNo,
           authorizedReceiver: customerName,
@@ -1088,7 +1110,7 @@ export const scServiceReturnService = {
           returnedSerialNo: line.serialNumber?.serialNo ?? TO_FOLLOW_SERIAL_LABEL,
           replacementModel: checked.serviceModel,
           natureOfTransaction: payload.natureOfTransaction || actionLabel,
-          inventoryType: atrOdrfInventoryType(payload.stockStatusCode),
+          inventoryType: atrOdrfInventoryType(payload.stockStatusCode, payload.inventoryType),
           refContractPo: payload.refContactPo?.trim() || sale.transactionNo,
           warehouseLabel: warehouseLocationLabel(checked.warehouseLocation),
           specialInstructions: payload.actionType === "replacement" ? "NEW" : null,
@@ -1162,7 +1184,17 @@ export const scServiceReturnService = {
         atrStatus: true,
         notes: true,
         serviceCenterId: true,
-        serviceCenter: { select: { name: true, sapCode: true } },
+        serviceCenter: {
+          select: {
+            name: true,
+            sapCode: true,
+            locations: {
+              where: { isDefault: true },
+              select: { name: true },
+              take: 1,
+            },
+          },
+        },
         returnRequest: { select: { id: true } },
         details: {
           select: {
@@ -1222,6 +1254,7 @@ export const scServiceReturnService = {
           problemDescriptionText: checked.problemDescriptionText,
           priorStatusCode: priorCode,
           classification: payload.classification?.trim() || null,
+          inventoryType: payload.inventoryType ?? null,
           serviceModelId: checked.serviceModel?.id ?? null,
           customerDealerBranch: payload.customerDealerBranch?.trim() || null,
           natureOfTransaction: payload.natureOfTransaction?.trim() || null,
@@ -1269,6 +1302,10 @@ export const scServiceReturnService = {
           controlNo: atrOdrfControlNo(created.createdAt, sequence),
           issuedAt: created.createdAt,
           branchName: sale.serviceCenter.name,
+          branchAddress: odrfDeliveryAddress(
+            sale.serviceCenter.name,
+            sale.serviceCenter.locations[0]?.name,
+          ),
           attention: personWithEmail(input.requesterName, contact?.email),
           customerName,
           authorizedReceiver: customerName,
@@ -1278,7 +1315,7 @@ export const scServiceReturnService = {
           returnedSerialNo: line.serialNumber?.serialNo ?? TO_FOLLOW_SERIAL_LABEL,
           replacementModel: checked.serviceModel,
           natureOfTransaction: payload.natureOfTransaction || actionLabel,
-          inventoryType: atrOdrfInventoryType(payload.stockStatusCode),
+          inventoryType: atrOdrfInventoryType(payload.stockStatusCode, payload.inventoryType),
           refContractPo: payload.refContactPo?.trim() || sale.transactionNo,
           warehouseLabel: warehouseLocationLabel(checked.warehouseLocation),
           specialInstructions: payload.actionType === "replacement" ? "NEW" : null,

@@ -49,7 +49,10 @@ import {
 import { salesRepository } from "@/features/sales/repositories/sales.repository";
 import { salesKpiService } from "@/features/sales/services/sales-kpi.service";
 import { parseReturnRequestStatus } from "@/features/returns/services/returns-kpi.service";
-import { loadReturnTeamLeaderNames } from "@/features/returns/services/return-team-leaders";
+import {
+  loadBranchTeamLeaderEmails,
+  loadReturnTeamLeaderNames,
+} from "@/features/returns/services/return-team-leaders";
 import { toSaleDetailsPayload } from "@/features/sales/services/sale-details-payload";
 import {
   saleLineModelText,
@@ -180,6 +183,7 @@ import { hasPermission, requireAnyPermission, requirePermission } from "@/lib/au
 import { prisma } from "@/lib/database/client";
 import type { Prisma } from "@/lib/database/generated/prisma/client";
 import {
+  parseListSearch,
   toPaginatedResult,
   type PaginatedResult,
 } from "@/lib/shared/pagination";
@@ -452,6 +456,8 @@ export async function listSalesReturnsAction(input?: {
   documentTypeScope?: "branch" | "service" | "all";
   /** Status KPI card filter (`?status=`). Narrows `statusIn`. */
   status?: string;
+  /** Branch, customer, transaction, status, serial, or team leader. */
+  q?: string;
 }) {
   const forApprovalsQueue = Boolean(input?.statusIn?.length);
   const requestedScope = input?.documentTypeScope ?? "branch";
@@ -480,6 +486,7 @@ export async function listSalesReturnsAction(input?: {
         statusIn: input?.statusIn,
         documentTypeScope,
         status: parseReturnRequestStatus(input?.status),
+        q: parseListSearch(input?.q),
       },
     ),
     loadSalesAtrCodesByCode(session.user.tenantId),
@@ -1443,10 +1450,13 @@ export async function requestReturnAction(
   // Best-effort ATR/ODRF PDF — return still succeeds if PDF generation fails.
   let atrOdrfPdfPath: string | null = null;
   try {
-    const requester = await prisma.user.findFirst({
-      where: { id: session.user.id },
-      select: { name: true, email: true },
-    });
+    const [requester, teamLeaderEmails] = await Promise.all([
+      prisma.user.findFirst({
+        where: { id: session.user.id },
+        select: { name: true, email: true },
+      }),
+      loadBranchTeamLeaderEmails(session.user.tenantId, sale.branchId),
+    ]);
 
     const sequence = await atrOdrfSequence({
       tenantId: session.user.tenantId,
@@ -1464,7 +1474,7 @@ export async function requestReturnAction(
         issuedAt: created.createdAt,
         branchName: sale.branch.name,
         branchAddress: sale.branch.address,
-        attention: personWithEmail(requester?.name, requesterEmail),
+        attention: teamLeaderEmails ?? personWithEmail(requester?.name, requesterEmail),
         customerName: sale.customerName,
         customerContactNo: sale.contactNo,
         authorizedReceiver: sale.customerName,

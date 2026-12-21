@@ -38,9 +38,11 @@ import {
   isReturnDocumentTypeName,
   isServiceDocumentTypeName,
   missingServiceReplacementField,
+  RETURN_INVENTORY_TYPE_OPTIONS,
   RETURN_WARRANTY_STATUS_OPTIONS,
   RETURN_NATURE_OF_TRANSACTION_OPTIONS,
   RETURN_STOCK_STATUS_OPTIONS,
+  type ReturnInventoryTypeValue,
   type ReturnStockStatusValue,
 } from "@/features/sales/constants/process-return";
 import { TO_FOLLOW_SERIAL_LABEL } from "@/features/sales/constants/to-follow-serial";
@@ -107,6 +109,7 @@ export function ProcessReturnDialog({
   const [problemQuery, setProblemQuery] = useState("");
   const [serviceCenterId, setServiceCenterId] = useState("");
   const [classification, setClassification] = useState("");
+  const [inventoryType, setInventoryType] = useState<ReturnInventoryTypeValue | "">("");
   const [serviceModelId, setServiceModelId] = useState("");
   const [customerDealerBranch, setCustomerDealerBranch] = useState(
     sale.customerName ?? "",
@@ -231,6 +234,7 @@ export function ProcessReturnDialog({
       serviceCenterId:
         showServiceExtras && !sellerFinishes ? serviceCenterId || null : null,
       classification: showServiceExtras ? classification || null : null,
+      inventoryType: showServiceExtras ? inventoryType || null : null,
       serviceModelId:
         showServiceExtras || showReplacementModel ? serviceModelId || null : null,
       customerDealerBranch: showServiceExtras
@@ -388,6 +392,21 @@ export function ProcessReturnDialog({
                     value={classification}
                     onChange={setClassification}
                     placeholder="Select warranty status…"
+                    allowClear
+                    disabled={pending}
+                    popoverClassName="z-70"
+                  />
+                  <SearchableSelect
+                    label="Inventory Type"
+                    options={RETURN_INVENTORY_TYPE_OPTIONS.map((opt) => ({
+                      id: opt.value,
+                      label: opt.label,
+                    }))}
+                    value={inventoryType}
+                    onChange={(value) =>
+                      setInventoryType(value as ReturnInventoryTypeValue | "")
+                    }
+                    placeholder="Select inventory type…"
                     allowClear
                     disabled={pending}
                     popoverClassName="z-70"

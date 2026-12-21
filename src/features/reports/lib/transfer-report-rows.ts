@@ -1,4 +1,4 @@
-import { reportModelName } from "@/features/reports/lib/report-display";
+import { reportDate, reportDateTime, reportModelName } from "@/features/reports/lib/report-display";
 
 type NamedUser = {
   name: string | null;
@@ -32,16 +32,6 @@ export type TransferWorkbookLine = {
   };
 };
 
-function formatDate(value: Date | null | undefined): string {
-  if (!value) return "";
-  return value.toISOString().slice(0, 10);
-}
-
-function formatDateTime(value: Date | null | undefined): string {
-  if (!value) return "";
-  return value.toISOString().replace("T", " ").slice(0, 19);
-}
-
 function personName(user: NamedUser | null | undefined): string {
   if (!user) return "";
   const name = user.name?.trim() ?? "";
@@ -74,7 +64,7 @@ export function transferWorkbookCells(
   const accepted = line.decision.trim().toLowerCase() === "accepted";
   const model = line.serialNumber.model;
   return [
-    formatDate(transfer.createdAt),
+    reportDate(transfer.createdAt),
     transfer.fromBranch.dealer?.name ?? "",
     transfer.fromBranch.name,
     transfer.toBranch.dealer?.name ?? "",
@@ -85,10 +75,10 @@ export function transferWorkbookCells(
     line.requestRemarks ?? "",
     transfer.statusCode.name ?? transfer.statusCode.code,
     personName(transfer.createdBy),
-    formatDateTime(transfer.createdAt),
+    reportDateTime(transfer.createdAt),
     personName(approval?.approvedById ? approverById.get(approval.approvedById) : null),
-    formatDateTime(approval?.approvedAt),
+    reportDateTime(approval?.approvedAt),
     accepted ? personName(line.decidedBy) : "",
-    accepted ? formatDateTime(line.decidedAt) : "",
+    accepted ? reportDateTime(line.decidedAt) : "",
   ];
 }

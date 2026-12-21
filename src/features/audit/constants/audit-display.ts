@@ -66,6 +66,7 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   "warehouse.location_created": "Warehouse location added",
   "warehouse.location_deleted": "Warehouse location removed",
   "warehouse.location_default_changed": "Default warehouse location changed",
+  "service_center.location_deleted": "Service center location removed",
   "stock_count.session_created": "Stock count session created",
   "stock_count.started": "Stock count started",
   "stock_count.line_recorded": "Stock count line recorded",

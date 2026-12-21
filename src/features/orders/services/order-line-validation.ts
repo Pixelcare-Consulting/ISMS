@@ -3,6 +3,18 @@ import type { BranchOrderType } from "@prisma/client";
 import { masterDataRepository } from "@/features/master-data/repositories/master-data.repository";
 import { planogramRepository } from "@/features/planogram/repositories/planogram.repository";
 
+/** Max Qty and what is left of it after STK, or null when the model is off the planogram. */
+async function planogramCapacity(
+  tenantId: string,
+  branchId: string,
+  modelId: string,
+): Promise<{ maxQty: number; remaining: number } | null> {
+  const planogram = await planogramRepository.findPlanogramEntry(tenantId, branchId, modelId);
+  if (!planogram) return null;
+  const stockCount = await planogramRepository.countStockForModel(tenantId, branchId, modelId);
+  return { maxQty: planogram.maxQty, remaining: Math.max(0, planogram.maxQty - stockCount) };
+}
+
 /** Planogram, hold/retired, and Max Qty − STK checks used by typed orders. */
 export async function validateOrderLines(
   tenantId: string,
@@ -24,27 +36,32 @@ export async function validateOrderLines(
 
     if (orderType === "special") continue;
 
-    const planogram = await planogramRepository.findPlanogramEntry(
-      tenantId,
-      branchId,
-      line.modelId,
-    );
-    if (!planogram) {
+    const capacity = await planogramCapacity(tenantId, branchId, line.modelId);
+    if (!capacity) {
       throw new Error(
         `SKU ${model.skuCode} is not on the branch planogram. Use a special order for off-planogram SKUs.`,
       );
     }
-
-    const stockCount = await planogramRepository.countStockForModel(
-      tenantId,
-      branchId,
-      line.modelId,
-    );
-    const remainingCapacity = Math.max(0, planogram.maxQty - stockCount);
-    if (line.quantity > remainingCapacity) {
+    if (line.quantity > capacity.remaining) {
       throw new Error(
-        `Quantity for ${model.skuCode} exceeds Max Qty (${remainingCapacity} remaining of ${planogram.maxQty})`,
+        `Quantity for ${model.skuCode} exceeds Max Qty (${capacity.remaining} remaining of ${capacity.maxQty})`,
       );
     }
   }
+}
+
+/**
+ * True when a planogram line asks for more than Max Qty − STK. Off-planogram lines are
+ * left out: the off-planogram rule already covers them.
+ */
+export async function anyLineOverMaxQty(
+  tenantId: string,
+  branchId: string,
+  details: readonly { modelId: string; quantity: number }[],
+): Promise<boolean> {
+  for (const line of details) {
+    const capacity = await planogramCapacity(tenantId, branchId, line.modelId);
+    if (capacity && line.quantity > capacity.remaining) return true;
+  }
+  return false;
 }

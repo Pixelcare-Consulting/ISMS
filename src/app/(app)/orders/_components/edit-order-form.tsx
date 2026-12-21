@@ -46,6 +46,7 @@ import {
   editOrderDrafts,
   editOrderHasNewExtraItem,
   editOrderLines,
+  editOrderOverMaxQty,
   editSheetOrderType,
   editedOrderType,
 } from "@/features/orders/lib/edit-order-lines";
@@ -111,11 +112,14 @@ function OrderReadout({ label, value }: { label: string; value: string }) {
 export function EditOrderForm({
   order,
   canAddExtraItems,
+  canExceedMaxQty,
   backHref,
 }: {
   order: EditOrderFormOrder;
   /** Additional item lists off-planogram models; it needs Special order create. */
   canAddExtraItems: boolean;
+  /** A planogram row may go past Max Qty − STK; the order then saves as Special. */
+  canExceedMaxQty: boolean;
   backHref: string;
 }) {
   const router = useRouter();
@@ -241,12 +245,13 @@ export function EditOrderForm({
     () => new Set([...additionalIds, ...restoredIds]),
     [additionalIds, restoredIds],
   );
-  // An extra item makes the order Special: no suggestion cap here and no Max Qty on save.
+  // An extra item on the sheet makes the order Special, even at quantity 0: no suggestion
+  // cap here and no Max Qty on save.
   const hasNewExtraItem = useMemo(
-    () => editOrderHasNewExtraItem({ extraIds, removedIds: new Set(removedIds), drafts }),
-    [drafts, extraIds, removedIds],
+    () => editOrderHasNewExtraItem({ extraIds, removedIds: new Set(removedIds) }),
+    [extraIds, removedIds],
   );
-  const projectionType = editSheetOrderType(order.orderType, hasNewExtraItem);
+  const projectionType = editSheetOrderType(order.orderType, hasNewExtraItem, canExceedMaxQty);
   const projectedLines = useMemo(
     () => (worksheet ? projectWorksheetLines(sheetLines, drafts, projectionType, "create") : []),
     [drafts, projectionType, sheetLines, worksheet],
@@ -256,10 +261,12 @@ export function EditOrderForm({
     [extraIds, projectedLines, removedIds],
   );
   const linesChanged = orderLinesChanged(order.lines, saveLines);
+  const overMaxQty = useMemo(() => editOrderOverMaxQty(projectedLines), [projectedLines]);
   const nextType = editedOrderType({
     orderType: order.orderType,
     status: order.status,
     hasNewExtraItem,
+    overMaxQty,
   });
   const notesChanged = saveLines.some((line) => {
     const saved = order.lines.find((orderLine) => orderLine.modelId === line.modelId);
@@ -355,6 +362,8 @@ export function EditOrderForm({
           remarks: line.remarks,
           additionalItem: line.additionalItem,
         })),
+        // A quantity-0 extra item is not saved as a line but still makes the order Special.
+        additionalItemOnSheet: hasNewExtraItem,
       });
       if (result.error) {
         saveStarted.current = false;
@@ -468,7 +477,10 @@ export function EditOrderForm({
             </div>
             {nextType === "special" && order.orderType !== "special" ? (
               <p className={SPECIAL_ORDER_NOTICE_CLASS}>
-                Saving makes this a Special order. Supply Planning still approves or cancels it.
+                {hasNewExtraItem
+                  ? "Saving makes this a Special order."
+                  : "A quantity above Max Qty makes this a Special order."}{" "}
+                Supply Planning still approves or cancels it.
               </p>
             ) : null}
             <OrderWorksheet
