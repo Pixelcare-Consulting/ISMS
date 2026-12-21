@@ -24,6 +24,7 @@ import { branchRepository } from "@/features/branches/repositories/branch.reposi
 import { dealerRepository } from "@/features/dealers/repositories/dealer.repository";
 import { masterDataRepository } from "@/features/master-data/repositories/master-data.repository";
 import { orderingPolicyService } from "@/features/ordering/services/ordering-policy.service";
+import { canEditPastMaxQty } from "@/features/orders/lib/edit-order-lines";
 import { readLinePoNumber } from "@/features/orders/lib/line-po-number";
 import { SapOrderPostRejectedError } from "@/features/orders/lib/sap-order-rejection";
 import { checkOrderingAllowed } from "@/features/orders/utils/order-window";
@@ -631,6 +632,7 @@ export async function updateOrderAction(
       canCreateManual: hasOrderPermission(session.user.permissions, "manual", "create"),
       details: editedOrderLines(input.details, canCreateSpecial),
       additionalItemOnSheet: canCreateSpecial && input.additionalItemOnSheet === true,
+      allowOverMaxQty: canEditPastMaxQty({ status: existing.status, canCreateSpecial }),
     });
     revalidateOrderPaths(existing.orderType);
     if (updated.orderType !== existing.orderType) revalidateOrderPaths(updated.orderType);
