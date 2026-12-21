@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import { auditService } from "@/features/audit/services/audit.service";
 import { serviceCenterRepository } from "@/features/service-centers/repositories/service-center.repository";
 import { serviceCenterSapSyncService } from "@/features/service-centers/services/service-center-sap-sync.service";
 import { SAP_MANAGE } from "@/features/sap/constants/sap-permissions";
@@ -106,7 +107,19 @@ export async function setServiceCenterDefaultLocationAction(input: unknown) {
 export async function deleteServiceCenterLocationAction(id: string) {
   const session = await requirePermission("service_centers.manage");
   try {
-    await serviceCenterRepository.deleteLocation(session.user.tenantId, id);
+    const deleted = await serviceCenterRepository.deleteLocation(session.user.tenantId, id);
+    await auditService.log({
+      tenantId: session.user.tenantId,
+      userId: session.user.id,
+      action: "service_center.location_deleted",
+      entityType: "ServiceCenterLocation",
+      entityId: id,
+      metadata: {
+        serviceCenterId: deleted.serviceCenterId,
+        serviceCenterCode: deleted.serviceCenterSapCode,
+        locationCode: deleted.code,
+      },
+    });
     revalidate();
     return { success: true as const };
   } catch (e) {

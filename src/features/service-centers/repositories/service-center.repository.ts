@@ -124,12 +124,29 @@ export const serviceCenterRepository = {
     }
   },
 
-  /** Deletes a location only when its service center belongs to this tenant. */
+  /**
+   * Deletes an empty location of this tenant's service center. Units at a location are
+   * removed with it by the FK cascade, which silently loses stock (and strands open Service
+   * Returns whose Reserve ODRF unit waits there), so a location holding any unit is refused.
+   * The row lock makes a placement at the same moment wait, so it cannot slip past the check.
+   */
   async deleteLocation(tenantId: string, id: string) {
-    const deleted = await prisma.serviceCenterLocation.deleteMany({
-      where: { id, serviceCenter: { tenantId } },
+    return prisma.$transaction(async (tx) => {
+      const location = await tx.serviceCenterLocation.findFirst({
+        where: { id, serviceCenter: { tenantId } },
+        select: { id: true, code: true, serviceCenterId: true, serviceCenter: { select: { sapCode: true } } },
+      });
+      if (!location) throw new Error("Location not found");
+      await tx.$queryRaw`SELECT id FROM service_center_locations WHERE id = ${location.id} FOR UPDATE`;
+      const units = await tx.serviceCenterInventory.count({ where: { serviceCenterLocationId: location.id } });
+      if (units > 0) {
+        throw new Error(
+          `${location.code} still has ${units} ${units === 1 ? "unit" : "units"}. Move or pull them out before deleting the location.`,
+        );
+      }
+      await tx.serviceCenterLocation.delete({ where: { id: location.id } });
+      return { code: location.code, serviceCenterId: location.serviceCenterId, serviceCenterSapCode: location.serviceCenter.sapCode };
     });
-    if (deleted.count !== 1) throw new Error("Location not found");
   },
 
   /**
