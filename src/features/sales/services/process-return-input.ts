@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { RETURN_INVENTORY_TYPE_VALUES } from "@/features/sales/constants/process-return";
 import { modelOptionLabel } from "@/features/sales/utils/model-option-label";
 import { prisma } from "@/lib/database/client";
 
@@ -12,6 +13,7 @@ export const processReturnPayloadSchema = z.object({
   problemDescriptionIds: z.array(z.string().min(1)).min(1),
   serviceCenterId: z.string().optional().nullable(),
   classification: z.string().trim().optional().nullable(),
+  inventoryType: z.enum(RETURN_INVENTORY_TYPE_VALUES).optional().nullable(),
   serviceModelId: z.string().optional().nullable(),
   customerDealerBranch: z.string().trim().optional().nullable(),
   natureOfTransaction: z.string().trim().optional().nullable(),

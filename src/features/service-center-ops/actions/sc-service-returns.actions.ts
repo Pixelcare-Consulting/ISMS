@@ -4,7 +4,10 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { parseTablePageSize } from "@/components/data-table/table-page-size";
-import { isAtrOdrfDownloadable } from "@/features/sales/constants/process-return";
+import {
+  isAtrOdrfDownloadable,
+  returnInventoryTypeLabel,
+} from "@/features/sales/constants/process-return";
 import {
   loadProcessReturnLookups,
   processReturnPayloadSchema,
@@ -161,6 +164,7 @@ function toDetailDto(row: ScServiceReturnDetailRow, canCancelReturn: boolean) {
     contactNo: row.sale.contactNo,
     modelId: line?.model?.id ?? null,
     classification: row.classification,
+    inventoryTypeLabel: returnInventoryTypeLabel(row.inventoryType),
     natureOfTransaction: row.natureOfTransaction,
     refContactPo: row.refContactPo,
     customerDealerBranch: row.customerDealerBranch,

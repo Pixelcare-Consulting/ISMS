@@ -96,6 +96,27 @@ export const RETURN_WARRANTY_STATUS_OPTIONS = [
   "Others",
 ] as const;
 
+/** Inventory Type choices, stored in the return request's `inventory_type` column; printed on the ODRF. */
+export const RETURN_INVENTORY_TYPE_OPTIONS = [
+  { value: "CLASS_A", label: "Class A" },
+  { value: "CLASS_B", label: "Class B" },
+  { value: "CLASS_C", label: "Class C" },
+] as const;
+
+export type ReturnInventoryTypeValue =
+  (typeof RETURN_INVENTORY_TYPE_OPTIONS)[number]["value"];
+
+export const RETURN_INVENTORY_TYPE_VALUES = RETURN_INVENTORY_TYPE_OPTIONS.map(
+  (opt) => opt.value,
+) as [ReturnInventoryTypeValue, ...ReturnInventoryTypeValue[]];
+
+/** Title Case label of a stored Inventory Type, or null when unknown. */
+export function returnInventoryTypeLabel(
+  value: string | null | undefined,
+): string | null {
+  return RETURN_INVENTORY_TYPE_OPTIONS.find((opt) => opt.value === value)?.label ?? null;
+}
+
 export const RETURN_NATURE_OF_TRANSACTION_OPTIONS = [
   "Return",
   "Replacement",

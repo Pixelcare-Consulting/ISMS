@@ -1,6 +1,7 @@
 /** Text rules for the ATR / ODRF print-out, kept apart from the PDF layout so they can be tested. */
 
 import { manilaTodayIso } from "@/features/orders/utils/manila-calendar";
+import { returnInventoryTypeLabel } from "@/features/sales/constants/process-return";
 
 const MANILA_TZ = "Asia/Manila";
 
@@ -46,8 +47,16 @@ export function atrOdrfControlNo(issuedAt: Date, sequence: number): string {
   return `${yymmdd}-${serial}`;
 }
 
-/** Inventory type the returned unit goes back as: good stock is Class A. */
-export function atrOdrfInventoryType(stockStatusCode: string | null | undefined): string {
+/**
+ * Inventory type the returned unit goes back as: the class picked in Process Return, else from
+ * the stock status (good stock is Class A).
+ */
+export function atrOdrfInventoryType(
+  stockStatusCode: string | null | undefined,
+  inventoryType?: string | null,
+): string {
+  const picked = returnInventoryTypeLabel(inventoryType);
+  if (picked) return picked.toUpperCase();
   return stockStatusCode === "DEF" ? "DEFECTIVE" : "CLASS A";
 }
 
