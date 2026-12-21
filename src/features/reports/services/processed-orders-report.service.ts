@@ -129,17 +129,27 @@ export function processedOrderLineParts(
   return result;
 }
 
+/** Line text first, then the order-level text; blanks dropped, the same text printed once. */
+function joinLineAndOrderRemarks(
+  lineText: string | null | undefined,
+  orderText: string | null | undefined,
+): string {
+  const parts = [lineText, orderText].map((text) => text?.trim() ?? "").filter(Boolean);
+  return [...new Set(parts)].join(" | ");
+}
+
 /**
  * ORDER REMARKS cell: the line's remarks, then the order note. Requesters put the dealer's
  * PO number in either one, and SPAs copy it from here into SAP.
  */
-function processedOrderRemarks(
-  lineRemarks: string | null | undefined,
-  orderNote: string | null | undefined,
-): string {
-  const parts = [lineRemarks, orderNote].map((text) => text?.trim() ?? "").filter(Boolean);
-  return [...new Set(parts)].join(" | ");
-}
+const processedOrderRemarks = joinLineAndOrderRemarks;
+
+/**
+ * SPA REMARKS cell: the SP note typed on the line in the approval worksheet, then the final
+ * approval comment. SPAs explain short or zero approvals in the line note, which the order
+ * fill rate report reads.
+ */
+const processedOrderSpaRemarks = joinLineAndOrderRemarks;
 
 function orderWhere(tenantId: string, filters: ProcessedOrdersReportFilters) {
   const q = filters.q?.trim();
@@ -329,6 +339,9 @@ export type ProcessedOrdersWorkbookSource = {
   approvedQty: number;
   notes: string | null;
   lineRemarks: string | null;
+  /** The line's SP note (`BranchOrderDetail.spRemarks`). */
+  lineSpRemarks: string | null;
+  /** The final approval comment (`BranchOrder.spaRemarks`). */
   spaRemarks: string | null;
   createdBy: { name: string | null; email: string } | null;
   spaName: string;
@@ -353,7 +366,7 @@ export function processedOrdersWorkbookCells(source: ProcessedOrdersWorkbookSour
     String(source.quantity),
     String(source.approvedQty),
     processedOrderRemarks(source.lineRemarks, source.notes),
-    source.spaRemarks ?? "",
+    processedOrderSpaRemarks(source.lineSpRemarks, source.spaRemarks),
     personName(source.createdBy),
     source.spaName,
     formatDateTime(source.spaApprovedAt ?? source.processedAt),
@@ -435,7 +448,7 @@ export const processedOrdersReportService = {
           orderedQty: part.orderedQty,
           approvedQty,
           orderRemarks: processedOrderRemarks(detail.remarks, order.notes),
-          spaRemarks: order.spaRemarks ?? "",
+          spaRemarks: processedOrderSpaRemarks(detail.spRemarks, order.spaRemarks),
           // BranchOrder has no updatedBy. Last updated user is the person who created the order.
           lastUpdatedBy: personName(order.createdBy),
           spaApprovedBy: spa?.name ?? "",
@@ -518,6 +531,7 @@ export const processedOrdersReportService = {
             approvedQty: part.approvedQty,
             notes: order.notes,
             lineRemarks: detail.remarks,
+            lineSpRemarks: detail.spRemarks,
             spaRemarks: order.spaRemarks,
             // BranchOrder has no updatedBy. Last updated user is the person who created the order.
             createdBy: order.createdBy,

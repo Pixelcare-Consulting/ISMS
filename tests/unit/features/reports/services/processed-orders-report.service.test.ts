@@ -28,6 +28,7 @@ function emptySource(): ProcessedOrdersWorkbookSource {
     approvedQty: 1,
     notes: null,
     lineRemarks: null,
+    lineSpRemarks: null,
     spaRemarks: null,
     createdBy: null,
     spaName: "",
@@ -49,6 +50,8 @@ function workbookRow(
       | "skuCode"
       | "notes"
       | "lineRemarks"
+      | "lineSpRemarks"
+      | "spaRemarks"
       | "drNumber"
       | "drQty"
     >
@@ -69,6 +72,7 @@ function workbookRow(
     approvedQty: 1,
     notes: "",
     lineRemarks: null,
+    lineSpRemarks: null,
     spaRemarks: "",
     createdBy: null,
     spaName: "",
@@ -186,5 +190,25 @@ describe("processed orders workbook order remarks", () => {
   it("prints the same text once and stays blank when neither is filled", () => {
     expect(remarks("PO 4500123", " PO 4500123 ")).toBe("PO 4500123");
     expect(remarks("  ", null)).toBe("");
+  });
+});
+
+describe("processed orders workbook SPA remarks", () => {
+  const spaIndex = WORKBOOK_PROCESSED_ORDERS_HEADERS.indexOf("SPA REMARKS");
+  const spa = (spaRemarks: string | null, lineSpRemarks: string | null) =>
+    workbookRow({ spaRemarks, lineSpRemarks })[spaIndex];
+
+  it("carries the SP note the SPA typed on the line", () => {
+    expect(spa(null, "Short stock, 2 of 5")).toBe("Short stock, 2 of 5");
+  });
+
+  it("keeps the final approval comment, and shows both when both are filled", () => {
+    expect(spa("Approved for Dec", null)).toBe("Approved for Dec");
+    expect(spa("Approved for Dec", "Short stock")).toBe("Short stock | Approved for Dec");
+  });
+
+  it("prints the same text once and stays blank when neither is filled", () => {
+    expect(spa("Short stock", " Short stock ")).toBe("Short stock");
+    expect(spa("", "  ")).toBe("");
   });
 });
