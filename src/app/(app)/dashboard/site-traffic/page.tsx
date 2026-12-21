@@ -1,4 +1,5 @@
 import { getSiteTrafficOverviewAction } from "@/features/dashboard/actions/site-traffic.actions";
+import { USERS_RESET_SESSION } from "@/features/users/constants/user-permissions";
 import { requireAnyPermission } from "@/lib/auth/permissions";
 import { PageHeader } from "@/app/(app)/_components/page-header";
 import { SiteTrafficPanel } from "@/app/(app)/dashboard/site-traffic/_components/site-traffic-panel";
@@ -23,7 +24,7 @@ export default async function SiteTrafficPage() {
         overview={overview}
         observedAt={observedAt}
         currentUserId={session.user.id}
-        canResetSessions={session.user.permissions.includes("users.manage")}
+        canResetSessions={session.user.permissions.includes(USERS_RESET_SESSION)}
       />
     </div>
   );

@@ -65,6 +65,8 @@ describe("SETUP_PERMISSION_SLUGS", () => {
       "departments.manage",
       "status_settings.manage",
       "users.manage",
+      "users.reset_session",
+      "users.enable_account",
       "roles.manage",
       "aors.view",
       "aors.manage",

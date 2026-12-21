@@ -71,8 +71,13 @@ export const appModules: AppModule[] = [
     route: "/settings/users",
     slugPrefix: "users",
     navPermission: "users.manage",
-    description: "Team members and assignments",
-    actions: permissionActions("view", "manage"),
+    description:
+      "Team members and assignments. Reset session and Enable / disable account show those buttons.",
+    actions: [
+      ...permissionActions("view", "manage"),
+      { value: "reset_session", label: "Reset session" },
+      { value: "enable_account", label: "Enable / disable account" },
+    ],
   },
   {
     id: "departments",
