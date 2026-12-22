@@ -67,6 +67,12 @@ COPY --from=builder --chown=nextjs:nodejs /app/node_modules ./node_modules
 COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
 COPY --from=builder --chown=nextjs:nodejs /app/prisma.config.ts ./prisma.config.ts
 COPY --from=builder --chown=nextjs:nodejs /app/database ./database
+# Maintenance scripts (`tsx scripts/<name>.ts` via docker exec) and `prisma db seed`
+# run from TypeScript source: they import ../src, including the generated Prisma
+# client, and need tsconfig.json to resolve the `@/` alias.
+COPY --from=builder --chown=nextjs:nodejs /app/scripts ./scripts
+COPY --from=builder --chown=nextjs:nodejs /app/src ./src
+COPY --from=builder --chown=nextjs:nodejs /app/tsconfig.json ./tsconfig.json
 COPY --from=builder --chown=nextjs:nodejs /app/package.json ./package.json
 COPY --chown=nextjs:nodejs --chmod=755 deploy/entrypoint.sh ./deploy/entrypoint.sh
 
