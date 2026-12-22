@@ -519,8 +519,14 @@ describe("P-Count filled sheet and variance workbook", () => {
       branch: { name: "Main", sapCode: "BR01" },
       recountedSerialNos: ["SN-FOUND", "SN-REJECTED", "sn-rescanned"],
       lines: [
-        // Recounted and found: no variance left, the original remark stays.
-        line("line-1", "SN-FOUND", { status: "counted", countedStatusCode: "STK", variance: null }),
+        // Recounted and found: listed as matched, with the first remark kept.
+        line("line-1", "SN-FOUND", {
+          status: "counted",
+          countedStatusCode: "STK",
+          variance: null,
+          recountedFromRemark: "IN FILE NOT IN STK",
+          recountedFromStatus: "DU",
+        }),
         line("line-2", "SN-PLAIN", {}),
         line("line-3", "SN-REJECTED", { variance: { varianceType: "missing", status: "rejected" } }),
         line("line-new", "SN-RESCANNED", {}),
@@ -544,7 +550,8 @@ describe("P-Count filled sheet and variance workbook", () => {
       ["SN-REJECTED", "RECOUNTED, REJECT"],
       ["SN-RESCANNED", "RECOUNTED"],
     ]);
-    expect(cellText(sheet, 6, 7)).toBe("STK NOT IN FILE");
+    expect(cellText(sheet, 6, 7)).toBe("IN FILE AND IN STK");
+    expect(cellText(sheet, 6, 9)).toBe("was IN FILE NOT IN STK, system DU to STK");
     expect(sheet.getRow(6).getCell(10).font?.color?.argb).toBe("FFFF0000");
   });
 

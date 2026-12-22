@@ -3032,6 +3032,9 @@ model StockCountLine {
   /// Status code from the uploaded P-Count file. Null when the unit was not in the file.
   /// Upload stores this only. It does not change the unit's inventory status.
   countedStatusCode  String?              @map("counted_status_code")
+  /// Remark and system status code from before the first recount. Null when never recounted.
+  recountedFromRemark String?             @map("recounted_from_remark")
+  recountedFromStatus String?             @map("recounted_from_status")
   notes              String?
 
   session         StockCountSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)

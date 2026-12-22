@@ -3,6 +3,8 @@ import type { StockCountSessionStatus } from "@prisma/client";
 import { auditService } from "@/features/audit/services/audit.service";
 import { aorService } from "@/features/aors/services/aor.service";
 import { reasonStatusRepository } from "@/features/reason-status/repositories/reason-status.repository";
+import { pcountDisplayRemark } from "@/features/monthly-sir/constants/pcount-upload";
+import { recountResult } from "@/features/stock-audit/lib/recount-result";
 import { stockAuditRepository } from "@/features/stock-audit/repositories/stock-audit.repository";
 import type {
   StockCountListSort,
@@ -462,13 +464,29 @@ export const stockAuditService = {
 
     const statusToStore = await countedStatusForRecount(tenantId, line, countedStatusCode);
     const { serialNo } = line.serialNumber;
+    const before =
+      line.recountedFromRemark || line.recountedFromStatus
+        ? undefined
+        : {
+            recountedFromRemark:
+              pcountDisplayRemark({
+                expectedInCount: line.expectedInCount,
+                lineStatus: line.status,
+                varianceType: line.variance?.varianceType,
+                notes: line.notes,
+              }) || null,
+            // A mismatch names the status it was compared with at upload.
+            recountedFromStatus:
+              /^System ([A-Z0-9_]+);/.exec(line.variance?.description ?? "")?.[1] ??
+              (await stockAuditRepository.findStatusCode(line.systemStatusCodeId)),
+          };
 
     if (line.variance) {
       await stockAuditRepository.deleteVariance(tenantId, line.variance.id);
     }
 
     if (line.expectedInCount) {
-      await stockAuditRepository.clearLineCounted(lineId, statusToStore);
+      await stockAuditRepository.clearLineCounted(lineId, statusToStore, before);
     } else {
       // Unexpected surplus line — remove from session so it can be re-scanned
       await prisma.stockCountLine.delete({ where: { id: lineId } });
@@ -493,7 +511,8 @@ export const stockAuditService = {
 
   /**
    * Complete counting and generate missing + surplus variances. A unit still in transit
-   * (DIT) that was not counted is tagged DIT instead of missing.
+   * (DIT) that was not counted is tagged DIT instead of missing. A recounted unit with a
+   * P-Count status is not missing: it is compared again with its system status now.
    */
   async completeCounting(tenantId: string, userId: string, sessionId: string) {
     const session = await stockAuditRepository.findSessionById(tenantId, sessionId);
@@ -502,8 +521,30 @@ export const stockAuditService = {
       throw new Error("Session is not in counting mode");
     }
 
+    const recounted = session.lines.filter(
+      (l) =>
+        l.expectedInCount &&
+        (l.status === "pending" || l.status === "counted") &&
+        Boolean(l.countedStatusCode?.trim()) &&
+        session.recountedSerialNos.includes(l.serialNumber.serialNo),
+    );
+    const liveStatuses = await stockAuditRepository.findLiveLineStatuses(
+      session.branchId,
+      recounted.map((l) => l.id),
+    );
+    const recountedLines = recounted.map((l) => {
+      const live = liveStatuses.get(l.id);
+      return {
+        lineId: l.id,
+        systemStatusCodeId: live?.id,
+        countedById: l.status === "pending" ? userId : undefined,
+        ...recountResult(l.countedStatusCode ?? "", live?.code ?? null),
+      };
+    });
+    const recountedIds = new Set(recounted.map((l) => l.id));
+
     const uncountedLines = session.lines.filter(
-      (l) => l.status === "pending" && l.expectedInCount,
+      (l) => l.status === "pending" && l.expectedInCount && !recountedIds.has(l.id),
     );
     const inTransitIds = new Set(
       await stockAuditRepository.findInTransitLineIds(
@@ -516,7 +557,10 @@ export const stockAuditService = {
       (l) => l.status === "counted" && !l.expectedInCount,
     );
     const varianceCount =
-      missingLines.length + surplusLines.length + session.variances.length;
+      missingLines.length +
+      surplusLines.length +
+      recountedLines.filter((l) => l.variance).length +
+      session.variances.length;
     const nextStatus: StockCountSessionStatus =
       varianceCount > 0 ? "variances_under_investigation" : "counting_complete";
 
@@ -527,6 +571,7 @@ export const stockAuditService = {
       surplusLines.map((l) => l.id),
       [...inTransitIds],
       nextStatus,
+      recountedLines,
     );
 
     await auditService.log({
@@ -540,6 +585,7 @@ export const stockAuditService = {
         missingCount: missingLines.length,
         surplusCount: surplusLines.length,
         inTransitCount: inTransitIds.size,
+        recountedCount: recountedLines.length,
       },
     });
   },

@@ -68,6 +68,27 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.122.9",
+    date: "2026-12-22",
+    releasedAt: "2026-12-22T17:16:00+08:00",
+    title: "P-Count recounts keep their status and remarks",
+    highlights: [
+      "A recounted unit keeps its P-Count status and remarks instead of turning Missing.",
+    ],
+    changes: [
+      {
+        type: "improvement",
+        description:
+          "P-Count: recounted units have a Recounted badge, and Remarks also show what they were before the recount. On the variance sheet they stay listed even when they now match, for example: was IN FILE NOT IN DU, system STK to DU.",
+      },
+      {
+        type: "fix",
+        description:
+          "P-Count: completing a count after a recount no longer marks the unit Missing when it has a P-Count status. It is compared again with its current system status, so a unit counted as DU and since updated to DU now matches. If the two still differ, it stays a status mismatch.",
+      },
+    ],
+  },
+  {
     version: "0.122.8",
     date: "2026-12-22",
     releasedAt: "2026-12-22T16:45:00+08:00",

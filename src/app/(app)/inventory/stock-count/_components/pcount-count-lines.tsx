@@ -91,7 +91,7 @@ function lineStatusPresentation(status: string): { label: string; className: str
 }
 
 function exportVisibleLines(sessionNo: string, rows: CountLineRow[]) {
-  const header = ["#", "Serial", "SKU", "SKU name", "Status", "Surplus", "P-Count", "Remarks"];
+  const header = ["#", "Serial", "SKU", "SKU name", "Status", "Surplus", "P-Count", "Remarks", "Recount"];
   const body = rows.map((line, index) => [
     String(index + 1),
     line.serialNumber.serialNo,
@@ -101,6 +101,7 @@ function exportVisibleLines(sessionNo: string, rows: CountLineRow[]) {
     line.expectedInCount ? "" : "Surplus",
     line.countedStatusCode ?? "",
     line.notes ?? "",
+    line.recounted ? ["RECOUNTED", line.recountHistory].filter(Boolean).join(": ") : "",
   ]);
   const csv = [header, ...body].map((row) => row.map(csvCell).join(",")).join("\r\n");
   const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
@@ -206,6 +207,14 @@ export function PcountCountLines({
                   Surplus
                 </Badge>
               )}
+              {row.original.recounted ? (
+                <Badge
+                  variant="outline"
+                  className="border-violet-200 bg-violet-50 font-medium text-violet-800"
+                >
+                  Recounted
+                </Badge>
+              ) : null}
             </div>
           );
         },
@@ -222,7 +231,16 @@ export function PcountCountLines({
         id: "remarks",
         header: "Remarks",
         enableSorting: false,
-        cell: ({ row }) => row.original.notes?.trim() || "—",
+        cell: ({ row }) => (
+          <>
+            <div>{row.original.notes?.trim() || "—"}</div>
+            {row.original.recountHistory ? (
+              <div className="text-xs text-slate-500">
+                Before recount: {row.original.recountHistory}
+              </div>
+            ) : null}
+          </>
+        ),
         meta: { wrap: true, className: "max-w-56 whitespace-normal text-sm", headClassName: HEAD_CLASS },
       }),
       lineColumn.display({

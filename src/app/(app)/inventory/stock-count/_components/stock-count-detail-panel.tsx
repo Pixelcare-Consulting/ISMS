@@ -167,10 +167,15 @@ export function StockCountDetailPanel({
       case "complete":
         return {
           title: "Complete this count?",
-          description:
-            surplusPending > 0
-              ? "Unscanned expected lines become missing variances. Surplus scans become surplus variances."
-              : "Unscanned expected lines become missing variances.",
+          description: [
+            "Unscanned expected lines become missing variances.",
+            surplusPending > 0 ? "Surplus scans become surplus variances." : "",
+            session.lines.some((line) => line.recounted)
+              ? "Recounted units with a P-Count status are compared again with their current system status."
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" "),
         };
       case "post":
         return {

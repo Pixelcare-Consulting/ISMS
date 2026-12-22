@@ -51,6 +51,8 @@ describe("toStockCountSessionDetailDto", () => {
           countedAt,
           countedStatusCode: "STK",
           notes: "On the shelf",
+          recountedFromRemark: "IN FILE NOT IN DU",
+          recountedFromStatus: "STK",
           serialNumber: { serialNo: "SN-1" },
           model: {
             skuCode: "55QUHW01",
@@ -60,6 +62,7 @@ describe("toStockCountSessionDetailDto", () => {
           countedBy: { name: "Ben Reyes", email: "ben@example.com" },
         },
       ],
+      recountedSerialNos: ["SN-1"],
       variances: [
         {
           id: "var-1",
@@ -80,6 +83,10 @@ describe("toStockCountSessionDetailDto", () => {
 
     expect(dto.id).toBe("sess-1");
     expect(dto.sessionNo).toBe("CNT-ABC");
+    expect(dto.lines[0]).toMatchObject({
+      recounted: true,
+      recountHistory: "was IN FILE NOT IN DU, system STK",
+    });
     expect(dto.createdAt).toBe("2026-12-01T01:00:00.000Z");
     expect(dto.closedAt).toBeNull();
     expect(dto.createdBy).toEqual({

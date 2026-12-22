@@ -18,6 +18,7 @@ import {
   uploadedPcountStatusText,
 } from "@/features/monthly-sir/constants/pcount-upload";
 import { IN_TRANSIT_STATUS, isInTransitRemark } from "@/features/stock-audit/lib/in-transit-line";
+import { recountHistoryText } from "@/features/stock-audit/lib/recount-result";
 import { inventoryRepository } from "@/features/inventory/repositories/inventory.repository";
 import { prisma } from "@/lib/database/client";
 
@@ -804,10 +805,11 @@ export async function buildMonthlySirVarianceWorkbook(input: {
     const key = row.serialNo.trim().toUpperCase();
     if (!key || seen.has(key)) return;
     seen.add(key);
-    if (isMatchedVarianceLabel(row.isVariance)) return;
+    const recounted = recountedSerials.has(key);
+    // A recounted unit stays listed after it matches, so the recount is on record.
+    if (isMatchedVarianceLabel(row.isVariance) && !recounted) return;
     // In transit and not counted: the unit has not arrived, so it is not a variance.
     if (isInTransitRemark(row.isVariance)) return;
-    const recounted = recountedSerials.has(key);
     const added = sheet.addRow([
       session.branch.name,
       row.serialNo,
@@ -832,6 +834,8 @@ export async function buildMonthlySirVarianceWorkbook(input: {
       countedStatusCode?: string | null;
       varianceType?: string | null;
       varianceStatus?: string | null;
+      recountedFromRemark?: string | null;
+      recountedFromStatus?: string | null;
       skuCode: string;
       createdAt?: Date | null;
       branchInventory?: CountLineSnapshot["branchInventory"] & { createdAt?: Date | null };
@@ -845,6 +849,8 @@ export async function buildMonthlySirVarianceWorkbook(input: {
       countedStatusCode: line.countedStatusCode,
       varianceType: line.variance?.varianceType ?? null,
       varianceStatus: line.variance?.status ?? null,
+      recountedFromRemark: line.recountedFromRemark,
+      recountedFromStatus: line.recountedFromStatus,
       skuCode: modelCode(line.model),
       createdAt: line.branchInventory?.createdAt ?? null,
       branchInventory: line.branchInventory ?? undefined,
@@ -861,6 +867,8 @@ export async function buildMonthlySirVarianceWorkbook(input: {
       countedStatusCode: variance.line.countedStatusCode,
       varianceType: variance.varianceType,
       varianceStatus: variance.status,
+      recountedFromRemark: variance.line.recountedFromRemark,
+      recountedFromStatus: variance.line.recountedFromStatus,
       skuCode: modelCode(variance.line.model),
       createdAt: variance.line.branchInventory?.createdAt ?? null,
       branchInventory: variance.line.branchInventory ?? undefined,
@@ -887,12 +895,17 @@ export async function buildMonthlySirVarianceWorkbook(input: {
           notes: line.notes,
         })
       : "";
+    // Counted again with no difference left: an older note may still describe the first count.
+    const recountedAndCounted =
+      line?.status === "counted" &&
+      Boolean(fileStatus) &&
+      recountedSerials.has(serialNo.trim().toUpperCase());
     const remark = comparisonRemark({
       line: line
         ? {
             expectedInCount: line.expectedInCount,
             status: line.status,
-            notes: line.notes,
+            notes: recountedAndCounted ? null : line.notes,
             countedStatusCode: line.countedStatusCode,
             variance: line.varianceType ? { varianceType: line.varianceType } : null,
             branchInventory: inventory,
@@ -915,13 +928,22 @@ export async function buildMonthlySirVarianceWorkbook(input: {
       pcountStatus: fileStatus,
       isVariance: remark,
       drDate: formatDate(anchor),
-      remarks: shortVarianceRemark({
-        remark,
-        varianceType: line?.varianceType,
-        atBranch,
-        liveStatus,
-        fileStatus,
-      }),
+      remarks: [
+        shortVarianceRemark({
+          remark,
+          varianceType: line?.varianceType,
+          atBranch,
+          liveStatus,
+          fileStatus,
+        }),
+        recountHistoryText({
+          fromRemark: line?.recountedFromRemark,
+          fromStatus: line?.recountedFromStatus,
+          currentStatus: liveStatus,
+        }),
+      ]
+        .filter(Boolean)
+        .join("; "),
       varianceStatus: line?.varianceStatus,
     });
   };
@@ -985,7 +1007,7 @@ export async function buildMonthlySirVarianceWorkbook(input: {
     });
   }
   sheet.views = [{ state: "frozen", ySplit: 5 }];
-  [20, 22, 25, 10, 16, 16, 24, 18, 18, 20].forEach((width, index) => {
+  [20, 22, 25, 10, 16, 16, 24, 18, 44, 20].forEach((width, index) => {
     sheet.getColumn(index + 1).width = width;
   });
   const buffer = await workbook.xlsx.writeBuffer();

@@ -13,8 +13,10 @@ jest.mock("@/features/stock-audit/repositories/stock-audit.repository", () => ({
     findSessionById: jest.fn(),
     findLine: jest.fn(),
     clearLineCounted: jest.fn(),
+    findStatusCode: jest.fn(async () => "STK"),
     addRecountedSerial: jest.fn(),
     updateSessionStatus: jest.fn(),
+    deleteVariance: jest.fn(),
   },
 }));
 
@@ -33,6 +35,10 @@ function setup(expectedInCount: boolean, recountedSerialNos: string[]) {
     status: "counted",
     countedStatusCode: "STK",
     variance: null,
+    notes: null,
+    systemStatusCodeId: "id-stk",
+    recountedFromRemark: null,
+    recountedFromStatus: null,
     serialNumber: { id: "s1", serialNo: "SN-1" },
   } as never);
 }
@@ -45,6 +51,37 @@ describe("recountLine", () => {
     await stockAuditService.recountLine("tenant-1", "user-1", "session-1", "line-1");
     expect(prisma.stockCountLine.delete).toHaveBeenCalled();
     expect(repo.addRecountedSerial).toHaveBeenCalledWith("tenant-1", "session-1", "SN-1");
+  });
+
+  it("keeps the remark and system status from before the first recount only", async () => {
+    setup(true, []);
+    const line = {
+      id: "line-1",
+      expectedInCount: true,
+      status: "variance",
+      countedStatusCode: "DU",
+      notes: "IN FILE NOT IN DU",
+      systemStatusCodeId: "id-stk",
+      recountedFromRemark: null,
+      recountedFromStatus: null,
+      variance: {
+        id: "v1",
+        varianceType: "status_mismatch",
+        status: "open",
+        description: "System STK; P-COUNT DU",
+      },
+      serialNumber: { id: "s1", serialNo: "SN-1" },
+    };
+    repo.findLine.mockResolvedValueOnce(line as never);
+    await stockAuditService.recountLine("tenant-1", "user-1", "session-1", "line-1");
+    expect(repo.clearLineCounted).toHaveBeenLastCalledWith("line-1", undefined, {
+      recountedFromRemark: "IN FILE NOT IN DU",
+      recountedFromStatus: "STK",
+    });
+
+    repo.findLine.mockResolvedValueOnce({ ...line, recountedFromRemark: "IN FILE NOT IN DU" } as never);
+    await stockAuditService.recountLine("tenant-1", "user-1", "session-1", "line-1");
+    expect(repo.clearLineCounted).toHaveBeenLastCalledWith("line-1", undefined, undefined);
   });
 
   it("does not store the same serial twice", async () => {
