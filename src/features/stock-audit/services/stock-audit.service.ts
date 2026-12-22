@@ -4,7 +4,7 @@ import { auditService } from "@/features/audit/services/audit.service";
 import { aorService } from "@/features/aors/services/aor.service";
 import { reasonStatusRepository } from "@/features/reason-status/repositories/reason-status.repository";
 import { pcountDisplayRemark } from "@/features/monthly-sir/constants/pcount-upload";
-import { recountResult } from "@/features/stock-audit/lib/recount-result";
+import { investigationNotesText, recountResult } from "@/features/stock-audit/lib/recount-result";
 import { stockAuditRepository } from "@/features/stock-audit/repositories/stock-audit.repository";
 import type {
   StockCountListSort,
@@ -464,17 +464,27 @@ export const stockAuditService = {
 
     const statusToStore = await countedStatusForRecount(tenantId, line, countedStatusCode);
     const { serialNo } = line.serialNumber;
-    const before =
-      line.recountedFromRemark || line.recountedFromStatus
-        ? undefined
-        : {
-            recountedFromRemark:
+    // The variance is deleted below, so its investigation notes move to the line.
+    const notes = investigationNotesText(line.variance?.investigationNotes);
+    const withNotes = (remark: string | null) =>
+      [remark, notes ? `(${notes})` : ""].filter(Boolean).join(" ") || null;
+    const recountedBefore = Boolean(line.recountedFromRemark || line.recountedFromStatus);
+    const before = recountedBefore
+      ? notes
+        ? {
+            recountedFromRemark: withNotes(line.recountedFromRemark),
+            recountedFromStatus: line.recountedFromStatus,
+          }
+        : undefined
+      : {
+            recountedFromRemark: withNotes(
               pcountDisplayRemark({
                 expectedInCount: line.expectedInCount,
                 lineStatus: line.status,
                 varianceType: line.variance?.varianceType,
                 notes: line.notes,
-              }) || null,
+              }),
+            ),
             // A mismatch names the status it was compared with at upload.
             recountedFromStatus:
               /^System ([A-Z0-9_]+);/.exec(line.variance?.description ?? "")?.[1] ??

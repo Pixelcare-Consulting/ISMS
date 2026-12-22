@@ -68,6 +68,27 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.122.10",
+    date: "2026-12-22",
+    releasedAt: "2026-12-22T17:55:00+08:00",
+    title: "Investigation notes on the P-Count variance sheet",
+    highlights: [
+      "The P-Count variance sheet shows investigation notes in REMARKS.",
+    ],
+    changes: [
+      {
+        type: "improvement",
+        description:
+          "P-Count variance sheet: REMARKS adds the investigation notes after the variance type, for example: missing; notes: checked with the branch. Rejection notes show there too.",
+      },
+      {
+        type: "fix",
+        description:
+          "P-Count: recounting a unit no longer erases its investigation notes. They stay in its Remarks, on the page and on the variance sheet.",
+      },
+    ],
+  },
+  {
     version: "0.122.9",
     date: "2026-12-22",
     releasedAt: "2026-12-22T17:16:00+08:00",

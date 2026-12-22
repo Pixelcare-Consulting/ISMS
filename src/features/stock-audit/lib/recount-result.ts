@@ -39,6 +39,12 @@ export function recountResult(countedStatus: string, systemStatus: string | null
   };
 }
 
+/** Investigation notes as they read in REMARKS, on one line. Blank when there are none. */
+export function investigationNotesText(notes: string | null | undefined): string {
+  const text = notes?.replace(/\s+/g, " ").trim() ?? "";
+  return text ? `notes: ${text}` : "";
+}
+
 /** Remark and system status from before the first recount. Blank when none were kept. */
 export function recountHistoryText(input: {
   fromRemark?: string | null;

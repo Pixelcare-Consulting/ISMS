@@ -654,7 +654,11 @@ describe("P-Count filled sheet and variance workbook", () => {
           status: "variance",
           notes: "IN FILE NOT IN DU",
           countedStatusCode: "DU",
-          variance: { varianceType: "status_mismatch", status: "investigating" },
+          variance: {
+            varianceType: "status_mismatch",
+            status: "investigating",
+            investigationNotes: "resada",
+          },
           serialNumber: { serialNo: "SN-DU" },
           model: { skuCode: "SKU-DU" },
           branchInventory: {
@@ -669,7 +673,7 @@ describe("P-Count filled sheet and variance workbook", () => {
           varianceType: "surplus",
           status: "open",
           description: "Unexpected serial found during physical count (GHOST-3) P-COUNT: DU",
-          investigationNotes: null,
+          investigationNotes: "asd\n asd",
           line: null,
         },
       ],
@@ -732,7 +736,7 @@ describe("P-Count filled sheet and variance workbook", () => {
         systemStatus: "STK",
         pcountStatus: "DU",
         isVariance: "IN FILE NOT IN DU",
-        remarks: "status mismatch",
+        remarks: "status mismatch; notes: resada",
         action: "",
       },
       {
@@ -741,7 +745,7 @@ describe("P-Count filled sheet and variance workbook", () => {
         systemStatus: "",
         pcountStatus: "DU",
         isVariance: "IN FILE NOT IN DU",
-        remarks: "surplus",
+        remarks: "surplus; notes: asd asd",
         action: "",
       },
     ]);

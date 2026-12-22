@@ -245,7 +245,8 @@ export const stockAuditRepository = {
 
   /**
    * Reopen a line for counting. A supplied P-Count status is stored.
-   * countedStatusCode is never cleared here. `before` is saved on the first recount only.
+   * countedStatusCode is never cleared here. `before` is what the line was before
+   * its first recount, plus investigation notes from each recount.
    */
   clearLineCounted(
     lineId: string,

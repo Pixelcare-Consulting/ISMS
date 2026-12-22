@@ -18,7 +18,10 @@ import {
   uploadedPcountStatusText,
 } from "@/features/monthly-sir/constants/pcount-upload";
 import { IN_TRANSIT_STATUS, isInTransitRemark } from "@/features/stock-audit/lib/in-transit-line";
-import { recountHistoryText } from "@/features/stock-audit/lib/recount-result";
+import {
+  investigationNotesText,
+  recountHistoryText,
+} from "@/features/stock-audit/lib/recount-result";
 import { inventoryRepository } from "@/features/inventory/repositories/inventory.repository";
 import { prisma } from "@/lib/database/client";
 
@@ -721,7 +724,7 @@ export async function buildMonthlySirVarianceWorkbook(input: {
               statusCode: { select: { code: true } },
             },
           },
-          variance: { select: { varianceType: true, status: true } },
+          variance: { select: { varianceType: true, status: true, investigationNotes: true } },
         },
       },
       variances: {
@@ -834,6 +837,7 @@ export async function buildMonthlySirVarianceWorkbook(input: {
       countedStatusCode?: string | null;
       varianceType?: string | null;
       varianceStatus?: string | null;
+      investigationNotes?: string | null;
       recountedFromRemark?: string | null;
       recountedFromStatus?: string | null;
       skuCode: string;
@@ -849,6 +853,7 @@ export async function buildMonthlySirVarianceWorkbook(input: {
       countedStatusCode: line.countedStatusCode,
       varianceType: line.variance?.varianceType ?? null,
       varianceStatus: line.variance?.status ?? null,
+      investigationNotes: line.variance?.investigationNotes ?? null,
       recountedFromRemark: line.recountedFromRemark,
       recountedFromStatus: line.recountedFromStatus,
       skuCode: modelCode(line.model),
@@ -867,6 +872,7 @@ export async function buildMonthlySirVarianceWorkbook(input: {
       countedStatusCode: variance.line.countedStatusCode,
       varianceType: variance.varianceType,
       varianceStatus: variance.status,
+      investigationNotes: variance.investigationNotes,
       recountedFromRemark: variance.line.recountedFromRemark,
       recountedFromStatus: variance.line.recountedFromStatus,
       skuCode: modelCode(variance.line.model),
@@ -941,6 +947,7 @@ export async function buildMonthlySirVarianceWorkbook(input: {
           fromStatus: line?.recountedFromStatus,
           currentStatus: liveStatus,
         }),
+        investigationNotesText(line?.investigationNotes),
       ]
         .filter(Boolean)
         .join("; "),
@@ -996,13 +1003,18 @@ export async function buildMonthlySirVarianceWorkbook(input: {
       pcountStatus: fileStatus,
       isVariance: remark,
       drDate: "",
-      remarks: shortVarianceRemark({
-        remark,
-        varianceType: variance.varianceType,
-        atBranch: false,
-        liveStatus: "",
-        fileStatus,
-      }),
+      remarks: [
+        shortVarianceRemark({
+          remark,
+          varianceType: variance.varianceType,
+          atBranch: false,
+          liveStatus: "",
+          fileStatus,
+        }),
+        investigationNotesText(variance.investigationNotes),
+      ]
+        .filter(Boolean)
+        .join("; "),
       varianceStatus: variance.status,
     });
   }

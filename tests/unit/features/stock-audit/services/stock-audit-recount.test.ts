@@ -84,6 +84,47 @@ describe("recountLine", () => {
     expect(repo.clearLineCounted).toHaveBeenLastCalledWith("line-1", undefined, undefined);
   });
 
+  it("moves investigation notes to the line, since the recount deletes the variance", async () => {
+    setup(true, ["SN-1"]);
+    const line = {
+      id: "line-1",
+      expectedInCount: true,
+      status: "variance",
+      countedStatusCode: "DU",
+      notes: "IN FILE NOT IN DU",
+      systemStatusCodeId: "id-stk",
+      recountedFromRemark: null as string | null,
+      recountedFromStatus: null as string | null,
+      variance: {
+        id: "v1",
+        varianceType: "status_mismatch",
+        status: "investigating",
+        description: "System STK; P-COUNT DU",
+        investigationNotes: "asked the promodiser",
+      },
+      serialNumber: { id: "s1", serialNo: "SN-1" },
+    };
+    repo.findLine.mockResolvedValueOnce(line as never);
+    await stockAuditService.recountLine("tenant-1", "user-1", "session-1", "line-1");
+    const first = "IN FILE NOT IN DU (notes: asked the promodiser)";
+    expect(repo.clearLineCounted).toHaveBeenLastCalledWith("line-1", undefined, {
+      recountedFromRemark: first,
+      recountedFromStatus: "STK",
+    });
+
+    repo.findLine.mockResolvedValueOnce({
+      ...line,
+      recountedFromRemark: first,
+      recountedFromStatus: "STK",
+      variance: { ...line.variance, investigationNotes: "second check" },
+    } as never);
+    await stockAuditService.recountLine("tenant-1", "user-1", "session-1", "line-1");
+    expect(repo.clearLineCounted).toHaveBeenLastCalledWith("line-1", undefined, {
+      recountedFromRemark: `${first} (notes: second check)`,
+      recountedFromStatus: "STK",
+    });
+  });
+
   it("does not store the same serial twice", async () => {
     setup(true, ["SN-1"]);
     await stockAuditService.recountLine("tenant-1", "user-1", "session-1", "line-1");
