@@ -4,6 +4,8 @@ import type {
   StockVarianceStatus,
 } from "@prisma/client";
 
+import { recountHistoryText } from "@/features/stock-audit/lib/recount-result";
+
 /** Person attached to a session, count line, or variance. */
 export type StockCountActorDto = {
   name: string | null;
@@ -35,6 +37,9 @@ export type StockCountSessionDetailDto = {
     countedAt: string | null;
     countedStatusCode: string | null;
     notes: string | null;
+    recounted: boolean;
+    /** Remark and system status before the first recount. Blank when none were kept. */
+    recountHistory: string;
     serialNumber: { serialNo: string };
     model: { skuCode: string; name: string; brand: { name: string } | null };
     countedBy: StockCountActorDto | null;
@@ -63,6 +68,7 @@ export type StockCountSessionDetailDto = {
 };
 
 type SessionDetailSource = {
+  recountedSerialNos: string[];
   id: string;
   sessionNo: string;
   status: StockCountSessionStatus;
@@ -77,6 +83,8 @@ type SessionDetailSource = {
     countedAt: Date | null;
     countedStatusCode: string | null;
     notes: string | null;
+    recountedFromRemark: string | null;
+    recountedFromStatus: string | null;
     serialNumber: { serialNo: string };
     model: {
       skuCode: string;
@@ -161,6 +169,11 @@ export function toStockCountSessionDetailDto(
       countedAt: toIsoOrNull(line.countedAt),
       countedStatusCode: line.countedStatusCode,
       notes: line.notes,
+      recounted: session.recountedSerialNos.includes(line.serialNumber.serialNo),
+      recountHistory: recountHistoryText({
+        fromRemark: line.recountedFromRemark,
+        fromStatus: line.recountedFromStatus,
+      }),
       serialNumber: { serialNo: line.serialNumber.serialNo },
       model: {
         skuCode: line.model.skuCode,

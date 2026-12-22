@@ -276,7 +276,7 @@ describe("workbook header order", () => {
     ]);
   });
 
-  it("keeps the 26 inventory detail columns", () => {
+  it("keeps the 28 inventory detail columns", () => {
     expectHeaders(WORKBOOK_INVENTORY_DETAIL_HEADERS, [
       "DEALER NAME/ WAREHOUSE NAME",
       "BRANCH NAME / LOCATION NAME",
@@ -291,10 +291,12 @@ describe("workbook header order", () => {
       "AGEING",
       "P.COUNT/SIR RESULT",
       "P.COUNT/SIR DATE",
+      "P.COUNT BY",
       "TL P.COUNT/SIR RESULT",
       "TL P.COUNT/SIR DATE",
+      "TL P.COUNT BY",
     ]);
-    expect(WORKBOOK_INVENTORY_DETAIL_HEADERS).toHaveLength(26);
+    expect(WORKBOOK_INVENTORY_DETAIL_HEADERS).toHaveLength(28);
   });
 
   it("keeps the sales columns, with SKU and model name separate", () => {

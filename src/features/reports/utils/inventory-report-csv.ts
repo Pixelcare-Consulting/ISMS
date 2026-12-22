@@ -31,7 +31,7 @@ export const INVENTORY_REPORT_SUMMARY_HEADERS = [
   "QTY",
 ] as const;
 
-/** SUMMARY block then DETAIL serial rows (no DB). Detail columns are the workbook's 26. */
+/** SUMMARY block then DETAIL serial rows (no DB). Detail columns are the workbook's 28. */
 export function buildInventoryReportSectionedCsv(
   summaryRows: (string | number | null | undefined)[][],
   detailRows: (string | number | null | undefined)[][],

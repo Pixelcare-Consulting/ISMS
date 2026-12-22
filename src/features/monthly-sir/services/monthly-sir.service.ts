@@ -1000,7 +1000,11 @@ export const monthlySirService = {
       const liveStatus = atBranch ? line.branchInventory?.statusCode.code : "";
       await prisma.stockCountLine.update({
         where: { id: line.id },
-        data: { notes: pcountMissingRemark(liveStatus) },
+        data: {
+          notes: pcountMissingRemark(liveStatus),
+          // Not in this file, so a status kept from a recount no longer applies.
+          ...(line.countedStatusCode ? { countedStatusCode: null } : {}),
+        },
       });
     }
 

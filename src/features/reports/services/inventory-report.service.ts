@@ -1,5 +1,8 @@
 import { wholeDaysBetween } from "@/features/inventory/utils/sku-series";
-import { pcountDisplayRemark } from "@/features/monthly-sir/constants/pcount-upload";
+import {
+  pcountDisplayRemark,
+  pcountResultStatus,
+} from "@/features/monthly-sir/constants/pcount-upload";
 import {
   PCOUNT_UPLOAD_SCHEDULED,
   PCOUNT_UPLOAD_SLOTS,
@@ -44,9 +47,14 @@ const COUNT_LOOKUP_CHUNK = 500;
 
 type ClosedCountSnapshot = {
   at: number;
+  /** Count sheet wording, for the preview's REMARKS column. */
   remark: string;
+  /** Counted status code. Blank when missing or not resolved yet. */
+  result: string;
   /** Counted time, else the session close, else the session create. */
   date: Date;
+  /** Who counted the unit, else who uploaded the count, else who created the session. */
+  countedBy: string;
 };
 
 /**
@@ -68,6 +76,16 @@ type CounterRoles = {
     };
   }[];
 };
+
+type CountPerson = { name: string | null; email: string } | null | undefined;
+
+function personName(...people: CountPerson[]): string {
+  for (const person of people) {
+    const label = person?.name?.trim() || person?.email;
+    if (label) return label;
+  }
+  return "";
+}
 
 function formatDate(value: Date | null | undefined): string {
   if (!value) return "";
@@ -210,12 +228,25 @@ async function findLatestClosedCounts(tenantId: string, serialNumberIds: string[
         status: true,
         notes: true,
         countedAt: true,
+        countedStatusCode: true,
+        systemStatusCodeId: true,
         session: {
-          select: { branchId: true, createdAt: true, closedAt: true, uploadKind: true },
+          select: {
+            branchId: true,
+            createdAt: true,
+            closedAt: true,
+            uploadKind: true,
+            createdBy: { select: { name: true, email: true } },
+            monthlySirRequest: {
+              select: { uploadedBy: { select: { name: true, email: true } } },
+            },
+          },
         },
-        variance: { select: { varianceType: true } },
+        variance: { select: { varianceType: true, description: true } },
         countedBy: {
           select: {
+            name: true,
+            email: true,
             userRoles: {
               select: {
                 role: {
@@ -238,6 +269,11 @@ async function findLatestClosedCounts(tenantId: string, serialNumberIds: string[
         },
       },
     });
+    const systemStatuses = await prisma.reasonStatusCode.findMany({
+      where: { id: { in: [...new Set(lines.map((line) => line.systemStatusCodeId))] } },
+      select: { id: true, code: true },
+    });
+    const systemStatusById = new Map(systemStatuses.map((row) => [row.id, row.code]));
     for (const line of lines) {
       const key = `${line.session.branchId}\0${line.serialNumberId}`;
       const closedAt = line.session.closedAt ?? line.session.createdAt;
@@ -256,7 +292,21 @@ async function findLatestClosedCounts(tenantId: string, serialNumberIds: string[
           varianceType: line.variance?.varianceType ?? null,
           notes: line.notes,
         }),
+        result: pcountResultStatus({
+          expectedInCount: line.expectedInCount,
+          lineStatus: line.status,
+          varianceType: line.variance?.varianceType ?? null,
+          countedStatusCode: line.countedStatusCode,
+          notes: line.notes,
+          varianceDescription: line.variance?.description ?? null,
+          systemStatus: systemStatusById.get(line.systemStatusCodeId),
+        }),
         date: line.countedAt ?? closedAt,
+        countedBy: personName(
+          line.countedBy,
+          line.session.monthlySirRequest?.uploadedBy,
+          line.session.createdBy,
+        ),
       };
       latest.set(key, counts);
     }
@@ -353,7 +403,7 @@ function previewDetailRow(line: PreparedLine): InventoryReportCell[] {
   ];
 }
 
-/** Download row in WORKBOOK_INVENTORY_DETAIL_HEADERS order (26 cells). */
+/** Download row in WORKBOOK_INVENTORY_DETAIL_HEADERS order (28 cells). */
 function workbookDetailRow(
   line: PreparedLine,
   orgDealerName: string,
@@ -363,10 +413,6 @@ function workbookDetailRow(
   const model = item.serialNumber.model;
   const promodiser = line.counts?.promodiser;
   const teamLead = line.counts?.teamLead;
-  const pcountResult = promodiser?.remark ?? "";
-  const pcountDate = promodiser ? formatDate(promodiser.date) : "";
-  const tlResult = teamLead?.remark ?? "";
-  const tlDate = teamLead ? formatDate(teamLead.date) : "";
   return [
     orgDealerName,
     item.branch.name,
@@ -379,10 +425,12 @@ function workbookDetailRow(
     item.statusCode.name ?? item.statusCode.code,
     formatDate(item.statusUpdatedAt),
     reportAgeingDays(reportAgeingAnchor(delivery?.deliveryDate ?? null, item.createdAt)),
-    pcountResult,
-    pcountDate,
-    tlResult,
-    tlDate,
+    promodiser?.result ?? "",
+    formatDate(promodiser?.date),
+    promodiser?.countedBy ?? "",
+    teamLead?.result ?? "",
+    formatDate(teamLead?.date),
+    teamLead?.countedBy ?? "",
   ];
 }
 
@@ -404,7 +452,7 @@ export async function buildInventoryReportRows(
 }
 
 /**
- * Same branch inventory as the preview, with the workbook's 26 detail columns.
+ * Same branch inventory as the preview, with the workbook's 28 detail columns.
  * Branch rows only. P.COUNT/SIR holds the latest promodiser (Scheduled) count and
  * TL P.COUNT/SIR the latest Team Leader (Not Scheduled) count, each on its own.
  */
@@ -429,7 +477,7 @@ export async function buildInventoryWorkbookRows(
 
 export const inventoryReportService = {
   /**
-   * Sectioned CSV. The detail block uses the workbook's 26 columns.
+   * Sectioned CSV. The detail block uses the workbook's 28 columns.
    * Kept for the sectioned CSV shape; the screen downloads Excel.
    */
   async generateCsv(tenantId: string, filters: InventoryReportFilters = {}) {
@@ -437,7 +485,7 @@ export const inventoryReportService = {
     return buildInventoryReportSectionedCsv(summaryRows, detailRows);
   },
 
-  /** Branch inventory Excel: SUMMARY sheet plus the 26-column DETAIL sheet. */
+  /** Branch inventory Excel: SUMMARY sheet plus the 28-column DETAIL sheet. */
   async generateWorkbook(
     tenantId: string,
     filters: InventoryReportFilters = {},

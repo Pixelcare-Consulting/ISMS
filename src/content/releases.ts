@@ -68,6 +68,75 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.122.10",
+    date: "2026-12-22",
+    releasedAt: "2026-12-22T17:55:00+08:00",
+    title: "Investigation notes on the P-Count variance sheet",
+    highlights: [
+      "The P-Count variance sheet shows investigation notes in REMARKS.",
+    ],
+    changes: [
+      {
+        type: "improvement",
+        description:
+          "P-Count variance sheet: REMARKS adds the investigation notes after the variance type, for example: missing; notes: checked with the branch. Rejection notes show there too.",
+      },
+      {
+        type: "fix",
+        description:
+          "P-Count: recounting a unit no longer erases its investigation notes. They stay in its Remarks, on the page and on the variance sheet.",
+      },
+    ],
+  },
+  {
+    version: "0.122.9",
+    date: "2026-12-22",
+    releasedAt: "2026-12-22T17:16:00+08:00",
+    title: "P-Count recounts keep their status and remarks",
+    highlights: [
+      "A recounted unit keeps its P-Count status and remarks instead of turning Missing.",
+    ],
+    changes: [
+      {
+        type: "improvement",
+        description:
+          "P-Count: recounted units have a Recounted badge, and Remarks also show what they were before the recount. On the variance sheet they stay listed even when they now match, for example: was IN FILE NOT IN DU, system STK to DU.",
+      },
+      {
+        type: "fix",
+        description:
+          "P-Count: completing a count after a recount no longer marks the unit Missing when it has a P-Count status. It is compared again with its current system status, so a unit counted as DU and since updated to DU now matches. If the two still differ, it stays a status mismatch.",
+      },
+    ],
+  },
+  {
+    version: "0.122.8",
+    date: "2026-12-22",
+    releasedAt: "2026-12-22T16:45:00+08:00",
+    title: "Inventory report counted status, and recounts on the variance sheet",
+    highlights: [
+      "The inventory report Excel shows the counted status (STK, DU, DEF) for each P-Count, and who did it.",
+      "The P-Count variance sheet marks recounted serials.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Inventory report Excel: P.COUNT BY comes after P.COUNT/SIR DATE, and TL P.COUNT BY comes after TL P.COUNT/SIR DATE. For a unit the count did not find, it names the person who uploaded the count.",
+      },
+      {
+        type: "feature",
+        description:
+          "P-Count variance sheet: the ACTION column shows RECOUNTED in red for a serial that was recounted. If its difference was also rejected, it shows RECOUNTED, REJECT. Earlier recounts still on record are marked too, and the mark stays on old counts.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Inventory report Excel: P.COUNT/SIR RESULT and TL P.COUNT/SIR RESULT show the counted status, such as STK, DU or DEF, instead of remarks like IN FILE NOT IN DU. The result is blank when the unit was missing from the count or its difference is not resolved yet. The count date still shows.",
+      },
+    ],
+  },
+  {
     version: "0.122.7",
     date: "2026-12-22",
     releasedAt: "2026-12-22T12:00:00+08:00",

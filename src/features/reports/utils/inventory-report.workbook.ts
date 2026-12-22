@@ -9,7 +9,7 @@ const DETAIL_HEADER_FILL = "FF2E7D32";
 const SUMMARY_COLUMN_WIDTHS = [24, 16, 14, 8];
 const DETAIL_COLUMN_WIDTHS = [
   28, 28, 16, 18, 14, 16, 16, 14, 14, 16, 16, 12, 12, 16, 14, 16, 14, 22, 18, 14,
-  16, 10, 24, 16, 24, 16,
+  16, 10, 22, 20, 24, 24, 24, 24,
 ];
 
 export type InventoryReportCell = string | number | null | undefined;
@@ -42,7 +42,7 @@ function applyColumnWidths(sheet: ExcelJS.Worksheet, widths: number[]) {
 
 /**
  * Inventory workbook: SUMMARY quantities, DETAIL one row per branch serial
- * on the workbook's 26 columns. The Stimulsoft preview does not read this sheet.
+ * on the workbook's 28 columns. The Stimulsoft preview does not read this sheet.
  */
 export async function buildInventoryReportWorkbook(
   summaryRows: InventoryReportCell[][],

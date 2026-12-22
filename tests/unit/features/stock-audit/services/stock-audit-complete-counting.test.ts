@@ -1,6 +1,7 @@
 const mockFindSession = jest.fn();
 const mockFindInTransit = jest.fn();
 const mockCompleteTx = jest.fn();
+const mockLive = jest.fn(async () => new Map());
 
 jest.mock("@/lib/database/client", () => ({ prisma: {} }));
 jest.mock("@/features/audit/services/audit.service", () => ({
@@ -15,6 +16,7 @@ jest.mock("@/features/stock-audit/repositories/stock-audit.repository", () => ({
   stockAuditRepository: {
     findSessionById: (...args: unknown[]) => mockFindSession(...args),
     findInTransitLineIds: (...args: unknown[]) => mockFindInTransit(...args),
+    findLiveLineStatuses: (...args: unknown[]) => mockLive(...(args as [])),
     completeCountingTx: (...args: unknown[]) => mockCompleteTx(...args),
   },
 }));
@@ -27,6 +29,7 @@ const session = (lineIds: string[]) => ({
   status: "in_progress",
   branchId: "b1",
   variances: [],
+  recountedSerialNos: [] as string[],
   lines: lineIds.map((id) => ({ id, status: "pending", expectedInCount: true })),
 });
 
@@ -39,7 +42,7 @@ describe("stockAuditService.completeCounting with in-transit units", () => {
     await stockAuditService.completeCounting("t1", "u1", "s1");
     expect(mockFindInTransit).toHaveBeenCalledWith("b1", ["stk", "dit"]);
     expect(mockCompleteTx).toHaveBeenCalledWith(
-      "t1", "s1", ["stk"], [], ["dit"], "variances_under_investigation",
+      "t1", "s1", ["stk"], [], ["dit"], "variances_under_investigation", [],
     );
   });
 
@@ -47,6 +50,59 @@ describe("stockAuditService.completeCounting with in-transit units", () => {
     mockFindSession.mockResolvedValue(session(["dit"]));
     mockFindInTransit.mockResolvedValue(["dit"]);
     await stockAuditService.completeCounting("t1", "u1", "s1");
-    expect(mockCompleteTx).toHaveBeenCalledWith("t1", "s1", [], [], ["dit"], "counting_complete");
+    expect(mockCompleteTx).toHaveBeenCalledWith("t1", "s1", [], [], ["dit"], "counting_complete", []);
+  });
+});
+
+describe("stockAuditService.completeCounting after a recount", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  const recountedSession = (status: string) => ({
+    ...session([]),
+    recountedSerialNos: ["SN-1"],
+    lines: [
+      {
+        id: "l1",
+        status,
+        expectedInCount: true,
+        countedStatusCode: "DU",
+        serialNumber: { serialNo: "SN-1" },
+      },
+    ],
+  });
+
+  it.each(["pending", "counted"])(
+    "matches a %s unit whose system status was changed to the counted one",
+    async (status) => {
+      mockFindSession.mockResolvedValue(recountedSession(status));
+      mockFindInTransit.mockResolvedValue([]);
+      mockLive.mockResolvedValueOnce(new Map([["l1", { id: "id-du", code: "DU" }]]));
+      await stockAuditService.completeCounting("t1", "u1", "s1");
+      expect(mockCompleteTx).toHaveBeenCalledWith("t1", "s1", [], [], [], "counting_complete", [
+        {
+          lineId: "l1",
+          systemStatusCodeId: "id-du",
+          countedById: status === "pending" ? "u1" : undefined,
+          remark: "IN FILE AND IN DU",
+          variance: null,
+        },
+      ]);
+    },
+  );
+
+  it("opens a status mismatch again, not missing, when the system status still differs", async () => {
+    mockFindSession.mockResolvedValue(recountedSession("pending"));
+    mockFindInTransit.mockResolvedValue([]);
+    mockLive.mockResolvedValueOnce(new Map([["l1", { id: "id-stk", code: "STK" }]]));
+    await stockAuditService.completeCounting("t1", "u1", "s1");
+    expect(mockCompleteTx).toHaveBeenCalledWith(
+      "t1", "s1", [], [], [], "variances_under_investigation",
+      [
+        expect.objectContaining({
+          remark: "IN FILE NOT IN DU",
+          variance: { type: "status_mismatch", description: "System STK; P-COUNT DU" },
+        }),
+      ],
+    );
   });
 });

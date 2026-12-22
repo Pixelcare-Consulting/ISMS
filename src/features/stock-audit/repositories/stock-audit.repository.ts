@@ -5,7 +5,17 @@ import {
   toPaginatedResult,
 } from "@/lib/shared/pagination";
 import { IN_TRANSIT_STATUS, isInTransitLine } from "@/features/stock-audit/lib/in-transit-line";
+import type { RecountResult } from "@/features/stock-audit/lib/recount-result";
 import { prisma } from "@/lib/database/client";
+
+/** A recounted line with its new remark, ready to save when counting is completed. */
+export type RecountedLineUpdate = RecountResult & {
+  lineId: string;
+  /** Status the unit has now. Undefined when it left the branch. */
+  systemStatusCodeId?: string;
+  /** Set when the line was reopened and not scanned again. */
+  countedById?: string;
+};
 
 const sessionListInclude = {
   branch: { select: { id: true, name: true, sapCode: true } },
@@ -235,9 +245,14 @@ export const stockAuditRepository = {
 
   /**
    * Reopen a line for counting. A supplied P-Count status is stored.
-   * countedStatusCode is never cleared here.
+   * countedStatusCode is never cleared here. `before` is what the line was before
+   * its first recount, plus investigation notes from each recount.
    */
-  clearLineCounted(lineId: string, countedStatusCode?: string) {
+  clearLineCounted(
+    lineId: string,
+    countedStatusCode?: string,
+    before?: { recountedFromRemark: string | null; recountedFromStatus: string | null },
+  ) {
     const statusCode = countedStatusCode?.trim();
     return prisma.stockCountLine.update({
       where: { id: lineId },
@@ -246,7 +261,16 @@ export const stockAuditRepository = {
         countedAt: null,
         countedById: null,
         ...(statusCode ? { countedStatusCode: statusCode } : {}),
+        ...before,
       },
+    });
+  },
+
+  /** Remember that a serial was recounted, for the variance sheet's ACTION column. */
+  addRecountedSerial(tenantId: string, sessionId: string, serialNo: string) {
+    return prisma.stockCountSession.update({
+      where: { id: sessionId, tenantId },
+      data: { recountedSerialNos: { push: serialNo } },
     });
   },
 
@@ -262,6 +286,25 @@ export const stockAuditRepository = {
     return prisma.stockVariance.delete({
       where: { id: varianceId, tenantId },
     });
+  },
+
+  async findStatusCode(id: string): Promise<string | null> {
+    const row = await prisma.reasonStatusCode.findUnique({ where: { id }, select: { code: true } });
+    return row?.code ?? null;
+  },
+
+  /** System status now, by line id. Lines whose unit left the branch are not in the map. */
+  async findLiveLineStatuses(branchId: string, lineIds: string[]) {
+    const live = new Map<string, { id: string; code: string }>();
+    if (lineIds.length === 0) return live;
+    const rows = await prisma.stockCountLine.findMany({
+      where: { id: { in: lineIds }, branchInventory: { branchId } },
+      select: { id: true, branchInventory: { select: { statusCode: { select: { id: true, code: true } } } } },
+    });
+    for (const row of rows) {
+      if (row.branchInventory) live.set(row.id, row.branchInventory.statusCode);
+    }
+    return live;
   },
 
   /** Which of these lines are for units now in transit (DIT) to the session's branch. */
@@ -280,7 +323,7 @@ export const stockAuditRepository = {
   /**
    * Mark pending expected lines as missing variances and counted unexpected
    * lines as surplus variances, then advance session status. In-transit lines
-   * only get their DIT note.
+   * only get their DIT note. Recounted lines get a new remark, and a variance if they still differ.
    */
   completeCountingTx(
     tenantId: string,
@@ -289,6 +332,7 @@ export const stockAuditRepository = {
     surplusLineIds: string[],
     inTransitLineIds: string[],
     nextStatus: Prisma.StockCountSessionUpdateInput["status"],
+    recountedLines: RecountedLineUpdate[] = [],
   ) {
     return prisma.$transaction(async (tx) => {
       if (inTransitLineIds.length > 0) {
@@ -296,6 +340,29 @@ export const stockAuditRepository = {
           where: { id: { in: inTransitLineIds }, sessionId },
           data: { notes: IN_TRANSIT_STATUS },
         });
+      }
+      for (const line of recountedLines) {
+        await tx.stockCountLine.update({
+          where: { id: line.lineId },
+          data: {
+            status: line.variance ? "variance" : "counted",
+            notes: line.remark,
+            ...(line.systemStatusCodeId ? { systemStatusCodeId: line.systemStatusCodeId } : {}),
+            ...(line.countedById ? { countedAt: new Date(), countedById: line.countedById } : {}),
+          },
+        });
+        if (line.variance) {
+          await tx.stockVariance.create({
+            data: {
+              tenantId,
+              sessionId,
+              lineId: line.lineId,
+              varianceType: line.variance.type,
+              status: "open",
+              description: line.variance.description,
+            },
+          });
+        }
       }
       for (const lineId of missingLineIds) {
         await tx.stockCountLine.update({
