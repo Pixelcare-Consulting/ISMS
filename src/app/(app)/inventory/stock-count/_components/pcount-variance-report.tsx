@@ -344,7 +344,7 @@ export function PcountVarianceReport({
       <CardHeader>
         <CardTitle>Variance report</CardTitle>
         <CardDescription>
-          Investigate or reject differences, then post differences to correct local stock.
+          Investigate or reject differences, then post differences to close them. Inventory statuses do not change.
         </CardDescription>
       </CardHeader>
       <CardContent>

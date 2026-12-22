@@ -68,6 +68,32 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.122.7",
+    date: "2026-12-22",
+    releasedAt: "2026-12-22T12:00:00+08:00",
+    title: "P-Count no longer changes inventory status",
+    highlights: [
+      "A P-Count and its variances no longer change any unit's inventory status. Units the count did not find stay STK and can still be sold, returned or replaced.",
+    ],
+    changes: [
+      {
+        type: "fix",
+        description:
+          "Post differences on a P-Count session no longer turns missing units into MIS (Missing, P-Count), no longer puts MIS units back to STK, and no longer adds or changes units found only in the count. It now just settles the differences and keeps them in the variance report for follow-up.",
+      },
+      {
+        type: "fix",
+        description:
+          "Units an earlier P-Count had turned into MIS are put back to STK, so they can be sold, returned or replaced again.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Help, tutorials and the P-Count page now say that posting differences does not change inventory status.",
+      },
+    ],
+  },
+  {
     version: "0.122.6",
     date: "2026-12-21",
     releasedAt: "2026-12-21T09:30:00+08:00",

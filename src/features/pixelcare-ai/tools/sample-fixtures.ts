@@ -482,7 +482,7 @@ export const SAMPLE_SAP_INTEGRATION_OVERVIEW = {
     "Branches — SAP Code and Branch Name via Sync from SAP.",
     "Inventory / serials (STK) when Service Layer is connected.",
     "Orders and logistics handoff may sync or queue when connected.",
-    "P-Count Post differences corrects branch stock and does not send anything to SAP.",
+    "P-Count Post differences settles the differences without changing any inventory status, and does not send anything to SAP.",
   ],
   limitation:
     "Never invents IDoc/API mappings, schedules, or credentials. Does not connect or process the queue.",

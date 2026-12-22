@@ -1,12 +1,6 @@
 import type { StockCountSessionStatus } from "@prisma/client";
 
 import { auditService } from "@/features/audit/services/audit.service";
-import { statusUpdatedStamp } from "@/features/inventory/lib/status-updated-stamp";
-import {
-  assertExclusivePlacement,
-  loadCurrentPlacements,
-  lockSerialNumbers,
-} from "@/features/inventory/services/serial-placement";
 import { aorService } from "@/features/aors/services/aor.service";
 import { reasonStatusRepository } from "@/features/reason-status/repositories/reason-status.repository";
 import { stockAuditRepository } from "@/features/stock-audit/repositories/stock-audit.repository";
@@ -15,7 +9,6 @@ import type {
   StockCountListSortDir,
 } from "@/features/stock-audit/repositories/stock-audit.repository";
 import {
-  MISSING_INVENTORY_STATUS,
   POSTABLE_VARIANCE_STATUSES,
   STOCK_COUNT_SESSION_LABELS,
   VARIANCE_TYPES,
@@ -623,8 +616,11 @@ export const stockAuditService = {
   },
 
   /**
-   * Session-level Post differences:
-   * apply local STK corrections and close the posted variances.
+   * Session-level Post differences: close the posted variances and resolve their lines.
+   *
+   * A P-Count never changes inventory. Missing, surplus and status-mismatch results are
+   * recorded on the session (variance report, serial history at close) for follow-up,
+   * but every unit keeps its current inventory status and placement.
    */
   async postDifferences(tenantId: string, userId: string, sessionId: string) {
     const session = await stockAuditRepository.findSessionById(tenantId, sessionId);
@@ -661,173 +657,27 @@ export const stockAuditService = {
       };
     }
 
-    const stkCode = await reasonStatusRepository.findCodeId(
-      tenantId,
-      "inventory_system",
-      "STK",
-    );
-    if (!stkCode) throw new Error("STK inventory status code is not configured");
-    const hasMissing = variances.some(
-      (variance) => variance.varianceType === VARIANCE_TYPES.missing,
-    );
-    const missingCode = await reasonStatusRepository.findCodeId(
-      tenantId,
-      "inventory_system",
-      MISSING_INVENTORY_STATUS,
-    );
-    if (hasMissing && !missingCode) {
-      throw new Error(
-        `${MISSING_INVENTORY_STATUS} inventory status code is not configured`,
-      );
-    }
-
     await stockAuditRepository.updateSessionStatus(tenantId, sessionId, "posting");
 
-    // STK units a Missing post marks MIS. They stay at the branch for follow-up, and each
-    // gets a serial history row and an audit entry naming the count that flagged it.
-    const flaggedUnits: {
-      serialNumberId: string;
-      serialNo: string;
-      branchInventoryId: string;
-      varianceId: string;
-    }[] = [];
-    // MIS units a later count found again with P-COUNT STK. Posting puts them back to STK.
-    const restoredUnits: typeof flaggedUnits = [];
-
-    // Local STK corrections first (portal stock effect)
-    await prisma.$transaction(async (tx) => {
-      for (const variance of variances) {
-        const line = variance.line;
-        if (!line) continue;
-
-        await lockSerialNumbers(tx, [line.serialNumberId]);
-        if (variance.varianceType === VARIANCE_TYPES.missing && missingCode) {
-          const stkRows = await tx.branchInventory.findMany({
-            where: {
-              tenantId,
-              branchId: session.branchId,
-              serialNumberId: line.serialNumberId,
-              statusCodeId: stkCode.id,
-            },
-            select: { id: true },
-          });
-          if (stkRows.length > 0) {
-            await tx.branchInventory.updateMany({
-              where: { id: { in: stkRows.map((row) => row.id) }, tenantId },
-              data: {
-                statusCodeId: missingCode.id,
-                updatedById: userId,
-                ...statusUpdatedStamp("STK", MISSING_INVENTORY_STATUS),
-              },
-            });
-            await tx.serialNumberHistory.create({
-              data: {
-                tenantId,
-                serialNumberId: line.serialNumberId,
-                txnType: "pcount",
-                details: `P-Count session ${session.sessionNo}: not found in the count, status changed from STK to ${MISSING_INVENTORY_STATUS} at ${session.branch?.name ?? "the branch"} by Post differences`,
-                status: MISSING_INVENTORY_STATUS,
-                createdById: userId,
-              },
-            });
-            for (const row of stkRows) {
-              flaggedUnits.push({
-                serialNumberId: line.serialNumberId,
-                serialNo: line.serialNumber?.serialNo ?? "",
-                branchInventoryId: row.id,
-                varianceId: variance.id,
-              });
-            }
-          }
-        } else if (
-          variance.varianceType === VARIANCE_TYPES.status_mismatch &&
-          missingCode &&
-          line.countedStatusCode?.trim().toUpperCase() === "STK"
-        ) {
-          const misRows = await tx.branchInventory.findMany({
-            where: {
-              tenantId,
-              branchId: session.branchId,
-              serialNumberId: line.serialNumberId,
-              statusCodeId: missingCode.id,
-            },
-            select: { id: true },
-          });
-          if (misRows.length > 0) {
-            await tx.branchInventory.updateMany({
-              where: { id: { in: misRows.map((row) => row.id) }, tenantId },
-              data: {
-                statusCodeId: stkCode.id,
-                updatedById: userId,
-                ...statusUpdatedStamp(MISSING_INVENTORY_STATUS, "STK"),
-              },
-            });
-            await tx.serialNumberHistory.create({
-              data: {
-                tenantId,
-                serialNumberId: line.serialNumberId,
-                txnType: "pcount",
-                details: `P-Count session ${session.sessionNo}: found in the count, status changed from ${MISSING_INVENTORY_STATUS} to STK at ${session.branch?.name ?? "the branch"} by Post differences`,
-                status: "STK",
-                createdById: userId,
-              },
-            });
-            for (const row of misRows) {
-              restoredUnits.push({
-                serialNumberId: line.serialNumberId,
-                serialNo: line.serialNumber?.serialNo ?? "",
-                branchInventoryId: row.id,
-                varianceId: variance.id,
-              });
-            }
-          }
-        } else if (variance.varianceType === VARIANCE_TYPES.surplus) {
-          const occupied = await loadCurrentPlacements(tx, [line.serialNumberId]);
-          const existing = occupied.find(
-            (row) => row.table === "branch" && row.branchId === session.branchId,
-          );
-          if (existing) {
-            assertExclusivePlacement({ placements: occupied, replacingIds: [existing.id] });
-            if (existing.statusCode !== "STK") {
-              await tx.branchInventory.update({
-                where: { id: existing.id },
-                data: {
-                  statusCodeId: stkCode.id,
-                  updatedById: userId,
-                  ...statusUpdatedStamp(existing.statusCode, "STK"),
-                },
-              });
-            }
-          } else {
-            assertExclusivePlacement({ placements: occupied, replacingIds: [] });
-            await tx.branchInventory.create({
-              data: {
-                tenantId,
-                branchId: session.branchId,
-                serialNumberId: line.serialNumberId,
-                statusCodeId: stkCode.id,
-                updatedById: userId,
-              },
-            });
-          }
-        }
-
-        await tx.stockCountLine.update({
-          where: { id: line.id },
-          data: { status: "resolved" },
-        });
-      }
-    });
-
+    const lineIds = variances
+      .map((variance) => variance.line?.id)
+      .filter((id): id is string => Boolean(id));
     const varianceIds = variances.map((v) => v.id);
-    await prisma.stockVariance.updateMany({
-      where: { id: { in: varianceIds }, tenantId },
-      data: {
-        status: "closed",
-        adjustmentRequestedAt: new Date(),
-        adjustmentRequestedById: userId,
-      },
-    });
+
+    await prisma.$transaction([
+      prisma.stockCountLine.updateMany({
+        where: { id: { in: lineIds } },
+        data: { status: "resolved" },
+      }),
+      prisma.stockVariance.updateMany({
+        where: { id: { in: varianceIds }, tenantId },
+        data: {
+          status: "closed",
+          adjustmentRequestedAt: new Date(),
+          adjustmentRequestedById: userId,
+        },
+      }),
+    ]);
     await stockAuditRepository.updateSessionStatus(
       tenantId,
       sessionId,
@@ -843,51 +693,15 @@ export const stockAuditService = {
       metadata: {
         sessionNo: session.sessionNo,
         postedCount: variances.length,
-        markedMissing: flaggedUnits.map((unit) => unit.serialNo),
-        restoredToStk: restoredUnits.map((unit) => unit.serialNo),
+        inventoryChanged: false,
       },
     });
-    const unitEntries = [
-      ...flaggedUnits.map((unit) => ({
-        unit,
-        action: "stock_count.missing_unit_flagged",
-        previousStatus: "STK",
-        newStatus: MISSING_INVENTORY_STATUS,
-      })),
-      ...restoredUnits.map((unit) => ({
-        unit,
-        action: "stock_count.missing_unit_restored",
-        previousStatus: MISSING_INVENTORY_STATUS,
-        newStatus: "STK",
-      })),
-    ];
-    if (unitEntries.length > 0) {
-      await auditService.logMany(
-        unitEntries.map(({ unit, action, previousStatus, newStatus }) => ({
-          tenantId,
-          userId,
-          action,
-          entityType: "SerialNumber",
-          entityId: unit.serialNumberId,
-          metadata: {
-            serialNo: unit.serialNo,
-            sessionId,
-            sessionNo: session.sessionNo,
-            branchId: session.branchId,
-            previousStatus,
-            newStatus,
-            branchInventoryId: unit.branchInventoryId,
-            varianceId: unit.varianceId,
-          },
-        })),
-      );
-    }
 
     return {
       postedCount: variances.length,
       sapMode: "none" as const,
       sapDocRef: null as string | null,
-      message: "Differences posted",
+      message: "Differences posted. Inventory statuses were not changed.",
     };
   },
 
