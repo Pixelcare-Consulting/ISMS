@@ -412,7 +412,7 @@ export const WORKFLOW_SWIMLANE_CHARTS: WorkflowChart[] = [
     title: "P-Count (stock count)",
     tabLabel: "P-Count",
     summary:
-      "Count, review, post differences to correct branch stock, then close.",
+      "Count, review, post differences to settle them (inventory statuses do not change), then close.",
     kind: "swimlane",
     lanes: [
       {
@@ -430,7 +430,7 @@ export const WORKFLOW_SWIMLANE_CHARTS: WorkflowChart[] = [
       { id: "session", label: "Open count session" },
       { id: "count", label: "Scan / mark counted" },
       { id: "review", label: "Review variances" },
-      { id: "post", label: "Post differences", hint: "Corrects branch stock" },
+      { id: "post", label: "Post differences", hint: "Settles differences; inventory unchanged" },
       { id: "finalize", label: "Close session" },
     ],
     edges: [

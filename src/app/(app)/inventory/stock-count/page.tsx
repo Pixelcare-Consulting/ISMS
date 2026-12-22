@@ -34,7 +34,7 @@ export default async function StockCountPage({ searchParams }: StockCountPagePro
   return (
     <div className="space-y-4">
       <SectionPageLead>
-        Count list from branch STK, PS scan, variance report, and TL investigation. Posting differences corrects branch stock.
+        Count list from branch STK, PS scan, variance report, and TL investigation. Posting differences settles them; inventory statuses do not change.
       </SectionPageLead>
       <StockCountKpisStrip
         kpis={kpis}

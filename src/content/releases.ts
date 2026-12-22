@@ -69,13 +69,14 @@ export interface ReleaseNote {
 export const RELEASES: ReleaseNote[] = [
   {
     version: "0.122.7",
-    date: "2026-12-21",
-    releasedAt: "2026-12-21T13:10:00+08:00",
-    title: "Processed Orders status, Inventory Type on the ODRF, and user account checkboxes",
+    date: "2026-12-22",
+    releasedAt: "2026-12-22T12:00:00+08:00",
+    title: "Processed Orders, returns, user accounts, and P-Count inventory status",
     highlights: [
       "Processed Orders shows where each order is now, and SPA Remarks include the notes typed on each line.",
       "Process Return lets you pick the Inventory Type (Class A, B or C) that prints on the ODRF.",
       "Team Leaders can raise a qty-0 planogram row on Edit Order, and defect pictures upload again.",
+      "A P-Count and its variances no longer change any unit's inventory status. Units the count did not find stay STK and can still be sold, returned or replaced.",
     ],
     changes: [
       {
@@ -91,7 +92,7 @@ export const RELEASES: ReleaseNote[] = [
       {
         type: "feature",
         description:
-          "Settings → Roles: Users has two new checkboxes, \"Reset session\" and \"Enable / disable account\". Each one shows its button on Settings → Users (Reset session also on Site Traffic), and Manage users no longer covers them. Roles that could already manage users have both ticked, so nothing changes for them.",
+          "Settings > Roles: Users has two new checkboxes, \"Reset session\" and \"Enable / disable account\". Each one shows its button on Settings > Users (Reset session also on Site Traffic), and Manage users no longer covers them. Roles that could already manage users have both ticked, so nothing changes for them.",
       },
       {
         type: "improvement",
@@ -117,6 +118,21 @@ export const RELEASES: ReleaseNote[] = [
         type: "fix",
         description:
           "Service centers: a location that still holds units can no longer be deleted. The message says how many units are there, so they can be moved or pulled out first. Before, deleting it removed those units from the service center's stock.",
+      },
+      {
+        type: "fix",
+        description:
+          "Post differences on a P-Count session no longer turns missing units into MIS (Missing, P-Count), no longer puts MIS units back to STK, and no longer adds or changes units found only in the count. It now just settles the differences and keeps them in the variance report for follow-up.",
+      },
+      {
+        type: "fix",
+        description:
+          "Units an earlier P-Count had turned into MIS are put back to STK, so they can be sold, returned or replaced again.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Help, tutorials and the P-Count page now say that posting differences does not change inventory status.",
       },
     ],
   },

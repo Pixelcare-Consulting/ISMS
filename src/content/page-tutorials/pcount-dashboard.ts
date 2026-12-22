@@ -20,7 +20,7 @@ export const PCOUNT_DASHBOARD_PAGE_TUTORIAL: PageTutorialContent = {
         "KPI cards show branches done this month, counts still open, counts ready to post, and posted counts.",
         "Filter by dealer and month, then Export to Excel for a progress matrix.",
         "Open a dealer card row to see last count details and session history.",
-        "Use Open latest session to continue counting or posting. Post differences corrects branch stock and does not send anything to SAP.",
+        "Use Open latest session to continue counting or posting. Post differences settles the differences without changing any inventory status, and does not send anything to SAP.",
       ],
     },
     {

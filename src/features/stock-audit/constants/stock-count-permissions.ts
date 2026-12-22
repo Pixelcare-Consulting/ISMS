@@ -20,7 +20,7 @@ const STOCK_COUNT_STEP_SLUGS: Record<StockCountStep, readonly string[]> = {
   /** Start, scan, mark counted, complete counting. */
   count: [MONTHLY_SIR_SCAN_SERIALS_SLUG, INVENTORY_MANAGE_SLUG],
   recount: [MONTHLY_SIR_RECOUNT_SLUG],
-  /** Investigate, reject, post differences, close. These change or settle branch stock. */
+  /** Investigate, reject, post differences, close. These settle the count; they never change inventory status. */
   post: [MONTHLY_SIR_APPROVE_SLUG, INVENTORY_MANAGE_SLUG],
   manage: [INVENTORY_MANAGE_SLUG],
 };

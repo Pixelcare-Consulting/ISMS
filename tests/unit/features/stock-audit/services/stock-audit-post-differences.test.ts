@@ -1,33 +1,37 @@
-const mockTx = {
-  branchInventory: {
-    findMany: jest.fn(),
-    deleteMany: jest.fn(),
-    updateMany: jest.fn(),
-    update: jest.fn(),
-    create: jest.fn(),
-  },
-  serialNumberHistory: { create: jest.fn() },
-  stockCountLine: { update: jest.fn() },
+const mockBranchInventory = {
+  findMany: jest.fn(),
+  deleteMany: jest.fn(),
+  updateMany: jest.fn(),
+  update: jest.fn(),
+  create: jest.fn(),
 };
+const mockSerialHistory = { create: jest.fn(), createMany: jest.fn() };
+const mockLineUpdateMany = jest.fn((args: unknown) => ({ op: "lines", args }));
+const mockVarianceUpdateMany = jest.fn((args: unknown) => ({ op: "variances", args }));
+const mockTransaction = jest.fn(async (ops: unknown) => ops);
 const mockLog = jest.fn();
 const mockLogMany = jest.fn();
-const mockFindCodeId = jest.fn();
-const missingVariance = {
-  id: "v1",
-  varianceType: "missing",
-  line: {
-    id: "l1",
-    serialNumberId: "sn1",
-    countedStatusCode: null as string | null,
-    serialNumber: { id: "sn1", serialNo: "43STW101L022504396" },
-  },
-};
+const mockUpdateSessionStatus = jest.fn(async () => ({}));
 const mockFindVariances = jest.fn();
+
+const line = {
+  id: "l1",
+  serialNumberId: "sn1",
+  countedStatusCode: null as string | null,
+  serialNumber: { id: "sn1", serialNo: "43STW101L022504396" },
+};
 
 jest.mock("@/lib/database/client", () => ({
   prisma: {
-    $transaction: jest.fn(async (fn: (tx: typeof mockTx) => Promise<unknown>) => fn(mockTx)),
-    stockVariance: { updateMany: jest.fn(async () => ({ count: 1 })) },
+    $transaction: (ops: unknown) => mockTransaction(ops),
+    get branchInventory() {
+      return mockBranchInventory;
+    },
+    get serialNumberHistory() {
+      return mockSerialHistory;
+    },
+    stockCountLine: { updateMany: (args: unknown) => mockLineUpdateMany(args) },
+    stockVariance: { updateMany: (args: unknown) => mockVarianceUpdateMany(args) },
   },
 }));
 jest.mock("@/features/audit/services/audit.service", () => ({
@@ -36,16 +40,9 @@ jest.mock("@/features/audit/services/audit.service", () => ({
     logMany: (...args: unknown[]) => mockLogMany(...args),
   },
 }));
-jest.mock("@/features/inventory/services/serial-placement", () => ({
-  assertExclusivePlacement: jest.fn(),
-  loadCurrentPlacements: jest.fn(async () => []),
-  lockSerialNumbers: jest.fn(async () => undefined),
-}));
 jest.mock("@/features/aors/services/aor.service", () => ({ aorService: {} }));
 jest.mock("@/features/reason-status/repositories/reason-status.repository", () => ({
-  reasonStatusRepository: {
-    findCodeId: (...args: unknown[]) => mockFindCodeId(...args),
-  },
+  reasonStatusRepository: { findCodeId: jest.fn() },
 }));
 jest.mock("@/features/stock-audit/repositories/stock-audit.repository", () => ({
   stockAuditRepository: {
@@ -57,108 +54,73 @@ jest.mock("@/features/stock-audit/repositories/stock-audit.repository", () => ({
       branch: { name: "Main Branch" },
     })),
     findVariancesForPosting: (...args: unknown[]) => mockFindVariances(...args),
-    updateSessionStatus: jest.fn(async () => ({})),
+    updateSessionStatus: (...args: unknown[]) => mockUpdateSessionStatus(...(args as [])),
   },
 }));
 
 import { stockAuditService } from "@/features/stock-audit/services/stock-audit.service";
 
-describe("Post differences on a Missing variance", () => {
+function expectInventoryUntouched() {
+  for (const fn of Object.values(mockBranchInventory)) {
+    expect(fn).not.toHaveBeenCalled();
+  }
+  expect(mockSerialHistory.create).not.toHaveBeenCalled();
+  expect(mockSerialHistory.createMany).not.toHaveBeenCalled();
+}
+
+describe("Post differences never changes inventory", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockFindCodeId.mockImplementation(
-      async (_tenantId: string, _category: string, code: string) => ({
-        id: `${code.toLowerCase()}-id`,
+  });
+
+  it.each([
+    ["missing", null],
+    ["surplus", "STK"],
+    ["status_mismatch", "STK"],
+  ])("leaves the unit's status alone on a %s variance", async (varianceType, counted) => {
+    mockFindVariances.mockResolvedValue([
+      { id: "v1", varianceType, line: { ...line, countedStatusCode: counted } },
+    ]);
+
+    const result = await stockAuditService.postDifferences("t1", "u1", "s1");
+
+    expectInventoryUntouched();
+    expect(result.postedCount).toBe(1);
+  });
+
+  it("closes the variances and resolves their lines", async () => {
+    mockFindVariances.mockResolvedValue([
+      { id: "v1", varianceType: "missing", line },
+      { id: "v2", varianceType: "surplus", line: { ...line, id: "l2" } },
+    ]);
+
+    await stockAuditService.postDifferences("t1", "u1", "s1");
+
+    expect(mockLineUpdateMany).toHaveBeenCalledWith({
+      where: { id: { in: ["l1", "l2"] } },
+      data: { status: "resolved" },
+    });
+    expect(mockVarianceUpdateMany).toHaveBeenCalledWith({
+      where: { id: { in: ["v1", "v2"] }, tenantId: "t1" },
+      data: expect.objectContaining({ status: "closed", adjustmentRequestedById: "u1" }),
+    });
+    expect(mockUpdateSessionStatus).toHaveBeenLastCalledWith("t1", "s1", "counting_complete");
+    expect(mockLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "stock_count.differences_posted",
+        metadata: expect.objectContaining({ postedCount: 2, inventoryChanged: false }),
       }),
     );
-    mockFindVariances.mockResolvedValue([missingVariance]);
-    mockTx.branchInventory.findMany.mockResolvedValue([{ id: "inv1" }]);
-    mockTx.branchInventory.updateMany.mockResolvedValue({ count: 1 });
-  });
-
-  it("keeps the unit at the branch and changes STK to MIS", async () => {
-    await stockAuditService.postDifferences("t1", "u1", "s1");
-
-    expect(mockTx.branchInventory.deleteMany).not.toHaveBeenCalled();
-    expect(mockTx.branchInventory.updateMany).toHaveBeenCalledWith({
-      where: { id: { in: ["inv1"] }, tenantId: "t1" },
-      data: expect.objectContaining({ statusCodeId: "mis-id", updatedById: "u1" }),
-    });
-  });
-
-  it("leaves a serial history row and an audit entry for the flagged unit", async () => {
-    await stockAuditService.postDifferences("t1", "u1", "s1");
-
-    expect(mockTx.serialNumberHistory.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        serialNumberId: "sn1",
-        txnType: "pcount",
-        status: "MIS",
-        createdById: "u1",
-      }),
-    });
-    expect(mockLogMany).toHaveBeenCalledWith([
-      expect.objectContaining({
-        action: "stock_count.missing_unit_flagged",
-        entityType: "SerialNumber",
-        entityId: "sn1",
-        metadata: expect.objectContaining({
-          serialNo: "43STW101L022504396",
-          branchId: "main",
-          previousStatus: "STK",
-          newStatus: "MIS",
-        }),
-      }),
-    ]);
-  });
-
-  it("changes nothing when the unit is no longer STK at the branch", async () => {
-    mockTx.branchInventory.findMany.mockResolvedValue([]);
-    await stockAuditService.postDifferences("t1", "u1", "s1");
-
-    expect(mockTx.branchInventory.updateMany).not.toHaveBeenCalled();
-    expect(mockTx.serialNumberHistory.create).not.toHaveBeenCalled();
     expect(mockLogMany).not.toHaveBeenCalled();
   });
 
-  it("refuses to post when the MIS status is not set up", async () => {
-    mockFindCodeId.mockImplementation(
-      async (_tenantId: string, _category: string, code: string) =>
-        code === "STK" ? { id: "stk-id" } : null,
-    );
+  it("only marks the count ready to close when nothing is left to post", async () => {
+    mockFindVariances.mockResolvedValue([]);
 
-    await expect(stockAuditService.postDifferences("t1", "u1", "s1")).rejects.toThrow(
-      "MIS inventory status code is not configured",
-    );
-    expect(mockTx.branchInventory.updateMany).not.toHaveBeenCalled();
-  });
+    const result = await stockAuditService.postDifferences("t1", "u1", "s1");
 
-  it("puts a MIS unit back to STK when a later count finds it as STK", async () => {
-    mockFindVariances.mockResolvedValue([
-      {
-        ...missingVariance,
-        id: "v2",
-        varianceType: "status_mismatch",
-        line: { ...missingVariance.line, countedStatusCode: "STK" },
-      },
-    ]);
-
-    await stockAuditService.postDifferences("t1", "u1", "s1");
-
-    expect(mockTx.branchInventory.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({ statusCodeId: "mis-id" }),
-      }),
-    );
-    expect(mockTx.branchInventory.updateMany).toHaveBeenCalledWith({
-      where: { id: { in: ["inv1"] }, tenantId: "t1" },
-      data: expect.objectContaining({ statusCodeId: "stk-id" }),
-    });
-    expect(mockLogMany).toHaveBeenCalledWith([
-      expect.objectContaining({
-        action: "stock_count.missing_unit_restored",
-        metadata: expect.objectContaining({ previousStatus: "MIS", newStatus: "STK" }),
-      }),
-    ]);
+    expect(result.postedCount).toBe(0);
+    expect(mockTransaction).not.toHaveBeenCalled();
+    expectInventoryUntouched();
   });
 });
