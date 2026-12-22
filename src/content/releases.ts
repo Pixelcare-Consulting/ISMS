@@ -71,11 +71,54 @@ export const RELEASES: ReleaseNote[] = [
     version: "0.122.7",
     date: "2026-12-22",
     releasedAt: "2026-12-22T12:00:00+08:00",
-    title: "P-Count no longer changes inventory status",
+    title: "Processed Orders, returns, user accounts, and P-Count inventory status",
     highlights: [
+      "Processed Orders shows where each order is now, and SPA Remarks include the notes typed on each line.",
+      "Process Return lets you pick the Inventory Type (Class A, B or C) that prints on the ODRF.",
+      "Team Leaders can raise a qty-0 planogram row on Edit Order, and defect pictures upload again.",
       "A P-Count and its variances no longer change any unit's inventory status. Units the count did not find stay STK and can still be sold, returned or replaced.",
     ],
     changes: [
+      {
+        type: "feature",
+        description:
+          "Processed Orders, in the preview and the CSV, adds a STATUS column. Once the order is approved and its delivery is open, it shows the delivery's status as named on the Deliveries page (for example Pending acceptance or Partially accepted). Before that, it shows the order's own status.",
+      },
+      {
+        type: "feature",
+        description:
+          "Process Return: the Service Return box has an optional Inventory Type (Class A, Class B or Class C). The ODRF prints the class you pick. With none picked, it prints CLASS A for stock units and DEFECTIVE for defective units, as before. The ATR is unchanged.",
+      },
+      {
+        type: "feature",
+        description:
+          "Settings > Roles: Users has two new checkboxes, \"Reset session\" and \"Enable / disable account\". Each one shows its button on Settings > Users (Reset session also on Site Traffic), and Manage users no longer covers them. Roles that could already manage users have both ticked, so nothing changes for them.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Processed Orders: SPA Remarks now start with the SP note typed on that line in the approval worksheet, followed by the final approval comment.",
+      },
+      {
+        type: "fix",
+        description:
+          "Edit Order: planogram rows already at Max Qty (suggested 0) take a quantity again instead of being locked. A Team Leader editing at Pending SP, or anyone who can create Special orders, can go past Max Qty, and the order then becomes Special. Staying within Max Qty keeps it Manual.",
+      },
+      {
+        type: "fix",
+        description:
+          "Report a defect: pictures attach again. Large pictures are made smaller before upload and are sent one at a time. If one fails, the message names that picture and the others still attach.",
+      },
+      {
+        type: "fix",
+        description:
+          "Processed Orders and Transfers reports: dates and times now show in Philippine time. Before, an order approved early in the morning could show the previous day.",
+      },
+      {
+        type: "fix",
+        description:
+          "Service centers: a location that still holds units can no longer be deleted. The message says how many units are there, so they can be moved or pulled out first. Before, deleting it removed those units from the service center's stock.",
+      },
       {
         type: "fix",
         description:

@@ -88,7 +88,7 @@ export async function uploadDefectReportPhotoAction(formData: FormData) {
     }
 
     const picked = pickedDefectPhotos(formData);
-    if (picked.error) return { error: picked.error };
+    if (!picked.files) return { error: picked.error };
     const uploaded = await storeDefectPhotos(session.user.tenantId, reportId, picked.files);
 
     return { success: true as const, photos: uploaded };
@@ -283,7 +283,7 @@ export async function uploadDefectReportPhotoDraftAction(formData: FormData) {
       typeof draftId === "string" && draftId ? draftId : crypto.randomUUID();
 
     const picked = pickedDefectPhotos(formData);
-    if (picked.error) return { error: picked.error };
+    if (!picked.files) return { error: picked.error };
     const uploaded = await storeDefectPhotos(
       session.user.tenantId,
       `draft-${draftKey}`,
