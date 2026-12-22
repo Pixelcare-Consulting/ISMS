@@ -221,22 +221,22 @@ export const PCOUNT_UPLOAD_KIND_LABEL: Record<PcountUploadKind, string> = {
 };
 
 export interface PcountUploadKindAccess {
-  /** Holds the Scheduled button (upload on scheduled days, or full inventory access). */
+  /** Holds the Scheduled checkbox (upload on scheduled days). */
   scheduled: boolean;
-  /** Holds the Not Scheduled button (upload with free slots, or full inventory access). */
+  /** Holds the Not Scheduled checkbox (upload with free slots). */
   nonScheduled: boolean;
 }
 
-/** Which Upload P-COUNT buttons these permissions show. */
+/**
+ * Which Upload P-COUNT buttons these permissions show. Each button follows only its own
+ * checkbox: Manage inventory and all-branch access do not add a button the role lacks.
+ */
 export function resolvePcountUploadKindAccess(
   permissions: readonly string[] | undefined,
-  options?: { unrestricted?: boolean },
 ): PcountUploadKindAccess {
-  const manage =
-    Boolean(options?.unrestricted) || (permissions?.includes("inventory.manage") ?? false);
   return {
-    scheduled: manage || (permissions?.includes(PCOUNT_UPLOAD_SCHEDULED) ?? false),
-    nonScheduled: manage || (permissions?.includes(PCOUNT_UPLOAD_SLOTS) ?? false),
+    scheduled: permissions?.includes(PCOUNT_UPLOAD_SCHEDULED) ?? false,
+    nonScheduled: permissions?.includes(PCOUNT_UPLOAD_SLOTS) ?? false,
   };
 }
 
@@ -247,9 +247,9 @@ export const PCOUNT_UPLOAD_KIND_DENIED_MESSAGE: Record<PcountUploadKind, string>
 };
 
 /**
- * Throws when the caller may not use this upload button today. Scheduled follows the
- * Manila calendar days (full inventory access skips the calendar). Not Scheduled has
- * no calendar.
+ * Throws when the caller may not use this upload button today. Each button needs its own
+ * checkbox. Scheduled follows the Manila calendar days (full inventory access skips the
+ * calendar). Not Scheduled has no calendar.
  */
 export function assertPcountUploadKindAllowed(input: {
   kind: PcountUploadKind;
@@ -259,9 +259,7 @@ export function assertPcountUploadKindAllowed(input: {
   month: number;
   day: number;
 }): void {
-  const access = resolvePcountUploadKindAccess(input.permissions, {
-    unrestricted: input.unrestricted,
-  });
+  const access = resolvePcountUploadKindAccess(input.permissions);
   if (input.kind === "non_scheduled") {
     if (!access.nonScheduled) throw new Error(PCOUNT_UPLOAD_KIND_DENIED_MESSAGE.non_scheduled);
     return;

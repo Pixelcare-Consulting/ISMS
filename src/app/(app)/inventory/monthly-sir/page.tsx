@@ -82,7 +82,7 @@ export default async function MonthlySirPage({
       branches={branches}
       branchId={params.branch ?? ""}
       capabilities={resolveMonthlySirCapabilities(session.user.permissions)}
-      uploadKinds={resolvePcountUploadKindAccess(session.user.permissions, { unrestricted })}
+      uploadKinds={resolvePcountUploadKindAccess(session.user.permissions)}
       scheduledUploadClosed={
         resolvePcountAllowanceRole(session.user.permissions, { unrestricted }) !== "unlimited" &&
         !isPsPcountUploadDay(today.year, today.month, today.day)

@@ -1,4 +1,5 @@
 import {
+  assertPcountUploadKindAllowed,
   assertPsPcountUploadAllowed,
   isPsPcountUploadDay,
   PCOUNT_EXTRA_COUNT_MESSAGE,
@@ -6,6 +7,7 @@ import {
   PS_PCOUNT_UPLOAD_CLOSED_MESSAGE,
   resolvePcountAllowanceRole,
   resolvePcountUploadAllowance,
+  resolvePcountUploadKindAccess,
   type PcountAllowanceRole,
 } from "@/features/monthly-sir/lib/pcount-upload-allowance";
 
@@ -302,5 +304,37 @@ describe("resolvePcountUploadAllowance — unlimited / none", () => {
     expect(allowance.canDirectUpload).toBe(false);
     expect(allowance.mustRequest).toBe(true);
     expect(allowance.slotsTotalMonth).toBe(0);
+  });
+});
+
+describe("Upload P-COUNT buttons follow only their own checkbox", () => {
+  const TL = [
+    "inventory.manage",
+    "inventory.monthly_sir.upload",
+    "inventory.monthly_sir.upload_slots",
+  ];
+
+  it("hides Scheduled when only Not Scheduled is ticked, even with Manage inventory", () => {
+    expect(resolvePcountUploadKindAccess(TL)).toEqual({ scheduled: false, nonScheduled: true });
+  });
+
+  it("shows nothing without either checkbox", () => {
+    expect(resolvePcountUploadKindAccess(["inventory.manage", "branches.manage"])).toEqual({
+      scheduled: false,
+      nonScheduled: false,
+    });
+  });
+
+  it("rejects a Scheduled upload on the server for an all-branch manager without the checkbox", () => {
+    expect(() =>
+      assertPcountUploadKindAllowed({
+        kind: "scheduled",
+        permissions: TL,
+        unrestricted: true,
+        year: 2026,
+        month: 12,
+        day: 15,
+      }),
+    ).toThrow("You cannot use the Scheduled P-COUNT upload");
   });
 });
