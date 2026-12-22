@@ -2951,6 +2951,9 @@ model StockCountSession {
   /// Which Upload P-COUNT button filled this session. Scheduled fills the report's
   /// P.COUNT/SIR columns, non-scheduled fills the TL P.COUNT/SIR columns. Null before upload.
   uploadKind  PcountUploadKind?       @map("upload_kind")
+  /// Serials recounted in this session. Shows RECOUNTED on the variance sheet. Kept here
+  /// because recounting a surplus unit deletes its line.
+  recountedSerialNos String[]         @default([]) @map("recounted_serial_nos")
   createdAt   DateTime                @default(now()) @map("created_at")
   updatedAt   DateTime                @updatedAt @map("updated_at")
 

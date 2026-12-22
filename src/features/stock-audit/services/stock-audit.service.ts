@@ -461,6 +461,7 @@ export const stockAuditService = {
     }
 
     const statusToStore = await countedStatusForRecount(tenantId, line, countedStatusCode);
+    const { serialNo } = line.serialNumber;
 
     if (line.variance) {
       await stockAuditRepository.deleteVariance(tenantId, line.variance.id);
@@ -471,6 +472,9 @@ export const stockAuditService = {
     } else {
       // Unexpected surplus line — remove from session so it can be re-scanned
       await prisma.stockCountLine.delete({ where: { id: lineId } });
+    }
+    if (!session.recountedSerialNos.includes(serialNo)) {
+      await stockAuditRepository.addRecountedSerial(tenantId, sessionId, serialNo);
     }
 
     if (session.status !== "in_progress") {
@@ -483,7 +487,7 @@ export const stockAuditService = {
       action: "stock_count.line_recount",
       entityType: "StockCountLine",
       entityId: lineId,
-      metadata: { sessionId, sessionNo: session.sessionNo },
+      metadata: { sessionId, sessionNo: session.sessionNo, serialNo },
     });
   },
 

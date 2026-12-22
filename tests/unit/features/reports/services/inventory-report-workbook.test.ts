@@ -9,12 +9,12 @@ function detailSample(): string[] {
   row[0] = "Dealer";
   row[1] = "Branch A";
   row[18] = "SN-1";
-  row[22] = "IN FILE AND IN STK";
+  row[22] = "STK";
   return row;
 }
 
 describe("buildInventoryReportWorkbook", () => {
-  it("creates SUMMARY and DETAIL sheets with the 26 workbook detail columns", async () => {
+  it("creates SUMMARY and DETAIL sheets with the 28 workbook detail columns", async () => {
     const buffer = await buildInventoryReportWorkbook(
       [["Branch A", "SKU-1", "Stock", 2]],
       [detailSample()],
@@ -40,7 +40,7 @@ describe("buildInventoryReportWorkbook", () => {
 
     const detail = workbook.getWorksheet("DETAIL");
     expect(detail).toBeDefined();
-    expect(WORKBOOK_INVENTORY_DETAIL_HEADERS).toHaveLength(26);
+    expect(WORKBOOK_INVENTORY_DETAIL_HEADERS).toHaveLength(28);
     expect(
       WORKBOOK_INVENTORY_DETAIL_HEADERS.map((_, i) =>
         String(detail!.getRow(1).getCell(i + 1).value ?? ""),
@@ -48,8 +48,8 @@ describe("buildInventoryReportWorkbook", () => {
     ).toEqual([...WORKBOOK_INVENTORY_DETAIL_HEADERS]);
     expect(detail!.getRow(2).getCell(19).value).toBe("SN-1");
     expect(detail!.getRow(1).getCell(23).value).toBe("P.COUNT/SIR RESULT");
-    expect(detail!.getRow(2).getCell(23).value).toBe("IN FILE AND IN STK");
-    expect(detail!.getRow(1).getCell(26).value).toBe("TL P.COUNT/SIR DATE");
+    expect(detail!.getRow(2).getCell(23).value).toBe("STK");
+    expect(detail!.getRow(1).getCell(28).value).toBe("TL P.COUNT BY");
     expect(summary!.columnCount).toBe(INVENTORY_REPORT_SUMMARY_HEADERS.length);
     expect(detail!.columnCount).toBe(WORKBOOK_INVENTORY_DETAIL_HEADERS.length);
   });

@@ -179,9 +179,14 @@ function shortVarianceRemark(input: {
   return "";
 }
 
-/** Recorded rejection only. A blank cell is left for Accounting. */
-function varianceAction(status: string | null | undefined): string {
-  return status === "rejected" ? "REJECT" : "";
+const RECOUNTED_ACTION = "RECOUNTED";
+const RECOUNTED_FONT_COLOR = "FFFF0000";
+
+/** Recorded recount and rejection only. A blank cell is left for Accounting. */
+function varianceAction(status: string | null | undefined, recounted: boolean): string {
+  return [recounted ? RECOUNTED_ACTION : "", status === "rejected" ? "REJECT" : ""]
+    .filter(Boolean)
+    .join(", ");
 }
 
 function formatDate(value: Date | null | undefined): string {
@@ -761,6 +766,10 @@ export async function buildMonthlySirVarianceWorkbook(input: {
       })
     : [];
 
+  const recountedSerials = new Set(
+    session.recountedSerialNos.map((serialNo) => serialNo.trim().toUpperCase()),
+  );
+
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("P-COUNT Variance");
   sheet.addRow([`P-COUNT VARIANCE ${session.branch.name}`]);
@@ -790,7 +799,7 @@ export async function buildMonthlySirVarianceWorkbook(input: {
     isVariance: string;
     drDate: string;
     remarks: string;
-    action: string;
+    varianceStatus: string | null | undefined;
   }) => {
     const key = row.serialNo.trim().toUpperCase();
     if (!key || seen.has(key)) return;
@@ -798,7 +807,8 @@ export async function buildMonthlySirVarianceWorkbook(input: {
     if (isMatchedVarianceLabel(row.isVariance)) return;
     // In transit and not counted: the unit has not arrived, so it is not a variance.
     if (isInTransitRemark(row.isVariance)) return;
-    sheet.addRow([
+    const recounted = recountedSerials.has(key);
+    const added = sheet.addRow([
       session.branch.name,
       row.serialNo,
       row.skuCode,
@@ -808,8 +818,9 @@ export async function buildMonthlySirVarianceWorkbook(input: {
       row.isVariance,
       row.drDate,
       row.remarks,
-      row.action,
+      varianceAction(row.varianceStatus, recounted),
     ]);
+    if (recounted) added.getCell(10).font = { color: { argb: RECOUNTED_FONT_COLOR } };
   };
 
   const lineBySerial = new Map<
@@ -911,7 +922,7 @@ export async function buildMonthlySirVarianceWorkbook(input: {
         liveStatus,
         fileStatus,
       }),
-      action: varianceAction(line?.varianceStatus),
+      varianceStatus: line?.varianceStatus,
     });
   };
 
@@ -970,11 +981,11 @@ export async function buildMonthlySirVarianceWorkbook(input: {
         liveStatus: "",
         fileStatus,
       }),
-      action: varianceAction(variance.status),
+      varianceStatus: variance.status,
     });
   }
   sheet.views = [{ state: "frozen", ySplit: 5 }];
-  [20, 22, 25, 10, 16, 16, 24, 18, 18, 12].forEach((width, index) => {
+  [20, 22, 25, 10, 16, 16, 24, 18, 18, 20].forEach((width, index) => {
     sheet.getColumn(index + 1).width = width;
   });
   const buffer = await workbook.xlsx.writeBuffer();

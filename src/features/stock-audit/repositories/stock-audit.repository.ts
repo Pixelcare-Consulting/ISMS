@@ -250,6 +250,14 @@ export const stockAuditRepository = {
     });
   },
 
+  /** Remember that a serial was recounted, for the variance sheet's ACTION column. */
+  addRecountedSerial(tenantId: string, sessionId: string, serialNo: string) {
+    return prisma.stockCountSession.update({
+      where: { id: sessionId, tenantId },
+      data: { recountedSerialNos: { push: serialNo } },
+    });
+  },
+
   createLine(data: Prisma.StockCountLineUncheckedCreateInput) {
     return prisma.stockCountLine.create({ data });
   },

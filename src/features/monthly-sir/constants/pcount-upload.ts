@@ -178,6 +178,31 @@ export function pcountFileStatus(input: {
   return statusFromVarianceDescription(input.varianceDescription);
 }
 
+/**
+ * Counted status (STK, DU, DEF, ...) for the inventory report's result columns.
+ * Blank when the unit was not found, is still pending, or its difference is not settled yet.
+ * A unit scanned in the app has no file status, so a scanned match uses the system status
+ * saved on the line when the count started.
+ */
+export function pcountResultStatus(input: {
+  expectedInCount: boolean;
+  lineStatus: string;
+  varianceType?: string | null;
+  countedStatusCode?: string | null;
+  notes?: string | null;
+  varianceDescription?: string | null;
+  systemStatus?: string | null;
+}): string {
+  if (input.lineStatus !== "counted" && input.lineStatus !== "resolved") return "";
+  if (input.varianceType === "missing") return "";
+  const fileStatus = pcountFileStatus(input);
+  if (fileStatus) return fileStatus;
+  if (input.lineStatus === "counted" && input.expectedInCount) {
+    return uploadedPcountStatusText(input.systemStatus);
+  }
+  return "";
+}
+
 /** Surplus variance text for a serial that is not in the catalog (no count line). */
 export function uncataloguedSerialVarianceDescription(
   serialNo: string,

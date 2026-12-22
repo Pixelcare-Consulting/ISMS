@@ -454,6 +454,7 @@ describe("P-Count filled sheet and variance workbook", () => {
       ...extra,
     });
     (prisma.stockCountSession.findFirst as jest.Mock).mockResolvedValue({
+      recountedSerialNos: [],
       status: "variances_under_investigation",
       branchId: "branch-1",
       branch: { name: "Main", sapCode: "BR01" },
@@ -495,8 +496,61 @@ describe("P-Count filled sheet and variance workbook", () => {
     expect(sheet.rowCount).toBe(6);
   });
 
+  it("marks recounted serials RECOUNTED in the variance sheet's ACTION column", async () => {
+    const line = (id: string, serialNo: string, extra: object) => ({
+      id,
+      expectedInCount: true,
+      status: "variance",
+      notes: "STK NOT IN FILE",
+      countedStatusCode: null,
+      variance: { varianceType: "missing", status: "open" },
+      serialNumber: { serialNo },
+      model: { skuCode: "SKU" },
+      branchInventory: {
+        branchId: "branch-1",
+        createdAt: new Date("2026-10-27T00:00:00.000Z"),
+        statusCode: { code: "STK" },
+      },
+      ...extra,
+    });
+    (prisma.stockCountSession.findFirst as jest.Mock).mockResolvedValue({
+      status: "counting_complete",
+      branchId: "branch-1",
+      branch: { name: "Main", sapCode: "BR01" },
+      recountedSerialNos: ["SN-FOUND", "SN-REJECTED", "sn-rescanned"],
+      lines: [
+        // Recounted and found: no variance left, the original remark stays.
+        line("line-1", "SN-FOUND", { status: "counted", countedStatusCode: "STK", variance: null }),
+        line("line-2", "SN-PLAIN", {}),
+        line("line-3", "SN-REJECTED", { variance: { varianceType: "missing", status: "rejected" } }),
+        line("line-new", "SN-RESCANNED", {}),
+      ],
+      variances: [],
+    });
+    (prisma.branchInventory.findMany as jest.Mock).mockResolvedValueOnce([]);
+
+    const { buffer } = await buildMonthlySirVarianceWorkbook({
+      tenantId: "tenant-1",
+      sessionId: "session-1",
+      generatedBy: "Ada",
+    });
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
+    const sheet = workbook.worksheets[0]!;
+
+    expect([6, 7, 8, 9].map((row) => [cellText(sheet, row, 2), cellText(sheet, row, 10)])).toEqual([
+      ["SN-FOUND", "RECOUNTED"],
+      ["SN-PLAIN", ""],
+      ["SN-REJECTED", "RECOUNTED, REJECT"],
+      ["SN-RESCANNED", "RECOUNTED"],
+    ]);
+    expect(cellText(sheet, 6, 7)).toBe("STK NOT IN FILE");
+    expect(sheet.getRow(6).getCell(10).font?.color?.argb).toBe("FFFF0000");
+  });
+
   it("lists a catalog-unknown surplus on the variance sheet with a blank model", async () => {
     (prisma.stockCountSession.findFirst as jest.Mock).mockResolvedValue({
+      recountedSerialNos: [],
       status: "counting_complete",
       branch: { name: "Main", sapCode: "BR01" },
       variances: [
@@ -569,6 +623,7 @@ describe("P-Count filled sheet and variance workbook", () => {
 
   it("lists every unit at the branch plus the file, with the model code and live status", async () => {
     (prisma.stockCountSession.findFirst as jest.Mock).mockResolvedValue({
+      recountedSerialNos: [],
       branchId: "branch-1",
       status: "counting_complete",
       branch: { name: "Main", sapCode: "BR01" },
