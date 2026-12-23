@@ -6,6 +6,7 @@ import {
   MONTHLY_SIR_SYSTEM_FILL,
   MONTHLY_SIR_VARIANCE_LABELS,
 } from "@/features/monthly-sir/constants/monthly-sir";
+import { isUncountedExcludedUnit } from "@/features/monthly-sir/constants/pcount-excluded-status";
 import {
   normalizePcountUploadStatus,
   pcountDisplayRemark,
@@ -429,6 +430,7 @@ export async function buildMonthlySirTemplate(input: {
         },
       })
     : [];
+  const scannedKeys = new Set(scannedSerialNos);
   const catalogBySerial = new Map(
     scannedSerials.map((serial) => [serial.serialNo.toUpperCase(), serial]),
   );
@@ -485,6 +487,9 @@ export async function buildMonthlySirTemplate(input: {
       notes: line.notes,
       varianceDescription: line.variance?.description,
     });
+    const counted =
+      Boolean(fileStatus) || scannedKeys.has(line.serialNumber.serialNo.toUpperCase());
+    if (isUncountedExcludedUnit({ systemStatus: liveStatus, counted })) continue;
     addFilledDataRow(sheet, {
       branchName: session.branch.name,
       drDate: formatDate(delivery?.deliveryDate),
@@ -519,6 +524,8 @@ export async function buildMonthlySirTemplate(input: {
       Math.floor((now.getTime() - ageAnchor.getTime()) / 86_400_000),
     );
     const liveStatus = liveStatusCode(unit, session.branchId);
+    const counted = scannedKeys.has(unit.serialNumber.serialNo.toUpperCase());
+    if (isUncountedExcludedUnit({ systemStatus: liveStatus, counted })) continue;
     addFilledDataRow(sheet, {
       branchName: session.branch.name,
       drDate: formatDate(delivery?.deliveryDate),
@@ -901,6 +908,8 @@ export async function buildMonthlySirVarianceWorkbook(input: {
           notes: line.notes,
         })
       : "";
+    // Sold or pulled out and not counted: not missing, so not a variance.
+    if (isUncountedExcludedUnit({ systemStatus: liveStatus, counted: Boolean(fileStatus) })) return;
     // Counted again with no difference left: an older note may still describe the first count.
     const recountedAndCounted =
       line?.status === "counted" &&

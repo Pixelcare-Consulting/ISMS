@@ -68,6 +68,22 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.122.11",
+    date: "2026-12-23",
+    releasedAt: "2026-12-23T12:00:00+08:00",
+    title: "Sold and pulled-out units are no longer missing in P-Count",
+    highlights: [
+      "Sold and pulled-out units no longer show as missing on the P-Count variance sheet or the final template.",
+    ],
+    changes: [
+      {
+        type: "fix",
+        description:
+          "P-Count: units the system shows as sold (OFS, SLD), pulled out (PO) or for pull-out (FPO) are left out of the variance sheet and the final download template when they were not counted, so they are no longer reported as missing.",
+      },
+    ],
+  },
+  {
     version: "0.122.10",
     date: "2026-12-22",
     releasedAt: "2026-12-22T17:55:00+08:00",

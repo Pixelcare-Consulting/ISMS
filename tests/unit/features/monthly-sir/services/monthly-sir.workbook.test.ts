@@ -317,7 +317,7 @@ describe("P-Count filled sheet and variance workbook", () => {
     expect(cellText(sheet, 6, 3)).toBe("DR-XFR");
   });
 
-  it("prints the model code, the live status, and the file status", async () => {
+  it("prints the model code, the live status, and the file status, without uncounted OFS units", async () => {
     (prisma.stockCountSession.findFirst as jest.Mock).mockResolvedValue({
       branchId: "branch-1",
       branch: { name: "Main", sapCode: "BR01" },
@@ -380,14 +380,10 @@ describe("P-Count filled sheet and variance workbook", () => {
     expect(cellText(sheet, 6, 8)).toBe("IN FILE NOT IN DEF");
     expect(cellText(sheet, 6, systemColumn)).toBe("STK");
     expect(cellText(sheet, 6, pcountColumn)).toBe("DEF");
-    expect(cellText(sheet, 7, 5)).toBe("SKU-OFS");
-    expect(cellText(sheet, 7, 6)).toBe("SN-OFS");
-    expect(cellText(sheet, 7, 8)).toBe("OFS NOT IN FILE");
-    expect(cellText(sheet, 7, systemColumn)).toBe("OFS");
-    expect(cellText(sheet, 7, pcountColumn)).toBe("");
-    expect(cellText(sheet, 8, 6)).toBe("GHOST-9");
-    expect(cellText(sheet, 8, systemColumn)).toBe("");
-    expect(cellText(sheet, 8, pcountColumn)).toBe("DU");
+    expect(cellText(sheet, 7, 6)).toBe("GHOST-9");
+    expect(cellText(sheet, 7, systemColumn)).toBe("");
+    expect(cellText(sheet, 7, pcountColumn)).toBe("DU");
+    expect(sheet.rowCount).toBe(7);
   });
 
   it("writes the uploaded DU status as text and keeps the live STK status", async () => {
@@ -628,7 +624,7 @@ describe("P-Count filled sheet and variance workbook", () => {
     expect(cellText(sheet, 7, 10)).toBe("");
   });
 
-  it("lists every unit at the branch plus the file, with the model code and live status", async () => {
+  it("lists every unit at the branch plus the file, leaving out uncounted sold and pulled-out units", async () => {
     (prisma.stockCountSession.findFirst as jest.Mock).mockResolvedValue({
       recountedSerialNos: [],
       branchId: "branch-1",
@@ -711,7 +707,7 @@ describe("P-Count filled sheet and variance workbook", () => {
     expect(cellText(sheet, 5, 6)).toBe("PCOUNT STATUS");
     expect(cellText(sheet, 5, 9)).toBe("REMARKS");
     expect(cellText(sheet, 5, 10)).toBe("ACTION");
-    const rows = [6, 7, 8].map((row) => ({
+    const rows = [6, 7].map((row) => ({
       serial: cellText(sheet, row, 2),
       model: cellText(sheet, row, 3),
       systemStatus: cellText(sheet, row, 5),
@@ -721,15 +717,6 @@ describe("P-Count filled sheet and variance workbook", () => {
       action: cellText(sheet, row, 10),
     }));
     expect(rows).toEqual([
-      {
-        serial: "SN-PULLED",
-        model: "SKU-PO",
-        systemStatus: "PO",
-        pcountStatus: "",
-        isVariance: "PO NOT IN FILE",
-        remarks: "missing",
-        action: "",
-      },
       {
         serial: "SN-DU",
         model: "SKU-DU",
@@ -750,6 +737,7 @@ describe("P-Count filled sheet and variance workbook", () => {
       },
     ]);
     expect(rows.map((row) => row.serial)).not.toContain("SN-SOLD");
-    expect(cellText(sheet, 9, 2)).toBe("");
+    expect(rows.map((row) => row.serial)).not.toContain("SN-PULLED");
+    expect(cellText(sheet, 8, 2)).toBe("");
   });
 });
