@@ -14,6 +14,8 @@ interface Loaded {
   orderId: string;
   options: OrderSourceWarehouseOption[];
   defaultId: string | null;
+  /** The branch's warehouse from master data. */
+  branchDefaultId: string | null;
   error: string | null;
 }
 
@@ -31,8 +33,20 @@ export function useOrderSourceWarehouses(input: { enabled: boolean; orderId: str
       if (cancelled) return;
       setLoaded(
         "error" in result
-          ? { orderId, options: [], defaultId: null, error: result.error ?? "Failed to load source warehouses" }
-          : { orderId, options: result.options, defaultId: result.defaultId, error: null },
+          ? {
+              orderId,
+              options: [],
+              defaultId: null,
+              branchDefaultId: null,
+              error: result.error ?? "Failed to load source warehouses",
+            }
+          : {
+              orderId,
+              options: result.options,
+              defaultId: result.defaultId,
+              branchDefaultId: result.branchDefaultId,
+              error: null,
+            },
       );
     });
     return () => {
@@ -44,6 +58,7 @@ export function useOrderSourceWarehouses(input: { enabled: boolean; orderId: str
   return {
     options: ready ? loaded.options : [],
     defaultId: ready ? loaded.defaultId : null,
+    branchDefaultId: ready ? loaded.branchDefaultId : null,
     loading: input.enabled && !ready,
     error: ready ? loaded.error : null,
   };

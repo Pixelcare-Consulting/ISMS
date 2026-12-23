@@ -1281,6 +1281,10 @@ export const orderService = {
           orderSourceWarehouse: context.orderSourceWarehouse,
         })
       : context.mainWarehouse;
+    // The branch's own warehouse from master data, marked Default in the list.
+    const branchDefault = context.branch
+      ? orderSourceWarehouse({ branch: context.branch, mainWarehouse: context.mainWarehouse })
+      : context.mainWarehouse;
     return {
       options: warehouses.map((warehouse) => ({
         id: warehouse.id,
@@ -1288,6 +1292,7 @@ export const orderService = {
         name: warehouse.name,
       })),
       defaultId: fallback?.id ?? null,
+      branchDefaultId: branchDefault?.id ?? null,
     };
   },
 

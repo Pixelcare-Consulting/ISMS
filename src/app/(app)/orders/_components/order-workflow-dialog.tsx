@@ -8,6 +8,7 @@ import { OrderAttachmentReview } from "@/app/(app)/orders/_components/order-atta
 import {
   defaultReviewBrandId,
   reviewBrandOptions,
+  RailField,
   SupplyPlanningRail,
 } from "@/app/(app)/orders/_components/supply-planning-rail";
 import {
@@ -112,6 +113,20 @@ interface OrderWorkflowDialogProps {
     sourceWarehouseId?: string;
   }) => void;
   onReject: (comment?: string) => void;
+}
+
+/** "CODE · Name", with a Default badge on the branch's warehouse from master data. */
+function sourceWarehouseOption(
+  warehouse: { id: string; code: string; name: string },
+  branchDefaultId: string | null,
+) {
+  const isDefault = warehouse.id === branchDefaultId;
+  return {
+    id: warehouse.id,
+    label: `${warehouse.code} · ${warehouse.name}`,
+    badge: isDefault ? "Default" : undefined,
+    description: isDefault ? "Branch warehouse in master data" : undefined,
+  };
 }
 
 function toIso(value: string | Date | null | undefined): string | undefined {
@@ -345,16 +360,25 @@ export function OrderWorkflowDialog({
                   brandLocked={orderBrandId !== null}
                   frequencyCode={worksheet.payload?.deliveryFrequencyCode ?? null}
                   sourceWarehouse={
-                    <div className="space-y-1">
+                    <RailField
+                      label="Source warehouse"
+                      htmlFor="review-source-warehouse"
+                      hint={
+                        sourceWarehouses.error ? (
+                          <span className="text-destructive">{sourceWarehouses.error}</span>
+                        ) : (
+                          "Defaults to the branch's warehouse in master data."
+                        )
+                      }
+                    >
                       <SearchableSelect
                         id="review-source-warehouse"
-                        label="Source warehouse"
+                        ariaLabel="Source warehouse"
                         className="w-full"
                         popoverClassName="z-[100]"
-                        options={sourceWarehouses.options.map((warehouse) => ({
-                          id: warehouse.id,
-                          label: `${warehouse.code} · ${warehouse.name}`,
-                        }))}
+                        options={sourceWarehouses.options.map((warehouse) =>
+                          sourceWarehouseOption(warehouse, sourceWarehouses.branchDefaultId),
+                        )}
                         value={sourceWarehouseId}
                         onChange={(id) => setSourceWarehouseChoice(id)}
                         disabled={pending || sourceWarehouses.loading || sourceWarehouses.options.length === 0}
@@ -362,14 +386,7 @@ export function OrderWorkflowDialog({
                         searchPlaceholder="Search warehouses…"
                         emptyMessage="No warehouses."
                       />
-                      {sourceWarehouses.error ? (
-                        <p className="text-xs text-destructive">{sourceWarehouses.error}</p>
-                      ) : (
-                        <p className="text-xs text-muted-foreground">
-                          Defaults to the branch&apos;s warehouse in master data.
-                        </p>
-                      )}
-                    </div>
+                    </RailField>
                   }
                 />
               ) : (

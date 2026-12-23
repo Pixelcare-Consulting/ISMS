@@ -88,7 +88,7 @@ export const RELEASES: ReleaseNote[] = [
       {
         type: "feature",
         description:
-          "Orders: Supply Planning's review has a Source warehouse list. It starts on the branch's warehouse from master data, and SP can pick another warehouse before approving. The order ships from that warehouse. It takes the place of the Target DII line under Delivery frequency; Target DII stays beside Computed DII.",
+          "Orders: Supply Planning's review has a Source warehouse list. It starts on the branch's warehouse from master data, marked with a Default badge, and SP can pick another warehouse before approving. The order ships from that warehouse. It takes the place of the Target DII line under Delivery frequency; Target DII stays beside Computed DII.",
       },
       {
         type: "feature",
@@ -104,6 +104,11 @@ export const RELEASES: ReleaseNote[] = [
         type: "improvement",
         description:
           "Pages, including Branch Inventory, load faster for admins and Supply Planning, most of all when many people are signed in.",
+      },
+      {
+        type: "fix",
+        description:
+          "Supply Planning review: each row of the model list now lines up across the columns, Suggested qty fits on one line, and Brand and Source warehouse are labelled like the other order details.",
       },
       {
         type: "fix",

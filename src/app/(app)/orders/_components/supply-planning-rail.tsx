@@ -51,10 +51,10 @@ export function SupplyPlanningRail({
       <RailFact label="Request date">{formatRequestAt(createdAt)}</RailFact>
       <RailFact label="Order type">{BRANCH_ORDER_TYPE_LABELS[orderType] ?? orderType}</RailFact>
       <RailFact label="Branch">{branchName}</RailFact>
-      <div className="space-y-1">
+      <RailField label="Brand" htmlFor="review-brand">
         <SearchableSelect
           id="review-brand"
-          label="Brand"
+          ariaLabel="Brand"
           className="w-full"
           popoverClassName="z-[100]"
           options={brands.map((brand) => ({ id: brand.id, label: brand.name }))}
@@ -66,9 +66,32 @@ export function SupplyPlanningRail({
           searchPlaceholder="Search brands…"
           emptyMessage="No brands on this order."
         />
-      </div>
+      </RailField>
       <RailFact label="Delivery frequency">{frequencyCode?.trim() ? frequencyCode : "—"}</RailFact>
       {sourceWarehouse}
+    </div>
+  );
+}
+
+/** A rail row with a control (a picker), labelled like the read-only rows around it. */
+export function RailField({
+  label,
+  htmlFor,
+  hint,
+  children,
+}: {
+  label: string;
+  htmlFor: string;
+  hint?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="space-y-1">
+      <label htmlFor={htmlFor} className="block text-xs text-muted-foreground">
+        {label}
+      </label>
+      {children}
+      {hint ? <div className="text-xs text-muted-foreground">{hint}</div> : null}
     </div>
   );
 }

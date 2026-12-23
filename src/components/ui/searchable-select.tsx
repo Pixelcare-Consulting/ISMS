@@ -3,6 +3,7 @@
 import { Check, ChevronsUpDown } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -20,6 +21,17 @@ import {
 } from "@/components/ui/popover";
 import { cn } from "@/utils/cn";
 
+function OptionBadge({ text, className }: { text: string; className?: string }) {
+  return (
+    <Badge
+      variant="secondary"
+      className={cn("h-5 shrink-0 rounded-full px-1.5 text-[10px] font-medium", className)}
+    >
+      {text}
+    </Badge>
+  );
+}
+
 /** cmdk cost is linear in rendered items; past this the search box is faster. */
 export const MAX_RENDERED_OPTIONS = 100;
 
@@ -27,6 +39,8 @@ export type SearchableOption = {
   id: string;
   label: string;
   description?: string;
+  /** Short tag shown as a badge after the label, in the list and in the field (e.g. Default). */
+  badge?: string;
 };
 
 type SearchableSelectProps = {
@@ -191,12 +205,13 @@ export function SearchableSelect({
               className={cn(
                 // min-w-0: without it the flex item refuses to shrink and the
                 // label spills out of the dialog instead of truncating.
-                "min-w-0 truncate text-left",
+                "min-w-0 flex-1 truncate text-left",
                 !selected && "text-muted-foreground",
               )}
             >
               {selected ? selected.label : placeholder}
             </span>
+            {selected?.badge ? <OptionBadge text={selected.badge} className="ml-1.5" /> : null}
             <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
           </Button>
         </PopoverTrigger>
@@ -255,6 +270,9 @@ export function SearchableSelect({
                       <span className="min-w-0 flex-1">
                         <span className="block wrap-break-word whitespace-normal">
                           {option.label}
+                          {option.badge ? (
+                            <OptionBadge text={option.badge} className="ml-1.5 align-middle" />
+                          ) : null}
                         </span>
                         {option.description ? (
                           <span className="block wrap-break-word whitespace-normal text-xs text-muted-foreground">

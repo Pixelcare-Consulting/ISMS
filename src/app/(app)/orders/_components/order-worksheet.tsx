@@ -306,8 +306,17 @@ export function OrderWorksheet({
         showApprovedAmount,
         showSpRemarks,
         columnSet,
+        approvedQtyEditable,
       }),
-    [columnSet, mode, orderType, showApprovedAmount, showApprovedQty, showSpRemarks],
+    [
+      approvedQtyEditable,
+      columnSet,
+      mode,
+      orderType,
+      showApprovedAmount,
+      showApprovedQty,
+      showSpRemarks,
+    ],
   );
 
   if (mode === "create") {
@@ -1223,6 +1232,8 @@ interface WorksheetColumnInput {
   showApprovedAmount: boolean;
   showSpRemarks: boolean;
   columnSet: OrderWorksheetColumnSet;
+  /** Approved is a field to type in, not plain text. */
+  approvedQtyEditable?: boolean;
 }
 
 /**
@@ -1309,7 +1320,10 @@ function worksheetColumns(input: WorksheetColumnInput): DataTableColumn<Projecte
 
 /** Approved is left out when `showApprovedQty` is off, e.g. a history order not yet approved. */
 function supplyPlanningColumns(
-  input: Pick<WorksheetColumnInput, "orderType" | "showApprovedQty" | "showApprovedAmount">,
+  input: Pick<
+    WorksheetColumnInput,
+    "orderType" | "showApprovedQty" | "showApprovedAmount" | "approvedQtyEditable"
+  >,
 ): DataTableColumn<ProjectedWorksheetLine>[] {
   const { orderType } = input;
   const columns: DataTableColumn<ProjectedWorksheetLine>[] = [
@@ -1318,7 +1332,7 @@ function supplyPlanningColumns(
       header: () => <span>No.</span>,
       meta: {
         width: INDEX_COLUMN_WIDTH,
-        className: "whitespace-nowrap px-2 align-middle tabular-nums",
+        className: cn("whitespace-nowrap px-2 tabular-nums", SP_TEXT_CELL),
         headClassName: "whitespace-nowrap px-2",
       },
       cell: IndexColumnCell,
@@ -1326,7 +1340,7 @@ function supplyPlanningColumns(
     {
       id: "model",
       header: () => <WorksheetHeader label="SKU/Model" help={WORKSHEET_COLUMN_HELP.skuCode} />,
-      meta: fitColumn("8.5rem", undefined, "top"),
+      meta: supplyPlanningColumn("8.5rem"),
       cell: SkuCodeColumnCell,
     },
     {
@@ -1334,7 +1348,7 @@ function supplyPlanningColumns(
       header: () => (
         <WorksheetHeader label="Inventory" help={WORKSHEET_COLUMN_HELP.inventory} />
       ),
-      meta: fitColumn("6.5rem", undefined, "top"),
+      meta: supplyPlanningColumn("6.5rem"),
       cell: StackedInventoryColumnCell,
     },
     {
@@ -1342,13 +1356,13 @@ function supplyPlanningColumns(
       header: () => (
         <WorksheetHeader label="Sales" help={WORKSHEET_COLUMN_HELP.sales} alignEnd />
       ),
-      meta: fitColumn("4.5rem", "end"),
+      meta: supplyPlanningColumn("4.5rem", "end"),
       cell: SalesQtyColumnCell,
     },
     {
       id: "rate",
       header: () => <WorksheetHeader label="Rate" help={WORKSHEET_COLUMN_HELP.rate} alignEnd />,
-      meta: fitColumn("4.5rem", "end"),
+      meta: supplyPlanningColumn("4.5rem", "end"),
       cell: RateColumnCell,
     },
     {
@@ -1356,7 +1370,7 @@ function supplyPlanningColumns(
       header: () => (
         <WorksheetHeader label="MIL qty" help={WORKSHEET_COLUMN_HELP.milQty} alignEnd />
       ),
-      meta: fitColumn("4.75rem", "end"),
+      meta: supplyPlanningColumn("4.75rem", "end"),
       cell: MilQtyColumnCell,
     },
     {
@@ -1364,31 +1378,31 @@ function supplyPlanningColumns(
       header: () => (
         <WorksheetHeader label="Suggested qty" help={suggestHelp(orderType)} alignEnd />
       ),
-      meta: fitColumn("6.5rem", "end"),
+      meta: supplyPlanningColumn("7.5rem", "end"),
       cell: SuggestedQtyColumnCell,
     },
     {
       id: "requested",
       header: () => <WorksheetHeader label="Order" help={WORKSHEET_COLUMN_HELP.order} alignEnd />,
-      meta: fitColumn("4.5rem", "end"),
+      meta: supplyPlanningColumn("4.5rem", "end"),
       cell: RequestedColumnCell,
     },
     {
       id: "remarks",
       header: () => <WorksheetHeader label="Remarks" help={WORKSHEET_COLUMN_HELP.note} />,
-      meta: fitColumn("7rem", undefined, "top"),
+      meta: supplyPlanningColumn("7rem"),
       cell: ReadOnlyRemarksColumnCell,
     },
     {
       id: "poNumber",
       header: () => <WorksheetHeader label="PO#" help={WORKSHEET_COLUMN_HELP.poNumber} />,
-      meta: fitColumn("6.75rem", undefined, "top"),
+      meta: supplyPlanningColumn("6.75rem", undefined, "control"),
       cell: PoNumberColumnCell,
     },
     {
       id: "cbm",
       header: () => <WorksheetHeader label="CBM" help={WORKSHEET_COLUMN_HELP.spCbm} alignEnd />,
-      meta: fitColumn("5rem", "end"),
+      meta: supplyPlanningColumn("5rem", "end"),
       cell: SupplyPlanningCbmColumnCell,
     },
   ];
@@ -1398,7 +1412,7 @@ function supplyPlanningColumns(
       header: () => (
         <WorksheetHeader label="Approved" help={WORKSHEET_COLUMN_HELP.approved} alignEnd />
       ),
-      meta: fitColumn("5.5rem", "end"),
+      meta: supplyPlanningColumn("5.5rem", "end", input.approvedQtyEditable ? "control" : "text"),
       cell: ApprovedColumnCell,
     });
   }
@@ -1412,14 +1426,14 @@ function supplyPlanningColumns(
           alignEnd
         />
       ),
-      meta: fitColumn("7.5rem", "end"),
+      meta: supplyPlanningColumn("7.5rem", "end"),
       cell: ApprovedAmountColumnCell,
     });
   }
   columns.push({
     id: "spRemarks",
     header: () => <WorksheetHeader label="SP remarks" help={WORKSHEET_COLUMN_HELP.spNote} />,
-    meta: fitColumn("12rem", undefined, "top"),
+    meta: supplyPlanningColumn("12rem", undefined, "control"),
     cell: SpRemarksColumnCell,
   });
   return columns;
@@ -1543,6 +1557,29 @@ function defaultWorksheetColumns(input: WorksheetColumnInput): DataTableColumn<P
   }
 
   return columns;
+}
+
+/**
+ * Supply Planning sheet: every cell sits at the top of its row, and text is padded down so
+ * its first line lines up with the text inside the PO# and Approved fields on the same row.
+ */
+const SP_TEXT_CELL = "align-top pt-3";
+const SP_CONTROL_CELL = "align-top pt-1.5";
+
+function supplyPlanningColumn(
+  width: string,
+  align?: DataTableColumnMeta["align"],
+  content: "text" | "control" = "text",
+): DataTableColumnMeta {
+  return {
+    width,
+    align,
+    className: cn(
+      "min-w-0 overflow-visible whitespace-normal px-2",
+      content === "control" ? SP_CONTROL_CELL : SP_TEXT_CELL,
+    ),
+    headClassName: "min-w-0 whitespace-normal px-2",
+  };
 }
 
 function fitColumn(
