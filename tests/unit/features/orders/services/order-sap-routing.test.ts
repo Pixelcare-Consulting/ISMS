@@ -1,5 +1,6 @@
 import {
   docTypeForOrder,
+  orderSourceWarehouse,
   resolveOrderSapRouting,
   resolveStoredOrderSapPlaces,
 } from "@/features/orders/services/order-sap-routing";
@@ -213,5 +214,26 @@ describe("SAP_ORDER_DOC_TYPE_LABELS", () => {
       ITR: "ITR (Consignment)",
       SO: "SO (Outright)",
     });
+  });
+});
+
+describe("Supply Planning source warehouse", () => {
+  const picked = { id: "w-picked", code: "WX" };
+
+  it("ships from the warehouse Supply Planning picked", () => {
+    const result = resolveOrderSapRouting(input({ orderSourceWarehouse: picked }));
+    expect(result).toMatchObject({ ok: true, sourceWarehouseId: "w-picked", sourceWhsCode: "WX" });
+    expect(resolveStoredOrderSapPlaces("ITR", input({ orderSourceWarehouse: picked }))).toMatchObject({
+      ok: true,
+      sourceWarehouseId: "w-picked",
+    });
+  });
+
+  it("falls back to the branch's primary warehouse, then the main warehouse", () => {
+    expect(orderSourceWarehouse(input())).toEqual({ id: "w-primary", code: "WP" });
+    const base = input();
+    expect(
+      orderSourceWarehouse({ ...base, branch: { ...base.branch, primaryWarehouse: null } }),
+    ).toEqual({ id: "w-main", code: "WM" });
   });
 });

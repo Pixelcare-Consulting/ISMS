@@ -31,6 +31,15 @@ export const branchRepository = {
     });
   },
 
+  /** Ids only. Use this for scope checks, which run on every page. */
+  async listIdsByTenant(tenantId: string): Promise<string[]> {
+    const rows = await prisma.branch.findMany({
+      where: { tenantId, deletedAt: null },
+      select: { id: true },
+    });
+    return rows.map((row) => row.id);
+  },
+
   listByTenant(tenantId: string) {
     return prisma.branch.findMany({
       where: { tenantId, deletedAt: null },

@@ -6,6 +6,8 @@ import { formatPeso } from "@/utils/format-currency";
 interface DashboardSalesRankingsProps {
   topBranches: DashboardSalesRankingRow[];
   topModels: DashboardSalesRankingRow[];
+  /** "this month" or "last month". */
+  monthWord?: string;
 }
 
 function RankingCard({
@@ -67,22 +69,23 @@ function RankingCard({
 export function DashboardSalesRankings({
   topBranches,
   topModels,
+  monthWord = "this month",
 }: DashboardSalesRankingsProps) {
   return (
     <div className="grid items-stretch gap-3 lg:grid-cols-2">
       <RankingCard
         title="Top branches"
-        description="Highest sale amount this month"
+        description={`Highest sale amount ${monthWord}`}
         rows={topBranches}
         formatValue={(value) => formatPeso(value)}
-        emptyLabel="No branch sales this month yet."
+        emptyLabel={`No branch sales ${monthWord} yet.`}
       />
       <RankingCard
         title="Top models"
-        description="Most units sold this month"
+        description={`Most units sold ${monthWord}`}
         rows={topModels}
         formatValue={(value) => `${value.toLocaleString()} units`}
-        emptyLabel="No model sales this month yet."
+        emptyLabel={`No model sales ${monthWord} yet.`}
       />
     </div>
   );

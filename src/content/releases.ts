@@ -68,6 +68,51 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.123.0",
+    date: "2026-12-23",
+    releasedAt: "2026-12-23T18:00:00+08:00",
+    title: "Source warehouse for Supply Planning, Series view, and weekly Market Survey reminders",
+    highlights: [
+      "Supply Planning can pick the source warehouse when approving an order.",
+      "The order sheet has a Series view next to the Model view.",
+      "PS get a reminder when no Market Survey was logged for the week.",
+      "The Sales dashboard can show the previous month.",
+      "Supply Planning can approve and place orders during the company lock time.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Orders: switch the order sheet between Model and Series. Series view puts the models of each series together under a heading with its model count and quantity. You still enter quantities per model.",
+      },
+      {
+        type: "feature",
+        description:
+          "Orders: Supply Planning's review has a Source warehouse list. It starts on the branch's warehouse from master data, and SP can pick another warehouse before approving. The order ships from that warehouse. It takes the place of the Target DII line under Delivery frequency; Target DII stays beside Computed DII.",
+      },
+      {
+        type: "feature",
+        description:
+          "Market Survey: from Friday 9:00 AM, a PS who has not logged a Market Survey since Monday gets a notice in the bell at the top of the page. It opens Market Survey and goes away when the new week starts.",
+      },
+      {
+        type: "feature",
+        description:
+          "Sales dashboard: switch between Current month and Previous month, so last month's sales, amount and top branches and models stay in reach after Day 1.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Pages, including Branch Inventory, load faster for admins and Supply Planning, most of all when many people are signed in.",
+      },
+      {
+        type: "fix",
+        description:
+          "Ordering Policy: locked days and the daily lock time no longer stop Supply Planning. SP can edit, approve and place Special orders at any time. The locks still apply to everyone else, and branch ordering days still apply.",
+      },
+    ],
+  },
+  {
     version: "0.122.11",
     date: "2026-12-23",
     releasedAt: "2026-12-23T12:00:00+08:00",

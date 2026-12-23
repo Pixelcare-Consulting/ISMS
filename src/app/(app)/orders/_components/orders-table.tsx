@@ -540,6 +540,7 @@ export function OrdersTable({
       kind: "order-review-snapshot";
       version: 1;
     };
+    sourceWarehouseId?: string;
   }) {
     if (!workflowOrder) return;
     setProcessingAction("approve");

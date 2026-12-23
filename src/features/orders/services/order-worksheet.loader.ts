@@ -67,6 +67,7 @@ function toPlanogramFact(entry: PlanogramEntry): WorksheetModelFact {
     name: entry.model.name,
     brandId: entry.model.brandId,
     brandName: entry.model.brand?.name ?? null,
+    seriesName: entry.model.series?.name ?? null,
     modelStatus: "active",
     origin: "planogram",
     onPlanogram: true,
@@ -272,6 +273,7 @@ async function loadHistoricalFacts(
         cbm: true,
         brandId: true,
         brand: { select: { id: true, name: true } },
+        series: { select: { name: true } },
         priceLists: {
           select: {
             amount: true,
@@ -299,6 +301,7 @@ async function loadHistoricalFacts(
       name: model.name,
       brandId: model.brandId,
       brandName: model.brand?.name ?? null,
+      seriesName: model.series?.name ?? null,
       modelStatus: model.status,
       origin: "historical_order_line" as const,
       onPlanogram,

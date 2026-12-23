@@ -67,6 +67,8 @@ export interface WorksheetModelFact {
   name: string;
   brandId: string | null;
   brandName: string | null;
+  /** Product series name; null when the model has none. */
+  seriesName?: string | null;
   modelStatus: SkuStatus;
   origin: OrderWorksheetModelOrigin;
   onPlanogram: boolean;
@@ -699,6 +701,7 @@ export function assembleOrderWorksheet(input: {
         name: model.name,
         brandId: model.brandId,
         brandName: model.brandName,
+        seriesName: model.seriesName ?? null,
         modelStatus: model.modelStatus,
         origin: model.origin,
         newlyOrderable:

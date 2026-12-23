@@ -445,6 +445,7 @@ export const serviceLayerSapOutbound: SapOutboundPort = {
       dealer: ctx.branch.dealer,
       orderModeOfPayment: ctx.orderModeOfPayment,
       storedCardCode: ctx.storedCardCode,
+      orderSourceWarehouse: ctx.orderSourceWarehouse,
     };
     // The type stored at approval wins: a later mode-of-payment change must not
     // block or re-route the order. Orders approved before routing existed have

@@ -10,6 +10,10 @@ import {
   rankTopBranchesByDashboardSaleAmount,
   sumDashboardSaleAmounts,
 } from "@/features/dashboard/services/dashboard-sales-amount";
+import {
+  dashboardSalesMonthBounds,
+  type DashboardSalesPeriod,
+} from "@/features/dashboard/lib/dashboard-sales-period";
 
 const SALE_STATUS_CODES = ["SLD", "RSV", "OFS", "FW"] as const;
 
@@ -69,11 +73,6 @@ export interface DashboardSalesAnalytics {
   topModels: DashboardSalesRankingRow[];
 }
 
-function startOfCurrentMonth(): Date {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), 1);
-}
-
 function emptyAnalytics(): DashboardSalesAnalytics {
   return {
     kpis: {
@@ -108,6 +107,7 @@ async function computeDashboardSalesAnalytics(
   tenantId: string,
   userId: string,
   hasFullAccess: boolean,
+  period: DashboardSalesPeriod,
 ): Promise<DashboardSalesAnalytics> {
   const branchIds = hasFullAccess ? null : await getUserBranchIds(tenantId, userId);
   if (!hasFullAccess && branchIds !== null && branchIds.length === 0) {
@@ -115,9 +115,8 @@ async function computeDashboardSalesAnalytics(
   }
 
   const scope = branchScopeFilter(branchIds);
-  const monthStart = startOfCurrentMonth();
   const saleScope = { tenantId, ...scope };
-  const monthSaleScope = { ...saleScope, createdAt: { gte: monthStart } };
+  const monthSaleScope = { ...saleScope, createdAt: dashboardSalesMonthBounds(period) };
 
   const inventoryCodes =
     await reasonStatusRepository.listActiveCodesByCategory(
@@ -299,15 +298,17 @@ async function computeDashboardSalesAnalytics(
   };
 }
 
+/** Month figures cover the current Manila month, or last month with `period` "previous". */
 export async function getDashboardSalesAnalytics(
   tenantId: string,
   userId: string,
   hasFullAccess: boolean,
+  period: DashboardSalesPeriod = "current",
 ): Promise<DashboardSalesAnalytics> {
   const scopeKey = hasFullAccess ? "full" : userId;
   return getOrSet(
-    cacheKey("tenant", tenantId, "dashboard-sales-analytics-v2", scopeKey),
+    cacheKey("tenant", tenantId, "dashboard-sales-analytics-v3", scopeKey, period),
     CACHE_TTL.dashboardKpis,
-    () => computeDashboardSalesAnalytics(tenantId, userId, hasFullAccess),
+    () => computeDashboardSalesAnalytics(tenantId, userId, hasFullAccess, period),
   );
 }

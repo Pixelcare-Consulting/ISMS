@@ -276,7 +276,13 @@ export const orderAnalyticsService = {
 
   async getWorkspace(
     tenantId: string,
-    input: { branchId: string; brandId?: string | null; orderType: BranchOrderType },
+    input: {
+      branchId: string;
+      brandId?: string | null;
+      orderType: BranchOrderType;
+      /** Supply Planning: company ordering locks do not apply. */
+      bypassCompanyLocks?: boolean;
+    },
   ): Promise<OrderWorkspacePayload> {
     const analytics = await loadAnalyticsPayload(tenantId, input, "all-when-unfiltered");
     const [policy, ctx] = await Promise.all([
@@ -286,6 +292,7 @@ export const orderAnalyticsService = {
     const reason = checkOrderingAllowed({
       action: "create",
       orderType: input.orderType,
+      bypassCompanyLocks: input.bypassCompanyLocks,
       policy,
       branchName: ctx?.name,
       schedule: ctx?.deliveryScheduleConfig

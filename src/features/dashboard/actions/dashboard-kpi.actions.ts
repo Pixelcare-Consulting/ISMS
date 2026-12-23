@@ -9,6 +9,10 @@ import {
   getDashboardKpis,
 } from "@/features/dashboard/services/dashboard-kpi.service";
 import { getDashboardSalesAnalytics } from "@/features/dashboard/services/dashboard-sales.service";
+import {
+  parseDashboardSalesPeriod,
+  type DashboardSalesPeriod,
+} from "@/features/dashboard/lib/dashboard-sales-period";
 import { canAccessSales } from "@/features/sales/constants/sales-permissions";
 import { canAccessReturns } from "@/features/returns/constants/returns-permissions";
 import { requireAuth } from "@/lib/auth/permissions";
@@ -40,7 +44,7 @@ export async function getDashboardAnalyticsAction() {
   return getDashboardAnalytics(session.user.tenantId, session.user.id, fullAccess);
 }
 
-export async function getDashboardSalesAnalyticsAction() {
+export async function getDashboardSalesAnalyticsAction(period: DashboardSalesPeriod = "current") {
   const session = await requireAuth();
   const permissions = session.user.permissions;
 
@@ -52,5 +56,6 @@ export async function getDashboardSalesAnalyticsAction() {
     session.user.tenantId,
     session.user.id,
     hasDashboardFullAccess(permissions),
+    parseDashboardSalesPeriod(period),
   );
 }

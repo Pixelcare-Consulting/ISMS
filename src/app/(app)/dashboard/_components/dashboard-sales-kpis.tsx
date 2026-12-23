@@ -12,6 +12,8 @@ import { formatPeso } from "@/utils/format-currency";
 
 interface DashboardSalesKpisProps {
   kpis: DashboardSalesKpis;
+  /** "this month" or "last month". */
+  monthWord?: string;
 }
 
 function alertTone(
@@ -22,18 +24,18 @@ function alertTone(
   return severity;
 }
 
-export function DashboardSalesKpisStrip({ kpis }: DashboardSalesKpisProps) {
+export function DashboardSalesKpisStrip({ kpis, monthWord = "this month" }: DashboardSalesKpisProps) {
   const items: KpiCardItem[] = [
     {
       key: "salesThisMonth",
-      label: "Sales this month",
+      label: `Sales ${monthWord}`,
       value: kpis.salesThisMonth,
       href: "/sales",
       icon: <ShoppingCart />,
     },
     {
       key: "saleAmountThisMonth",
-      label: "Sale amount (month)",
+      label: `Sale amount (${monthWord})`,
       value: formatPeso(kpis.saleAmountThisMonth),
       href: "/sales",
       icon: <Banknote />,

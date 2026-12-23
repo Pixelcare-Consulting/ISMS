@@ -1,3 +1,4 @@
+import { bypassesCompanyOrderLocks } from "@/features/orders/constants/order-step-permissions";
 import { checkOrderingAllowed } from "@/features/orders/utils/order-window";
 
 // Wednesday 10:00 AM in Manila.
@@ -57,5 +58,42 @@ describe("company ordering locks", () => {
         schedule: null,
       }),
     ).toBeNull();
+  });
+
+  it("lets Supply Planning edit and place Special orders during the time lock and on a locked weekday", () => {
+    for (const now of [WED_10AM, SUN_10AM]) {
+      expect(
+        checkOrderingAllowed({
+          action: "create",
+          orderType: "special",
+          now,
+          policy: timeLock,
+          schedule: null,
+          bypassCompanyLocks: true,
+        }),
+      ).toBeNull();
+    }
+  });
+
+  it("still holds Supply Planning to the branch ordering days", () => {
+    expect(
+      checkOrderingAllowed({
+        action: "create",
+        orderType: "special",
+        now: WED_10AM,
+        policy: timeLock,
+        branchName: "Main",
+        schedule: { orderDays: [1] },
+        bypassCompanyLocks: true,
+      }),
+    ).toContain("Main is not accepting orders today");
+  });
+});
+
+describe("Supply Planning lock exemption", () => {
+  it("applies to anyone who approves at Pending SP", () => {
+    expect(bypassesCompanyOrderLocks(["orders.special.approve_sp"])).toBe(true);
+    expect(bypassesCompanyOrderLocks(["orders.manual.create", "orders.special.create"])).toBe(false);
+    expect(bypassesCompanyOrderLocks(undefined)).toBe(false);
   });
 });

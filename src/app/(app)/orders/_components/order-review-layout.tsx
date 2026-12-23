@@ -156,7 +156,6 @@ export function OrderReviewLayout({
             frequencyCode={
               snapshot ? snapshot.deliveryFrequencyCode : (worksheet.payload?.deliveryFrequencyCode ?? null)
             }
-            targetDiiDays={figures?.targetDiiDays ?? null}
           />
           <RailFact label="Delivery due date">{deliveryDueLabel ?? "—"}</RailFact>
           <div className="space-y-1.5">

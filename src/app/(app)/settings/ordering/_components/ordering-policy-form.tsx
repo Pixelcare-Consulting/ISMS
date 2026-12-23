@@ -119,7 +119,8 @@ export function OrderingPolicyForm({
         <p className="text-sm font-medium">Applies to</p>
         <p className="text-sm text-muted-foreground">
           Company locked days and the daily time lock only apply to the modules you select.
-          Branch ordering windows still apply when placing any order.
+          They never apply to Supply Planning (anyone who approves at Pending SP). Branch
+          ordering windows still apply when placing any order.
         </p>
         <div className="flex flex-wrap gap-4">
           {ALL_LOCK_ORDER_TYPES.map((type) => (

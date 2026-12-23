@@ -1693,6 +1693,7 @@ model Warehouse {
   aors                Aor[]
   pulloutsDestination BranchPullout[]
   sourceDeliveries    BranchDelivery[]
+  sourceOrders        BranchOrder[]       @relation("BranchOrderSourceWarehouse")
   deliveryTransfersReleased DeliveryTransfer[] @relation("DeliveryTransferReleaseWarehouse")
   deliveryTransfersReceived DeliveryTransfer[] @relation("DeliveryTransferReceiveWarehouse")
 
@@ -2430,6 +2431,9 @@ model BranchOrder {
   /// SAP CardCode of an SO, stored at final approval with `sapDocType` so a later BP Code
   /// change in SAP never re-routes the SO, DR or Return. Null for ITR orders.
   sapCardCode     String?           @map("sap_card_code")
+  /// Source warehouse Supply Planning picked at approval. Null follows the branch's
+  /// primary warehouse, then the main warehouse.
+  sourceWarehouseId String?         @map("source_warehouse_id")
   createdById     String            @map("created_by_id")
   approvedById    String?           @map("approved_by_id")
   /// Type the order had before an edit changed it (a Manual order a Team Leader edited at
@@ -2444,6 +2448,7 @@ model BranchOrder {
   brand                    Brand?                     @relation(fields: [brandId], references: [id], onDelete: SetNull)
   packageType              PackageType?               @relation(fields: [packageTypeId], references: [id], onDelete: SetNull)
   modeOfPayment            ModeOfPayment?             @relation(fields: [modeOfPaymentId], references: [id], onDelete: SetNull)
+  sourceWarehouse          Warehouse?                 @relation("BranchOrderSourceWarehouse", fields: [sourceWarehouseId], references: [id], onDelete: SetNull)
   createdBy                User                       @relation("BranchOrderCreatedBy", fields: [createdById], references: [id])
   approvedBy               User?                      @relation("BranchOrderApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
   details                  BranchOrderDetail[]
@@ -2456,6 +2461,7 @@ model BranchOrder {
   @@unique([tenantId, orderNumber])
   @@index([tenantId, branchId, status])
   @@index([tenantId, processedAt])
+  @@index([sourceWarehouseId])
   @@map("branch_orders")
 }
 

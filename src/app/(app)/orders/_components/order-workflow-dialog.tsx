@@ -14,6 +14,7 @@ import {
   OrderWorksheet,
   SupplyPlanningFigures,
 } from "@/app/(app)/orders/_components/order-worksheet";
+import { useOrderSourceWarehouses } from "@/app/(app)/orders/_components/use-order-source-warehouses";
 import { useOrderWorksheet } from "@/app/(app)/orders/_components/use-order-worksheet";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,6 +37,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Textarea } from "@/components/ui/textarea";
 import { OrderStatusBadge } from "@/features/orders/components/order-status-badge";
 import { BRANCH_ORDER_TYPE_LABELS } from "@/features/orders/constants/order-status";
@@ -107,6 +109,7 @@ interface OrderWorkflowDialogProps {
     deliveryDueDate?: string;
     expectedUpdatedAt?: string;
     reviewSnapshot?: OrderReviewSnapshot;
+    sourceWarehouseId?: string;
   }) => void;
   onReject: (comment?: string) => void;
 }
@@ -202,6 +205,15 @@ export function OrderWorkflowDialog({
   }
 
   const isSpFinalStep = isSupplyPlanningApprovalStep(status, orderType);
+  const sourceWarehouses = useOrderSourceWarehouses({ enabled: open && isSpFinalStep, orderId });
+  // null = untouched: the branch's source warehouse from master data.
+  const [sourceWarehouseChoice, setSourceWarehouseChoice] = useState<string | null>(null);
+  const [sourceForOrderId, setSourceForOrderId] = useState<string | null>(null);
+  if (sourceForOrderId !== orderId) {
+    setSourceForOrderId(orderId);
+    setSourceWarehouseChoice(null);
+  }
+  const sourceWarehouseId = sourceWarehouseChoice ?? sourceWarehouses.defaultId ?? "";
   const deliveryDueWarning = isSpFinalStep
     ? getDeliveryDueDateWarning(deliveryDueDate, deliverySchedule)
     : null;
@@ -255,6 +267,7 @@ export function OrderWorkflowDialog({
       deliveryDueDate: isSpFinalStep && deliveryDueDate ? deliveryDueDate : undefined,
       expectedUpdatedAt: toIso(updatedAt),
       reviewSnapshot,
+      sourceWarehouseId: isSpFinalStep && sourceWarehouseId ? sourceWarehouseId : undefined,
     });
   }
 
@@ -331,7 +344,33 @@ export function OrderWorkflowDialog({
                   onBrandIdChange={setBrandId}
                   brandLocked={orderBrandId !== null}
                   frequencyCode={worksheet.payload?.deliveryFrequencyCode ?? null}
-                  targetDiiDays={planningFigures?.targetDiiDays ?? null}
+                  sourceWarehouse={
+                    <div className="space-y-1">
+                      <SearchableSelect
+                        id="review-source-warehouse"
+                        label="Source warehouse"
+                        className="w-full"
+                        popoverClassName="z-[100]"
+                        options={sourceWarehouses.options.map((warehouse) => ({
+                          id: warehouse.id,
+                          label: `${warehouse.code} · ${warehouse.name}`,
+                        }))}
+                        value={sourceWarehouseId}
+                        onChange={(id) => setSourceWarehouseChoice(id)}
+                        disabled={pending || sourceWarehouses.loading || sourceWarehouses.options.length === 0}
+                        placeholder={sourceWarehouses.loading ? "Loading…" : "Branch default"}
+                        searchPlaceholder="Search warehouses…"
+                        emptyMessage="No warehouses."
+                      />
+                      {sourceWarehouses.error ? (
+                        <p className="text-xs text-destructive">{sourceWarehouses.error}</p>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">
+                          Defaults to the branch&apos;s warehouse in master data.
+                        </p>
+                      )}
+                    </div>
+                  }
                 />
               ) : (
                 <>

@@ -62,6 +62,14 @@ import {
 } from "@/features/orders/lib/order-worksheet-metrics";
 import { displayModelName, offShelfPlanLabel } from "@/features/orders/lib/worksheet-model-display";
 import {
+  linesBySeries,
+  WORKSHEET_LINE_VIEWS,
+  worksheetSeriesLabel,
+  worksheetSeriesTotals,
+  type WorksheetLineView,
+  type WorksheetSeriesTotals,
+} from "@/features/orders/lib/worksheet-series-view";
+import {
   OFF_PLANOGRAM_SUGGESTION_REASON,
   type OrderAnalyticsBrand,
   type OrderWorksheetInventory,
@@ -197,6 +205,7 @@ export function OrderWorksheet({
 }: OrderWorksheetProps) {
   const [filter, setFilter] = useState<WorksheetLineFilter>(EMPTY_WORKSHEET_LINE_FILTER);
   const [page, setPage] = useState(1);
+  const [lineView, setLineView] = useState<WorksheetLineView>("model");
   const brandControlled = controlledBrandId !== undefined;
   const brandId = brandControlled ? controlledBrandId : filter.brandId;
   const appliedFilter = useMemo(
@@ -213,9 +222,19 @@ export function OrderWorksheet({
     () => projectWorksheetLines(lines, drafts, orderType, projectionMode),
     [lines, drafts, orderType, projectionMode],
   );
-  const visibleRows = useMemo(
+  const filteredRows = useMemo(
     () => visibleWorksheetLines(storedRows, appliedFilter),
     [appliedFilter, storedRows],
+  );
+  // Series view on the create sheet: the models of each series sit together.
+  const seriesView = mode === "create" && lineView === "series";
+  const visibleRows = useMemo(
+    () => (seriesView ? linesBySeries(filteredRows) : filteredRows),
+    [filteredRows, seriesView],
+  );
+  const seriesTotals = useMemo(
+    () => (seriesView ? worksheetSeriesTotals(visibleRows) : null),
+    [seriesView, visibleRows],
   );
   // Supply Planning sees every model, so the requested ones are set apart from the rest.
   const sections = useMemo(
@@ -314,6 +333,12 @@ export function OrderWorksheet({
         onRemoveAdditional={onRemoveAdditional}
         brandSalesQty={loadedBrandSalesQty}
         filterAction={filterAction}
+        lineView={lineView}
+        onLineViewChange={(next) => {
+          setLineView(next);
+          setPage(1);
+        }}
+        seriesTotals={seriesTotals}
         summary={summary}
         summaryMode={summaryMode}
         snapshot={snapshot}
@@ -410,6 +435,9 @@ function CreateOrderLineList({
   onRemoveAdditional,
   brandSalesQty,
   filterAction,
+  lineView,
+  onLineViewChange,
+  seriesTotals,
   summary,
   summaryMode,
   snapshot,
@@ -441,6 +469,10 @@ function CreateOrderLineList({
   /** Month-to-date sales by brand, summed from the lines already loaded. */
   brandSalesQty: ReadonlyMap<string, number | null>;
   filterAction?: ReactNode;
+  lineView: WorksheetLineView;
+  onLineViewChange: (view: WorksheetLineView) => void;
+  /** Series view only: models and quantity per series, from every visible row. */
+  seriesTotals: ReadonlyMap<string, WorksheetSeriesTotals> | null;
   summary: OrderWorksheetSummary | null;
   summaryMode: OrderWorksheetProps["summaryMode"];
   snapshot: OrderReviewSnapshot | null;
@@ -528,6 +560,7 @@ function CreateOrderLineList({
           brands={brands}
           loading={loading}
           onChange={onFilterChange}
+          view={<WorksheetLineViewToggle value={lineView} onChange={onLineViewChange} />}
           action={
             removeSelectedAction || filterAction ? (
               <>
@@ -561,21 +594,31 @@ function CreateOrderLineList({
                 onToggleAll={togglePage}
               />
               <ul className="divide-y divide-border/60" aria-label="Models">
-                  {rows.map((row, index) => (
-                    <CreateModelRow
-                      key={row.modelId}
-                      row={row}
-                      indexNo={indexOffset + index + 1}
-                      orderType={orderType}
-                      canRemove={canRemove}
-                      selected={selectedIds.has(row.modelId)}
-                      onSelectedChange={(checked) => toggleRow(row.modelId, checked)}
-                      onRequestedQtyChange={onRequestedQtyChange}
-                      onRemarksChange={onRemarksChange}
-                      onRemoveAdditional={onRemoveAdditional}
-                      brandSalesQty={brandSalesQty}
-                    />
-                  ))}
+                  {rows.map((row, index) => {
+                    const series = seriesTotals ? worksheetSeriesLabel(row) : null;
+                    const previous = index > 0 ? rows[index - 1] : undefined;
+                    const startsSeries =
+                      series !== null && (!previous || worksheetSeriesLabel(previous) !== series);
+                    return (
+                      <Fragment key={row.modelId}>
+                        {startsSeries ? (
+                          <SeriesHeadingRow label={series} totals={seriesTotals?.get(series)} />
+                        ) : null}
+                        <CreateModelRow
+                          row={row}
+                          indexNo={indexOffset + index + 1}
+                          orderType={orderType}
+                          canRemove={canRemove}
+                          selected={selectedIds.has(row.modelId)}
+                          onSelectedChange={(checked) => toggleRow(row.modelId, checked)}
+                          onRequestedQtyChange={onRequestedQtyChange}
+                          onRemarksChange={onRemarksChange}
+                          onRemoveAdditional={onRemoveAdditional}
+                          brandSalesQty={brandSalesQty}
+                        />
+                      </Fragment>
+                    );
+                  })}
               </ul>
             </div>
             <div className="shrink-0">
@@ -654,12 +697,15 @@ function CreateLineToolbar({
   brands,
   loading = false,
   onChange,
+  view,
   action,
 }: {
   filter: WorksheetLineFilter;
   brands: OrderAnalyticsBrand[];
   loading?: boolean;
   onChange: (next: WorksheetLineFilter) => void;
+  /** Model or Series view switch. */
+  view?: ReactNode;
   action?: ReactNode;
 }) {
   const searchId = useId();
@@ -694,8 +740,65 @@ function CreateLineToolbar({
         />
         With a quantity
       </label>
+      {view}
       {action ? <div className="flex shrink-0 items-center gap-2 sm:ml-auto">{action}</div> : null}
     </div>
+  );
+}
+
+function WorksheetLineViewToggle({
+  value,
+  onChange,
+}: {
+  value: WorksheetLineView;
+  onChange: (view: WorksheetLineView) => void;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label="View"
+      className="inline-flex h-9 shrink-0 items-center rounded-lg bg-muted/70 p-0.5"
+    >
+      {WORKSHEET_LINE_VIEWS.map((option) => {
+        const active = option.value === value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            className={cn(
+              "h-8 rounded-md px-3 text-sm font-medium transition-colors",
+              active
+                ? "bg-background text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+            onClick={() => onChange(option.value)}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function SeriesHeadingRow({
+  label,
+  totals,
+}: {
+  label: string;
+  totals: WorksheetSeriesTotals | undefined;
+}) {
+  const models = totals?.modelCount ?? 0;
+  const quantity = totals?.requestedQty ?? 0;
+  return (
+    <li className="flex items-center justify-between gap-3 bg-muted/50 px-2 py-1.5 text-sm">
+      <span className="font-semibold">{label}</span>
+      <span className="text-xs text-muted-foreground tabular-nums">
+        {models.toLocaleString()} {models === 1 ? "model" : "models"} · Qty {quantity.toLocaleString()}
+      </span>
+    </li>
   );
 }
 

@@ -56,6 +56,14 @@ export function orderApprovalStepPermissions(orderType: BranchOrderType): string
   ).map((action) => orderStepPermission(orderType, action));
 }
 
+/**
+ * Supply Planning (anyone who approves at Pending SP) is not held by the company
+ * ordering locks (locked weekdays and daily lock time). Branch ordering days still apply.
+ */
+export function bypassesCompanyOrderLocks(permissions: readonly string[] | undefined): boolean {
+  return holdsOrderStepForAnyType(permissions, "approve_sp");
+}
+
 /** Holds `action` for at least one order type (e.g. show the bulk cancel controls). */
 export function holdsOrderStepForAnyType(
   permissions: readonly string[] | undefined,

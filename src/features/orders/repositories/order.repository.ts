@@ -718,6 +718,15 @@ export const orderRepository = {
     };
   },
 
+  /** Warehouses Supply Planning may ship an order from, A to Z by code. */
+  listSourceWarehouses(tenantId: string) {
+    return prisma.warehouse.findMany({
+      where: { tenantId, deletedAt: null },
+      select: { id: true, code: true, name: true, isMain: true },
+      orderBy: { code: "asc" },
+    });
+  },
+
   /** Pass `orderId` to include that order's own mode of payment (its override of the dealer's). */
   async findSapRoutingContext(tenantId: string, branchId: string, orderId?: string) {
     const [branch, mainWarehouse, order] = await Promise.all([
@@ -748,6 +757,7 @@ export const orderRepository = {
             select: {
               sapCardCode: true,
               modeOfPayment: { select: { name: true, kind: true } },
+              sourceWarehouse: { select: { id: true, code: true, deletedAt: true } },
             },
           })
         : Promise.resolve(null),
@@ -757,6 +767,10 @@ export const orderRepository = {
       mainWarehouse,
       orderModeOfPayment: order?.modeOfPayment ?? null,
       storedCardCode: order?.sapCardCode ?? null,
+      orderSourceWarehouse:
+        order?.sourceWarehouse && !order.sourceWarehouse.deletedAt
+          ? { id: order.sourceWarehouse.id, code: order.sourceWarehouse.code }
+          : null,
     };
   },
 
@@ -1185,6 +1199,8 @@ export const orderRepository = {
       sapDocType?: SapOrderDocType;
       /** SO customer; stored with `sapDocType`. */
       sapCardCode?: string | null;
+      /** Source warehouse Supply Planning picked. Undefined leaves it as it is. */
+      sourceWarehouseId?: string | null;
       reviewSnapshot?: Prisma.InputJsonValue | null;
       lines: {
         detailId: string;
@@ -1236,6 +1252,9 @@ export const orderRepository = {
           brandId: data.brandId ?? null,
           ...(data.sapDocType ? { sapDocType: data.sapDocType } : {}),
           ...(data.sapDocType ? { sapCardCode: data.sapCardCode ?? null } : {}),
+          ...(data.sourceWarehouseId !== undefined
+            ? { sourceWarehouseId: data.sourceWarehouseId }
+            : {}),
         },
       });
 
