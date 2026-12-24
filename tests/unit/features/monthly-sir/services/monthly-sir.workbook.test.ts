@@ -624,6 +624,58 @@ describe("P-Count filled sheet and variance workbook", () => {
     expect(cellText(sheet, 7, 10)).toBe("");
   });
 
+  it("shows Waiting Resolution, not missing or status mismatch, for RSV units", async () => {
+    const unit = (code: string) => ({
+      branchId: "branch-1",
+      createdAt: new Date("2026-11-20T00:00:00.000Z"),
+      statusCode: { code },
+    });
+    const line = (serialNo: string, code: string, extra: object) => ({
+      expectedInCount: true,
+      status: "pending",
+      notes: "RSV",
+      countedStatusCode: null,
+      variance: null,
+      serialNumber: { serialNo },
+      model: { skuCode: "SKU" },
+      branchInventory: unit(code),
+      ...extra,
+    });
+    const missing = { status: "variance", variance: { varianceType: "missing", status: "open" } };
+    (prisma.stockCountSession.findFirst as jest.Mock).mockResolvedValue({
+      recountedSerialNos: [],
+      status: "variances_under_investigation",
+      branchId: "branch-1",
+      branch: { name: "Main", sapCode: "BR01" },
+      lines: [
+        line("RSV-NEW", "RSV", {}),
+        line("RSV-COUNTED", "RSV", { status: "counted", countedStatusCode: "DEF" }),
+        line("RSV-OLD-RULE", "RSV", { ...missing, notes: "RSV NOT IN FILE" }),
+        line("RSV-RELEASED", "STK", {}),
+        line("RSV-MATCH", "RSV", { status: "counted", notes: "IN FILE AND IN RSV", countedStatusCode: "RSV" }),
+        line("STK-MISSING", "STK", { ...missing, notes: "STK NOT IN FILE" }),
+      ],
+      variances: [],
+    });
+    const { buffer } = await buildMonthlySirVarianceWorkbook({
+      tenantId: "tenant-1",
+      sessionId: "session-1",
+      generatedBy: "Ada",
+    });
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
+    const sheet = workbook.worksheets[0]!;
+    const rows = [6, 7, 8, 9, 10].map((row) => [2, 7, 9].map((column) => cellText(sheet, row, column)));
+    expect(rows).toEqual([
+      ["RSV-NEW", "RSV NOT IN FILE", "Waiting Resolution"],
+      ["RSV-COUNTED", "IN FILE NOT IN DEF", "Waiting Resolution"],
+      ["RSV-OLD-RULE", "RSV NOT IN FILE", "Waiting Resolution"],
+      ["RSV-RELEASED", "RSV NOT IN FILE", "Waiting Resolution"],
+      ["STK-MISSING", "STK NOT IN FILE", "missing"],
+    ]);
+    expect(sheet.rowCount).toBe(10);
+  });
+
   it("lists every unit at the branch plus the file, leaving out uncounted sold and pulled-out units", async () => {
     (prisma.stockCountSession.findFirst as jest.Mock).mockResolvedValue({
       recountedSerialNos: [],

@@ -5,6 +5,7 @@ import { Download, Eye, Filter, Search } from "lucide-react";
 import { createColumnHelper, type RowSelectionState } from "@tanstack/react-table";
 
 import { isInTransitLine } from "@/features/stock-audit/lib/in-transit-line";
+import { isReservedLine } from "@/features/stock-audit/lib/reserved-line";
 import type { StockCountSessionDetailDto } from "@/features/stock-audit/services/stock-count-session-detail";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,7 +24,7 @@ import { PCOUNT_SCANNED_LINE_STATUSES, csvCell, formatManilaDateTime } from "./p
 
 type CountLineRow = StockCountSessionDetailDto["lines"][number];
 type LineTab = "all" | "scanned" | "pending";
-type StatusFilter = "all" | "in_transit" | "pending" | "counted" | "variance" | "resolved";
+type StatusFilter = "all" | "in_transit" | "reserved" | "pending" | "counted" | "variance" | "resolved";
 
 const lineColumn = createColumnHelper<DataTableFeatures, CountLineRow>();
 const HEAD_CLASS = "normal-case tracking-normal text-xs font-medium text-slate-500";
@@ -38,6 +39,7 @@ const STATUS_FILTERS: { id: StatusFilter; label: string }[] = [
   { id: "all", label: "All statuses" },
   { id: "pending", label: "Pending" },
   { id: "in_transit", label: "DIT (in transit)" },
+  { id: "reserved", label: "RSV (reserved)" },
   { id: "counted", label: "Scanned" },
   { id: "variance", label: "Variance" },
   { id: "resolved", label: "Resolved" },
@@ -53,9 +55,10 @@ interface PcountCountLinesProps {
   onMarkCounted: (lineId: string) => void;
 }
 
-/** Uncounted in-transit units show as DIT, apart from lines still waiting to be counted. */
+/** Uncounted in-transit units show as DIT and reserved units as RSV, apart from pending lines. */
 function displayStatus(line: CountLineRow): string {
-  return isInTransitLine(line) ? "in_transit" : line.status;
+  if (isInTransitLine(line)) return "in_transit";
+  return isReservedLine(line) ? "reserved" : line.status;
 }
 
 function lineStatusPresentation(status: string): { label: string; className: string } {
@@ -74,6 +77,11 @@ function lineStatusPresentation(status: string): { label: string; className: str
       return {
         label: "DIT",
         className: "border-sky-200 bg-sky-50 text-sky-700",
+      };
+    case "reserved":
+      return {
+        label: "RSV",
+        className: "border-orange-200 bg-orange-50 text-orange-700",
       };
     case "variance":
       return {
@@ -97,7 +105,7 @@ function exportVisibleLines(sessionNo: string, rows: CountLineRow[]) {
     line.serialNumber.serialNo,
     line.model.skuCode,
     line.model.name,
-    isInTransitLine(line) ? "DIT" : line.status,
+    isInTransitLine(line) ? "DIT" : isReservedLine(line) ? "RSV" : line.status,
     line.expectedInCount ? "" : "Surplus",
     line.countedStatusCode ?? "",
     line.notes ?? "",

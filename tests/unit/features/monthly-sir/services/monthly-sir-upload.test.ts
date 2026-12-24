@@ -228,6 +228,34 @@ describe("monthlySirService.applyUpload", () => {
     });
   });
 
+  it("keeps a reserved unit RSV, with no variance, when the file lists another status", async () => {
+    (prisma.stockVariance.create as jest.Mock).mockClear();
+    (parseMonthlySirUpload as jest.Mock).mockResolvedValue([
+      { rowNumber: 4, serialNo: "ABSENT", pcount: "DEF" },
+    ]);
+    const result = await monthlySirService.applyUpload(caller);
+
+    expect(prisma.stockCountLine.update).toHaveBeenCalledWith({
+      where: { id: "line-missing" },
+      data: { notes: "RSV", countedStatusCode: "DEF" },
+    });
+    expect(prisma.stockVariance.create).not.toHaveBeenCalled();
+    expect(result.statusMismatch).toBe(0);
+  });
+
+  it("does not list sold or pulled-out units in the count", async () => {
+    await monthlySirService.applyUpload(caller);
+    expect(prisma.branchInventory.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          tenantId: "tenant-1",
+          branchId: "branch-1",
+          statusCode: { code: { notIn: ["OFS", "SLD", "PO", "FPO"] } },
+        },
+      }),
+    );
+  });
+
   it("saves which upload button filled the session", async () => {
     await monthlySirService.applyUpload(caller);
 

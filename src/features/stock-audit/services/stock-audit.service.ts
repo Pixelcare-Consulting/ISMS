@@ -3,8 +3,11 @@ import type { StockCountSessionStatus } from "@prisma/client";
 import { auditService } from "@/features/audit/services/audit.service";
 import { aorService } from "@/features/aors/services/aor.service";
 import { reasonStatusRepository } from "@/features/reason-status/repositories/reason-status.repository";
+import { isPcountExcludedStatus } from "@/features/monthly-sir/constants/pcount-excluded-status";
 import { pcountDisplayRemark } from "@/features/monthly-sir/constants/pcount-upload";
+import { IN_TRANSIT_STATUS } from "@/features/stock-audit/lib/in-transit-line";
 import { investigationNotesText, recountResult } from "@/features/stock-audit/lib/recount-result";
+import { RESERVED_STATUS } from "@/features/stock-audit/lib/reserved-line";
 import { stockAuditRepository } from "@/features/stock-audit/repositories/stock-audit.repository";
 import type {
   StockCountListSort,
@@ -61,7 +64,7 @@ async function findInventorySystemCode(tenantId: string, raw: string) {
   return reasonStatusRepository.findCodeId(tenantId, "inventory_system", upper);
 }
 
-/** Known P-Count code for a missing expected line. Undefined when a status is not required. */
+/** Known P-Count code for a missing or mismatched line. Undefined when a status is not required. */
 async function countedStatusForRecount(
   tenantId: string,
   line: {
@@ -82,7 +85,7 @@ async function countedStatusForRecount(
 
   const raw = countedStatusCode?.trim() ?? "";
   if (!raw) {
-    throw new Error("Choose an inventory status before recounting this missing serial.");
+    throw new Error("Choose an inventory status before recounting this serial.");
   }
 
   const known = await findInventorySystemCode(tenantId, raw);
@@ -400,8 +403,11 @@ export const stockAuditService = {
         branchId: session.branchId,
         serialNumberId: serial.id,
       },
-      select: { id: true, statusCodeId: true },
+      select: { id: true, statusCodeId: true, statusCode: { select: { code: true } } },
     });
+    // Sold and pulled-out units are not listed in the count. Scanning one records it, but it
+    // is still on this branch's books, so it is not a surplus variance.
+    const excluded = isPcountExcludedStatus(branchInv?.statusCode.code);
 
     const line = await stockAuditRepository.createLine({
       sessionId,
@@ -409,24 +415,24 @@ export const stockAuditService = {
       serialNumberId: serial.id,
       modelId: serial.modelId,
       systemStatusCodeId: branchInv?.statusCodeId ?? stkCode.id,
-      expectedInCount: false,
+      expectedInCount: excluded,
       status: "counted",
       countedAt: new Date(),
       countedById: userId,
-      notes: "Unexpected serial scanned during count",
+      notes: excluded ? null : "Unexpected serial scanned during count",
     });
 
     await auditService.log({
       tenantId,
       userId,
-      action: "stock_count.surplus_scanned",
+      action: excluded ? "stock_count.line_scanned" : "stock_count.surplus_scanned",
       entityType: "StockCountLine",
       entityId: line.id,
       metadata: { sessionId, sessionNo: session.sessionNo, serialNo: serial.serialNo },
     });
 
     return {
-      kind: "surplus",
+      kind: excluded ? "counted" : "surplus",
       lineId: line.id,
       serialNo: serial.serialNo,
       countedStatusCode: line.countedStatusCode,
@@ -483,6 +489,7 @@ export const stockAuditService = {
                 lineStatus: line.status,
                 varianceType: line.variance?.varianceType,
                 notes: line.notes,
+                countedStatusCode: line.countedStatusCode,
               }),
             ),
             // A mismatch names the status it was compared with at upload.
@@ -520,8 +527,9 @@ export const stockAuditService = {
   },
 
   /**
-   * Complete counting and generate missing + surplus variances. A unit still in transit
-   * (DIT) that was not counted is tagged DIT instead of missing. A recounted unit with a
+   * Complete counting and generate missing + surplus variances. A unit in transit (DIT) or
+   * reserved (RSV) that was not counted is tagged with that status instead of missing. One
+   * sold or pulled out since the count opened leaves the count. A recounted unit with a
    * P-Count status is not missing: it is compared again with its system status now.
    */
   async completeCounting(tenantId: string, userId: string, sessionId: string) {
@@ -538,9 +546,13 @@ export const stockAuditService = {
         Boolean(l.countedStatusCode?.trim()) &&
         session.recountedSerialNos.includes(l.serialNumber.serialNo),
     );
+    const recountedIds = new Set(recounted.map((l) => l.id));
+    const uncountedLines = session.lines.filter(
+      (l) => l.status === "pending" && l.expectedInCount && !recountedIds.has(l.id),
+    );
     const liveStatuses = await stockAuditRepository.findLiveLineStatuses(
       session.branchId,
-      recounted.map((l) => l.id),
+      [...recounted, ...uncountedLines].map((l) => l.id),
     );
     const recountedLines = recounted.map((l) => {
       const live = liveStatuses.get(l.id);
@@ -551,18 +563,18 @@ export const stockAuditService = {
         ...recountResult(l.countedStatusCode ?? "", live?.code ?? null),
       };
     });
-    const recountedIds = new Set(recounted.map((l) => l.id));
 
-    const uncountedLines = session.lines.filter(
-      (l) => l.status === "pending" && l.expectedInCount && !recountedIds.has(l.id),
-    );
-    const inTransitIds = new Set(
-      await stockAuditRepository.findInTransitLineIds(
-        session.branchId,
-        uncountedLines.map((l) => l.id),
-      ),
-    );
-    const missingLines = uncountedLines.filter((l) => !inTransitIds.has(l.id));
+    const inTransitIds: string[] = [];
+    const reservedIds: string[] = [];
+    const excludedIds: string[] = [];
+    const missingLines: typeof uncountedLines = [];
+    for (const line of uncountedLines) {
+      const code = liveStatuses.get(line.id)?.code;
+      if (code === IN_TRANSIT_STATUS) inTransitIds.push(line.id);
+      else if (code === RESERVED_STATUS) reservedIds.push(line.id);
+      else if (isPcountExcludedStatus(code)) excludedIds.push(line.id);
+      else missingLines.push(line);
+    }
     const surplusLines = session.lines.filter(
       (l) => l.status === "counted" && !l.expectedInCount,
     );
@@ -579,7 +591,7 @@ export const stockAuditService = {
       sessionId,
       missingLines.map((l) => l.id),
       surplusLines.map((l) => l.id),
-      [...inTransitIds],
+      { inTransitIds, reservedIds, excludedIds },
       nextStatus,
       recountedLines,
     );
@@ -594,7 +606,9 @@ export const stockAuditService = {
         sessionNo: session.sessionNo,
         missingCount: missingLines.length,
         surplusCount: surplusLines.length,
-        inTransitCount: inTransitIds.size,
+        inTransitCount: inTransitIds.length,
+        reservedCount: reservedIds.length,
+        excludedCount: excludedIds.length,
         recountedCount: recountedLines.length,
       },
     });

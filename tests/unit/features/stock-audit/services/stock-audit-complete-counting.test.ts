@@ -1,5 +1,4 @@
 const mockFindSession = jest.fn();
-const mockFindInTransit = jest.fn();
 const mockCompleteTx = jest.fn();
 const mockLive = jest.fn(async () => new Map());
 
@@ -15,7 +14,6 @@ jest.mock("@/features/reason-status/repositories/reason-status.repository", () =
 jest.mock("@/features/stock-audit/repositories/stock-audit.repository", () => ({
   stockAuditRepository: {
     findSessionById: (...args: unknown[]) => mockFindSession(...args),
-    findInTransitLineIds: (...args: unknown[]) => mockFindInTransit(...args),
     findLiveLineStatuses: (...args: unknown[]) => mockLive(...(args as [])),
     completeCountingTx: (...args: unknown[]) => mockCompleteTx(...args),
   },
@@ -33,24 +31,51 @@ const session = (lineIds: string[]) => ({
   lines: lineIds.map((id) => ({ id, status: "pending", expectedInCount: true })),
 });
 
-describe("stockAuditService.completeCounting with in-transit units", () => {
+const none = { inTransitIds: [], reservedIds: [], excludedIds: [] };
+const live = (codes: Record<string, string>) =>
+  new Map(Object.entries(codes).map(([lineId, code]) => [lineId, { id: `id-${code}`, code }]));
+
+describe("stockAuditService.completeCounting with units that are not missing", () => {
   beforeEach(() => jest.clearAllMocks());
 
   it("tags uncounted DIT units instead of opening missing variances", async () => {
     mockFindSession.mockResolvedValue(session(["stk", "dit"]));
-    mockFindInTransit.mockResolvedValue(["dit"]);
+    mockLive.mockResolvedValueOnce(live({ stk: "STK", dit: "DIT" }));
     await stockAuditService.completeCounting("t1", "u1", "s1");
-    expect(mockFindInTransit).toHaveBeenCalledWith("b1", ["stk", "dit"]);
+    expect(mockLive).toHaveBeenCalledWith("b1", ["stk", "dit"]);
     expect(mockCompleteTx).toHaveBeenCalledWith(
-      "t1", "s1", ["stk"], [], ["dit"], "variances_under_investigation", [],
+      "t1", "s1", ["stk"], [], { ...none, inTransitIds: ["dit"] }, "variances_under_investigation", [],
     );
   });
 
   it("finishes with no variances when only DIT units were not counted", async () => {
     mockFindSession.mockResolvedValue(session(["dit"]));
-    mockFindInTransit.mockResolvedValue(["dit"]);
+    mockLive.mockResolvedValueOnce(live({ dit: "DIT" }));
     await stockAuditService.completeCounting("t1", "u1", "s1");
-    expect(mockCompleteTx).toHaveBeenCalledWith("t1", "s1", [], [], ["dit"], "counting_complete", []);
+    expect(mockCompleteTx).toHaveBeenCalledWith(
+      "t1", "s1", [], [], { ...none, inTransitIds: ["dit"] }, "counting_complete", [],
+    );
+  });
+
+  it("tags RSV units and drops sold and pulled-out units, with no variances", async () => {
+    mockFindSession.mockResolvedValue(session(["rsv", "sld", "ofs", "fpo", "po"]));
+    mockLive.mockResolvedValueOnce(
+      live({ rsv: "RSV", sld: "SLD", ofs: "OFS", fpo: "FPO", po: "PO" }),
+    );
+    await stockAuditService.completeCounting("t1", "u1", "s1");
+    expect(mockCompleteTx).toHaveBeenCalledWith(
+      "t1", "s1", [], [],
+      { inTransitIds: [], reservedIds: ["rsv"], excludedIds: ["sld", "ofs", "fpo", "po"] },
+      "counting_complete", [],
+    );
+  });
+
+  it("still reports a unit that left the branch as missing", async () => {
+    mockFindSession.mockResolvedValue(session(["gone"]));
+    await stockAuditService.completeCounting("t1", "u1", "s1");
+    expect(mockCompleteTx).toHaveBeenCalledWith(
+      "t1", "s1", ["gone"], [], none, "variances_under_investigation", [],
+    );
   });
 });
 
@@ -75,10 +100,9 @@ describe("stockAuditService.completeCounting after a recount", () => {
     "matches a %s unit whose system status was changed to the counted one",
     async (status) => {
       mockFindSession.mockResolvedValue(recountedSession(status));
-      mockFindInTransit.mockResolvedValue([]);
       mockLive.mockResolvedValueOnce(new Map([["l1", { id: "id-du", code: "DU" }]]));
       await stockAuditService.completeCounting("t1", "u1", "s1");
-      expect(mockCompleteTx).toHaveBeenCalledWith("t1", "s1", [], [], [], "counting_complete", [
+      expect(mockCompleteTx).toHaveBeenCalledWith("t1", "s1", [], [], none, "counting_complete", [
         {
           lineId: "l1",
           systemStatusCodeId: "id-du",
@@ -92,11 +116,10 @@ describe("stockAuditService.completeCounting after a recount", () => {
 
   it("opens a status mismatch again, not missing, when the system status still differs", async () => {
     mockFindSession.mockResolvedValue(recountedSession("pending"));
-    mockFindInTransit.mockResolvedValue([]);
     mockLive.mockResolvedValueOnce(new Map([["l1", { id: "id-stk", code: "STK" }]]));
     await stockAuditService.completeCounting("t1", "u1", "s1");
     expect(mockCompleteTx).toHaveBeenCalledWith(
-      "t1", "s1", [], [], [], "variances_under_investigation",
+      "t1", "s1", [], [], none, "variances_under_investigation",
       [
         expect.objectContaining({
           remark: "IN FILE NOT IN DU",

@@ -1,4 +1,5 @@
 import { isInTransitLine } from "@/features/stock-audit/lib/in-transit-line";
+import { isReservedLine } from "@/features/stock-audit/lib/reserved-line";
 import {
   emptyPcountReportMessage,
   PCOUNT_SUMMARY_WIDTHS,
@@ -65,6 +66,7 @@ export const pcountReportService = {
         counted: line.lineCountedAt != null,
         hasVariance: line.hasVariance,
         inTransit: isInTransitLine({ status: line.lineStatus, notes: line.notes }),
+        reserved: isReservedLine({ status: line.lineStatus, notes: line.notes }),
       })),
     }));
     const totals = pcountTotals(summarySessions);

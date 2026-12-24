@@ -56,6 +56,8 @@ yarn-error.log*
 !/scripts/report-step-permissions.ts
 !/scripts/in-transit-variances.ts
 !/scripts/cleanup-in-transit-variances.ts
+!/scripts/set-aside-variances.ts
+!/scripts/cleanup-set-aside-variances.ts
 !/scripts/restore-pcount-missing-units.ts
 .scripts/
 .scripts/*

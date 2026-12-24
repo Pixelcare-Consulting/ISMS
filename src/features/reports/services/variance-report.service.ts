@@ -8,6 +8,7 @@ import { closedCountAtFilter } from "@/features/reports/lib/variance-report-filt
 import type { ReportInstantRange } from "@/features/reports/lib/workbook-report-math";
 import { buildTableWorkbook, type WorkbookCell } from "@/features/reports/utils/workbook-report.workbook";
 import { isInTransitRemark } from "@/features/stock-audit/lib/in-transit-line";
+import { isReservedLine, RESERVED_VARIANCE_REMARK } from "@/features/stock-audit/lib/reserved-line";
 import { prisma } from "@/lib/database/client";
 
 export const VARIANCE_WIDTHS = [36, 22, 28, 12, 14, 18, 28, 28, 24, 18];
@@ -234,6 +235,7 @@ function lineRemark(line: CountLine): string {
     lineStatus: line.lineStatus,
     varianceType: line.varianceType,
     notes: line.notes,
+    countedStatusCode: line.countedStatusCode,
   });
 }
 
@@ -282,7 +284,9 @@ export async function discrepancyRows(tenantId: string, lines: CountLine[]): Pro
       ageingDays: reportAgeingDays(anchor, line.countedAt),
       status: statuses.get(line.systemStatusCodeId) ?? "",
       statusUponCount: line.countedStatusCode?.trim() ?? "",
-      remarks: line.notes?.trim() ?? "",
+      remarks: isReservedLine({ status: line.lineStatus, notes: line.notes })
+        ? RESERVED_VARIANCE_REMARK
+        : line.notes?.trim() ?? "",
       accountingRemarks: line.investigationNotes?.trim() ?? "",
       isVariance: lineRemark(line),
       drDate: reportDate(delivery?.deliveryDate),

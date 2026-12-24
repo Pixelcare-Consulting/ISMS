@@ -68,6 +68,44 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.123.2",
+    date: "2026-12-24",
+    releasedAt: "2026-12-24T12:55:00+08:00",
+    title: "P-Count: reserved units stay RSV, and sold or pulled-out units are left out",
+    highlights: [
+      "Reserved (RSV) units are no longer variances in a P-Count.",
+      "Sold and pulled-out units are no longer part of the P-Count session.",
+      "Recounting a status mismatch lets you change the P-Count status.",
+    ],
+    changes: [
+      {
+        type: "improvement",
+        description:
+          "P-Count variance report: Recount on a status mismatch now asks for the P-Count status, the same as for a missing unit. It starts on the status that was counted, so you can keep it or pick another. The unit's inventory status does not change.",
+      },
+      {
+        type: "improvement",
+        description:
+          "P-Count variance report: REMARKS shows Waiting Resolution for reserved (RSV) units instead of missing or status mismatch.",
+      },
+      {
+        type: "fix",
+        description:
+          "P-Count session: a reserved unit now shows RSV, the same way an in-transit unit shows DIT. It is not a variance when it was not counted, or when the file lists it with another status such as DEF. The status filter has an RSV choice.",
+      },
+      {
+        type: "fix",
+        description:
+          "P-Count session: units that are sold (SLD, OFS), for pull-out (FPO) or pulled out (PO) are no longer listed, so they are not reported as missing. A unit sold or pulled out while the count is open leaves the count when it is completed. If the upload file lists one of these units with a different status, it still shows as a status mismatch.",
+      },
+      {
+        type: "improvement",
+        description:
+          "P-Count: administrators can run a cleanup that removes the old RSV, SLD, OFS, FPO and PO variances from counts that are completed but not closed. Variances that were already rejected or closed stay as they are.",
+      },
+    ],
+  },
+  {
     version: "0.123.1",
     date: "2026-12-24",
     releasedAt: "2026-12-24T10:20:00+08:00",

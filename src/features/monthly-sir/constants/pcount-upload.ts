@@ -1,5 +1,6 @@
 import { MONTHLY_SIR_VARIANCE_LABELS } from "@/features/monthly-sir/constants/monthly-sir";
 import { IN_TRANSIT_STATUS, isInTransitLine } from "@/features/stock-audit/lib/in-transit-line";
+import { isReservedLine, RESERVED_STATUS } from "@/features/stock-audit/lib/reserved-line";
 
 const LEGACY_MATCHED_REMARK = /^P-COUNT:\s*(STK|DEF|DU)$/i;
 const LEGACY_VARIANCE_REMARK = /^P-COUNT:\s*VAR$/i;
@@ -95,9 +96,16 @@ export function pcountDisplayRemark(input: {
   lineStatus: string;
   varianceType?: string | null;
   notes?: string | null;
+  countedStatusCode?: string | null;
 }): string {
   const notes = input.notes?.trim() ?? "";
   if (isInTransitLine({ status: input.lineStatus, notes })) return IN_TRANSIT_STATUS;
+  if (isReservedLine({ status: input.lineStatus, notes })) {
+    const fileStatus = uploadedPcountStatusText(input.countedStatusCode);
+    return fileStatus && input.lineStatus === "counted"
+      ? `IN FILE NOT IN ${fileStatus}`
+      : pcountMissingRemark(RESERVED_STATUS);
+  }
   if (STATUS_SPECIFIC_REMARK.test(notes) || CANONICAL_REMARKS.has(notes)) {
     return notes;
   }

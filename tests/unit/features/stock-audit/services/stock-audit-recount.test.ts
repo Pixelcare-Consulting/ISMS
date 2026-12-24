@@ -8,6 +8,11 @@ jest.mock("@/lib/database/client", () => ({
 jest.mock("@/features/audit/services/audit.service", () => ({
   auditService: { log: jest.fn() },
 }));
+jest.mock("@/features/reason-status/repositories/reason-status.repository", () => ({
+  reasonStatusRepository: {
+    findCodeId: jest.fn(async (_tenant: string, _group: string, code: string) => ({ id: code, code })),
+  },
+}));
 jest.mock("@/features/stock-audit/repositories/stock-audit.repository", () => ({
   stockAuditRepository: {
     findSessionById: jest.fn(),
@@ -73,15 +78,15 @@ describe("recountLine", () => {
       serialNumber: { id: "s1", serialNo: "SN-1" },
     };
     repo.findLine.mockResolvedValueOnce(line as never);
-    await stockAuditService.recountLine("tenant-1", "user-1", "session-1", "line-1");
-    expect(repo.clearLineCounted).toHaveBeenLastCalledWith("line-1", undefined, {
+    await stockAuditService.recountLine("tenant-1", "user-1", "session-1", "line-1", "DU");
+    expect(repo.clearLineCounted).toHaveBeenLastCalledWith("line-1", "DU", {
       recountedFromRemark: "IN FILE NOT IN DU",
       recountedFromStatus: "STK",
     });
 
     repo.findLine.mockResolvedValueOnce({ ...line, recountedFromRemark: "IN FILE NOT IN DU" } as never);
-    await stockAuditService.recountLine("tenant-1", "user-1", "session-1", "line-1");
-    expect(repo.clearLineCounted).toHaveBeenLastCalledWith("line-1", undefined, undefined);
+    await stockAuditService.recountLine("tenant-1", "user-1", "session-1", "line-1", "DU");
+    expect(repo.clearLineCounted).toHaveBeenLastCalledWith("line-1", "DU", undefined);
   });
 
   it("moves investigation notes to the line, since the recount deletes the variance", async () => {
@@ -105,9 +110,9 @@ describe("recountLine", () => {
       serialNumber: { id: "s1", serialNo: "SN-1" },
     };
     repo.findLine.mockResolvedValueOnce(line as never);
-    await stockAuditService.recountLine("tenant-1", "user-1", "session-1", "line-1");
+    await stockAuditService.recountLine("tenant-1", "user-1", "session-1", "line-1", "DU");
     const first = "IN FILE NOT IN DU (notes: asked the promodiser)";
-    expect(repo.clearLineCounted).toHaveBeenLastCalledWith("line-1", undefined, {
+    expect(repo.clearLineCounted).toHaveBeenLastCalledWith("line-1", "DU", {
       recountedFromRemark: first,
       recountedFromStatus: "STK",
     });
@@ -118,9 +123,40 @@ describe("recountLine", () => {
       recountedFromStatus: "STK",
       variance: { ...line.variance, investigationNotes: "second check" },
     } as never);
-    await stockAuditService.recountLine("tenant-1", "user-1", "session-1", "line-1");
-    expect(repo.clearLineCounted).toHaveBeenLastCalledWith("line-1", undefined, {
+    await stockAuditService.recountLine("tenant-1", "user-1", "session-1", "line-1", "DU");
+    expect(repo.clearLineCounted).toHaveBeenLastCalledWith("line-1", "DU", {
       recountedFromRemark: `${first} (notes: second check)`,
+      recountedFromStatus: "STK",
+    });
+  });
+
+  it("saves a new P-Count status for a status mismatch, and asks for one when it is left out", async () => {
+    setup(true, []);
+    repo.findLine.mockResolvedValue({
+      id: "line-1",
+      expectedInCount: true,
+      status: "variance",
+      countedStatusCode: "DEF",
+      notes: "IN FILE NOT IN DEF",
+      systemStatusCodeId: "id-stk",
+      recountedFromRemark: null,
+      recountedFromStatus: null,
+      variance: {
+        id: "v1",
+        varianceType: "status_mismatch",
+        status: "open",
+        description: "System STK; P-COUNT DEF",
+      },
+      serialNumber: { id: "s1", serialNo: "SN-1" },
+    } as never);
+    await expect(
+      stockAuditService.recountLine("tenant-1", "user-1", "session-1", "line-1"),
+    ).rejects.toThrow("Choose an inventory status");
+    expect(repo.deleteVariance).not.toHaveBeenCalled();
+
+    await stockAuditService.recountLine("tenant-1", "user-1", "session-1", "line-1", "STK");
+    expect(repo.clearLineCounted).toHaveBeenCalledWith("line-1", "STK", {
+      recountedFromRemark: "IN FILE NOT IN DEF",
       recountedFromStatus: "STK",
     });
   });

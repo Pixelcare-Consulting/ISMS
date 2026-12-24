@@ -20,6 +20,11 @@ import {
 } from "@/features/monthly-sir/constants/pcount-upload";
 import { IN_TRANSIT_STATUS, isInTransitRemark } from "@/features/stock-audit/lib/in-transit-line";
 import {
+  isReservedLine,
+  RESERVED_STATUS,
+  RESERVED_VARIANCE_REMARK,
+} from "@/features/stock-audit/lib/reserved-line";
+import {
   investigationNotesText,
   recountHistoryText,
 } from "@/features/stock-audit/lib/recount-result";
@@ -163,7 +168,15 @@ function shortVarianceRemark(input: {
   atBranch: boolean;
   liveStatus: string;
   fileStatus: string;
+  /** The count set this unit aside as reserved, even if its status changed since. */
+  reservedLine?: boolean;
 }): string {
+  if (
+    (input.liveStatus === RESERVED_STATUS || input.reservedLine) &&
+    !isMatchedVarianceLabel(input.remark)
+  ) {
+    return RESERVED_VARIANCE_REMARK;
+  }
   if (input.varianceType === "missing") return "missing";
   if (input.varianceType === "surplus") return "surplus";
   if (input.varianceType === "status_mismatch") return "status mismatch";
@@ -950,6 +963,9 @@ export async function buildMonthlySirVarianceWorkbook(input: {
           atBranch,
           liveStatus,
           fileStatus,
+          reservedLine: line
+            ? isReservedLine({ status: line.status, notes: line.notes ?? null })
+            : false,
         }),
         recountHistoryText({
           fromRemark: line?.recountedFromRemark,
