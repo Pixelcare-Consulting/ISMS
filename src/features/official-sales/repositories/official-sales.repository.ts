@@ -537,6 +537,7 @@ export const officialSalesRepository = {
         serialNumberId,
         receivedAt: null,
         rejectedAt: null,
+        redeliveryDeliveryId: null,
         pullout: {
           tenantId,
           statusCode: {
