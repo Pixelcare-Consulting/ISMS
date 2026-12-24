@@ -8,12 +8,14 @@ import { OrderAttachmentReview } from "@/app/(app)/orders/_components/order-atta
 import {
   defaultReviewBrandId,
   reviewBrandOptions,
+  RailField,
   SupplyPlanningRail,
 } from "@/app/(app)/orders/_components/supply-planning-rail";
 import {
   OrderWorksheet,
   SupplyPlanningFigures,
 } from "@/app/(app)/orders/_components/order-worksheet";
+import { useOrderSourceWarehouses } from "@/app/(app)/orders/_components/use-order-source-warehouses";
 import { useOrderWorksheet } from "@/app/(app)/orders/_components/use-order-worksheet";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,6 +38,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Textarea } from "@/components/ui/textarea";
 import { OrderStatusBadge } from "@/features/orders/components/order-status-badge";
 import { BRANCH_ORDER_TYPE_LABELS } from "@/features/orders/constants/order-status";
@@ -107,8 +110,23 @@ interface OrderWorkflowDialogProps {
     deliveryDueDate?: string;
     expectedUpdatedAt?: string;
     reviewSnapshot?: OrderReviewSnapshot;
+    sourceWarehouseId?: string;
   }) => void;
   onReject: (comment?: string) => void;
+}
+
+/** "CODE · Name", with a Default badge on the branch's warehouse from master data. */
+function sourceWarehouseOption(
+  warehouse: { id: string; code: string; name: string },
+  branchDefaultId: string | null,
+) {
+  const isDefault = warehouse.id === branchDefaultId;
+  return {
+    id: warehouse.id,
+    label: `${warehouse.code} · ${warehouse.name}`,
+    badge: isDefault ? "Default" : undefined,
+    description: isDefault ? "Branch warehouse in master data" : undefined,
+  };
 }
 
 function toIso(value: string | Date | null | undefined): string | undefined {
@@ -202,6 +220,15 @@ export function OrderWorkflowDialog({
   }
 
   const isSpFinalStep = isSupplyPlanningApprovalStep(status, orderType);
+  const sourceWarehouses = useOrderSourceWarehouses({ enabled: open && isSpFinalStep, orderId });
+  // null = untouched: the branch's source warehouse from master data.
+  const [sourceWarehouseChoice, setSourceWarehouseChoice] = useState<string | null>(null);
+  const [sourceForOrderId, setSourceForOrderId] = useState<string | null>(null);
+  if (sourceForOrderId !== orderId) {
+    setSourceForOrderId(orderId);
+    setSourceWarehouseChoice(null);
+  }
+  const sourceWarehouseId = sourceWarehouseChoice ?? sourceWarehouses.defaultId ?? "";
   const deliveryDueWarning = isSpFinalStep
     ? getDeliveryDueDateWarning(deliveryDueDate, deliverySchedule)
     : null;
@@ -255,6 +282,7 @@ export function OrderWorkflowDialog({
       deliveryDueDate: isSpFinalStep && deliveryDueDate ? deliveryDueDate : undefined,
       expectedUpdatedAt: toIso(updatedAt),
       reviewSnapshot,
+      sourceWarehouseId: isSpFinalStep && sourceWarehouseId ? sourceWarehouseId : undefined,
     });
   }
 
@@ -331,7 +359,35 @@ export function OrderWorkflowDialog({
                   onBrandIdChange={setBrandId}
                   brandLocked={orderBrandId !== null}
                   frequencyCode={worksheet.payload?.deliveryFrequencyCode ?? null}
-                  targetDiiDays={planningFigures?.targetDiiDays ?? null}
+                  sourceWarehouse={
+                    <RailField
+                      label="Source warehouse"
+                      htmlFor="review-source-warehouse"
+                      hint={
+                        sourceWarehouses.error ? (
+                          <span className="text-destructive">{sourceWarehouses.error}</span>
+                        ) : (
+                          "Defaults to the branch's warehouse in master data."
+                        )
+                      }
+                    >
+                      <SearchableSelect
+                        id="review-source-warehouse"
+                        ariaLabel="Source warehouse"
+                        className="w-full"
+                        popoverClassName="z-[100]"
+                        options={sourceWarehouses.options.map((warehouse) =>
+                          sourceWarehouseOption(warehouse, sourceWarehouses.branchDefaultId),
+                        )}
+                        value={sourceWarehouseId}
+                        onChange={(id) => setSourceWarehouseChoice(id)}
+                        disabled={pending || sourceWarehouses.loading || sourceWarehouses.options.length === 0}
+                        placeholder={sourceWarehouses.loading ? "Loading…" : "Branch default"}
+                        searchPlaceholder="Search warehouses…"
+                        emptyMessage="No warehouses."
+                      />
+                    </RailField>
+                  }
                 />
               ) : (
                 <>

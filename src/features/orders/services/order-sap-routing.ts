@@ -31,6 +31,15 @@ export interface OrderSapRoutingInput {
   orderModeOfPayment?: { name: string; kind: "CONSIGNMENT" | "OUTRIGHT" | null } | null;
   /** CardCode stored on the order at final approval. Read only after approval. */
   storedCardCode?: string | null;
+  /** Source warehouse Supply Planning picked for this order. Wins over the branch's. */
+  orderSourceWarehouse?: { id: string; code: string } | null;
+}
+
+/** Order's own pick, else the branch's primary warehouse, else the main warehouse. */
+export function orderSourceWarehouse(
+  input: Pick<OrderSapRoutingInput, "branch" | "mainWarehouse" | "orderSourceWarehouse">,
+): { id: string; code: string } | null {
+  return input.orderSourceWarehouse ?? input.branch.primaryWarehouse ?? input.mainWarehouse;
 }
 
 const block = (error: string): OrderSapRouting => ({ ok: false, error });
@@ -51,7 +60,7 @@ const noSourceWarehouse = (branch: { name: string }) =>
  * BP Code and needs no dealer. Pure: used at final approval and again in the SAP job.
  */
 export function resolveOrderSapRouting(input: OrderSapRoutingInput): OrderSapRouting {
-  const { branch, mainWarehouse, dealer } = input;
+  const { branch, dealer } = input;
 
   const mop = input.orderModeOfPayment ?? dealer?.modeOfPayment ?? null;
   if (!mop) {
@@ -74,7 +83,7 @@ export function resolveOrderSapRouting(input: OrderSapRoutingInput): OrderSapRou
   if (mop.kind === "OUTRIGHT" && !branch.bpCode) {
     return block(noBranchBpCode(branch));
   }
-  const source = branch.primaryWarehouse ?? mainWarehouse;
+  const source = orderSourceWarehouse(input);
   if (!source) {
     return block(noSourceWarehouse(branch));
   }
@@ -103,14 +112,14 @@ export function resolveStoredOrderSapPlaces(
   docType: OrderSapDocType,
   input: OrderSapRoutingInput,
 ): OrderSapPlaces {
-  const { branch, mainWarehouse } = input;
+  const { branch } = input;
   if (!branch.sapCode) return { ok: false, error: noBranchSapCode(branch) };
   let cardCode: string | null = null;
   if (docType === "SO") {
     cardCode = input.storedCardCode || branch.bpCode;
     if (!cardCode) return { ok: false, error: noBranchBpCode(branch) };
   }
-  const source = branch.primaryWarehouse ?? mainWarehouse;
+  const source = orderSourceWarehouse(input);
   if (!source) return { ok: false, error: noSourceWarehouse(branch) };
   return {
     ok: true,

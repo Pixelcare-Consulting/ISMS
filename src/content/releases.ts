@@ -68,6 +68,105 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.123.1",
+    date: "2026-12-24",
+    releasedAt: "2026-12-24T10:20:00+08:00",
+    title: "Official Sales takes in-transit units, and fixes for the ATR hotline and P-Count upload buttons",
+    highlights: [
+      "Official Sales can report a sale for a unit that is still in transit (DIT).",
+      "The ATR prints the telephone number when no hotline is listed.",
+      "Each Upload P-COUNT button now shows only with its own checkbox.",
+    ],
+    changes: [
+      {
+        type: "fix",
+        description:
+          "Official Sales import: an ADD for an in-transit (DIT) unit now goes through. The unit is accepted into the branch and marked sold, and its history shows \"Accepted by Official Sales import\". A unit that is on a transfer, a reject request or a sent pull-out is still blocked.",
+      },
+      {
+        type: "fix",
+        description:
+          "ATR: when the company header in Company Settings lists no hotline, the customer service line now prints the telephone number instead of leaving the number out. The fax number is never used.",
+      },
+      {
+        type: "fix",
+        description:
+          "Monthly SIR: Upload P-COUNT (Scheduled) and (Not Scheduled) each need their own checkbox. Manage inventory or access to all branches no longer adds a button the role does not have.",
+      },
+      {
+        type: "fix",
+        description:
+          "Sign-in: the welcome message no longer appears when a sign-in attempt sends you back to the sign-in page.",
+      },
+    ],
+  },
+  {
+    version: "0.123.0",
+    date: "2026-12-23",
+    releasedAt: "2026-12-23T18:00:00+08:00",
+    title: "Source warehouse for Supply Planning, Series view, and weekly Market Survey reminders",
+    highlights: [
+      "Supply Planning can pick the source warehouse when approving an order.",
+      "The order sheet has a Series view next to the Model view.",
+      "PS get a reminder when no Market Survey was logged for the week.",
+      "The Sales dashboard can show the previous month.",
+      "Supply Planning can approve and place orders during the company lock time.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Orders: switch the order sheet between Model and Series. Series view puts the models of each series together under a heading with its model count and quantity. You still enter quantities per model.",
+      },
+      {
+        type: "feature",
+        description:
+          "Orders: Supply Planning's review has a Source warehouse list. It starts on the branch's warehouse from master data, marked with a Default badge, and SP can pick another warehouse before approving. The order ships from that warehouse. It takes the place of the Target DII line under Delivery frequency; Target DII stays beside Computed DII.",
+      },
+      {
+        type: "feature",
+        description:
+          "Market Survey: from Friday 9:00 AM, a PS who has not logged a Market Survey since Monday gets a notice in the bell at the top of the page. It opens Market Survey and goes away when the new week starts.",
+      },
+      {
+        type: "feature",
+        description:
+          "Sales dashboard: switch between Current month and Previous month, so last month's sales, amount and top branches and models stay in reach after Day 1.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Pages, including Branch Inventory, load faster for admins and Supply Planning, most of all when many people are signed in.",
+      },
+      {
+        type: "fix",
+        description:
+          "Supply Planning review: each row of the model list now lines up across the columns, Suggested qty fits on one line, and Brand and Source warehouse are labelled like the other order details.",
+      },
+      {
+        type: "fix",
+        description:
+          "Ordering Policy: locked days and the daily lock time no longer stop Supply Planning. SP can edit, approve and place Special orders at any time. The locks still apply to everyone else, and branch ordering days still apply.",
+      },
+    ],
+  },
+  {
+    version: "0.122.11",
+    date: "2026-12-23",
+    releasedAt: "2026-12-23T12:00:00+08:00",
+    title: "Sold and pulled-out units are no longer missing in P-Count",
+    highlights: [
+      "Sold and pulled-out units no longer show as missing on the P-Count variance sheet or the final template.",
+    ],
+    changes: [
+      {
+        type: "fix",
+        description:
+          "P-Count: units the system shows as sold (OFS, SLD), pulled out (PO) or for pull-out (FPO) are left out of the variance sheet and the final download template when they were not counted, so they are no longer reported as missing.",
+      },
+    ],
+  },
+  {
     version: "0.122.10",
     date: "2026-12-22",
     releasedAt: "2026-12-22T17:55:00+08:00",

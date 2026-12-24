@@ -447,6 +447,7 @@ export const planogramRepository = {
             cbm: true,
             brandId: true,
             brand: { select: { id: true, name: true } },
+            series: { select: { name: true } },
             priceLists: {
               select: {
                 amount: true,

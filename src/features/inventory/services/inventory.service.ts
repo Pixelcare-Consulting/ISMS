@@ -194,8 +194,7 @@ async function resolveBranchIds(
   isUnrestricted: boolean,
 ): Promise<string[]> {
   if (isUnrestricted) {
-    const branches = await branchRepository.listByTenant(tenantId);
-    return branches.map((b) => b.id);
+    return branchRepository.listIdsByTenant(tenantId);
   }
   return aorService.getBranchIdsForUser(tenantId, userId);
 }

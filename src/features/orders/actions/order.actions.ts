@@ -39,7 +39,10 @@ import {
   orderPermissionCandidates,
   orderTypeAccessPermissions,
 } from "@/features/orders/constants/order-permissions";
-import { orderStepPermission } from "@/features/orders/constants/order-step-permissions";
+import {
+  bypassesCompanyOrderLocks,
+  orderStepPermission,
+} from "@/features/orders/constants/order-step-permissions";
 import {
   manualSpecialHistoryScopes,
   manualSpecialQueueScopes,
@@ -392,6 +395,7 @@ export async function checkOrderWindowAction(branchId: string, orderType: Branch
   const reason = checkOrderingAllowed({
     action: "create",
     orderType,
+    bypassCompanyLocks: bypassesCompanyOrderLocks(session.user.permissions),
     policy,
     branchName: ctx?.name,
     schedule: ctx?.deliveryScheduleConfig
@@ -497,6 +501,7 @@ export async function createOrderAction(input: {
       additionalItemOnSheet: canCreateSpecial && input.additionalItemOnSheet === true,
       hasFullAccess: hasFullOrderAccess(session.user.permissions),
       canCreateManual: hasOrderPermission(session.user.permissions, "manual", "create"),
+      bypassCompanyLocks: bypassesCompanyOrderLocks(session.user.permissions),
     });
     revalidateOrderPaths(input.orderType);
     if (order.orderType !== input.orderType) revalidateOrderPaths(order.orderType);
@@ -633,6 +638,7 @@ export async function updateOrderAction(
       details: editedOrderLines(input.details, canCreateSpecial),
       additionalItemOnSheet: canCreateSpecial && input.additionalItemOnSheet === true,
       allowOverMaxQty: canEditPastMaxQty({ status: existing.status, canCreateSpecial }),
+      bypassCompanyLocks: bypassesCompanyOrderLocks(session.user.permissions),
     });
     revalidateOrderPaths(existing.orderType);
     if (updated.orderType !== existing.orderType) revalidateOrderPaths(updated.orderType);
@@ -654,6 +660,7 @@ export async function submitDraftOrderAction(orderId: string) {
   try {
     await orderService.submitDraft(session.user.tenantId, session.user.id, orderId, {
       hasFullAccess: hasFullOrderAccess(session.user.permissions),
+      bypassCompanyLocks: bypassesCompanyOrderLocks(session.user.permissions),
     });
     revalidateOrderPaths(existing.orderType);
     return { success: true as const };
@@ -709,6 +716,24 @@ export async function adminBulkCancelOrdersAction(orderIds: string[]) {
   }
 }
 
+/** Source warehouse choices for the Supply Planning approver of this order. */
+export async function listOrderSourceWarehousesAction(orderId: string) {
+  const session = await requireAuth();
+  const existing = await orderRepository.findById(session.user.tenantId, orderId);
+  if (!existing) return { error: "Order not found" };
+  if (!canApproveOrder(existing.status, existing.orderType, session.user.permissions)) {
+    return { error: "You are not allowed to approve this order at its current step." };
+  }
+  try {
+    return {
+      success: true as const,
+      ...(await orderService.getSourceWarehouseChoices(session.user.tenantId, orderId)),
+    };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Failed to load source warehouses" };
+  }
+}
+
 export async function approveOrderAction(
   orderId: string,
   input?: {
@@ -717,6 +742,7 @@ export async function approveOrderAction(
     deliveryDueDate?: string;
     expectedUpdatedAt?: string;
     reviewSnapshot?: Prisma.InputJsonValue | null;
+    sourceWarehouseId?: string | null;
   },
 ) {
   const session = await requireAuth();
@@ -744,6 +770,7 @@ export async function approveOrderAction(
               : undefined,
             expectedUpdatedAt: input.expectedUpdatedAt,
             reviewSnapshot: input.reviewSnapshot,
+            sourceWarehouseId: input.sourceWarehouseId,
           }
         : undefined,
     );

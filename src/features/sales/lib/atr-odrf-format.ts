@@ -83,13 +83,20 @@ export function personWithEmail(name: string | null | undefined, email: string |
   return who || mail;
 }
 
-const HOTLINE_PATTERN = /hotline[^0-9(+]*([+(0-9][0-9()+\s-]{5,}[0-9])/i;
+const PHONE = String.raw`([+(0-9][0-9()+\s-]{5,}[0-9])`;
+/** In order of preference: a listed hotline, else the telephone number (never the fax). */
+const HOTLINE_PATTERNS = [
+  new RegExp(String.raw`hotline[^0-9(+]*${PHONE}`, "i"),
+  new RegExp(String.raw`\btel(?:ephone)?\b\.?\s*(?:no\b\.?|number)?[^a-z0-9(+]*${PHONE}`, "i"),
+];
 
-/** The customer service hotline from the Company Settings header lines, when one is listed. */
+/** The customer service hotline from the Company Settings header lines, when a number is listed. */
 export function hotlineFromLetterhead(lines: readonly string[]): string | null {
-  for (const line of lines) {
-    const match = HOTLINE_PATTERN.exec(line);
-    if (match?.[1]) return match[1].trim();
+  for (const pattern of HOTLINE_PATTERNS) {
+    for (const line of lines) {
+      const match = pattern.exec(line);
+      if (match?.[1]) return match[1].trim();
+    }
   }
   return null;
 }

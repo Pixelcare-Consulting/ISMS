@@ -64,6 +64,12 @@ describe("ATR / ODRF print text", () => {
     expect(
       hotlineFromLetterhead(["Lot 2 Block 1-A", "Tel. No.: (+632) 8875-5555 / Hotline (+632) 8835-6701"]),
     ).toBe("(+632) 8835-6701");
-    expect(hotlineFromLetterhead(["Tel. No.: (+632) 8875-5555 / Fax No.: (+632) 8835-6710"])).toBeNull();
+    expect(hotlineFromLetterhead(["Tel. No.: (+632) 8875-5555 / Fax No.: (+632) 8835-6710"])).toBe(
+      "(+632) 8875-5555"
+    );
+    expect(hotlineFromLetterhead(["Tel. No.: (+632) 8875-5555", "Hotline (+632) 8835-6701"])).toBe(
+      "(+632) 8835-6701"
+    );
+    expect(hotlineFromLetterhead(["Lot 2 Block 1-A", "Fax No.: (+632) 8835-6710"])).toBeNull();
   });
 });

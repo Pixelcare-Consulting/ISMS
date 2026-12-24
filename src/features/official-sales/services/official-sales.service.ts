@@ -360,14 +360,15 @@ export const officialSalesService = {
       };
     }
 
-    const [stkCodeId, sldCodeId, rsvCodeId, ofsCodeId] = await Promise.all([
+    const [stkCodeId, ditCodeId, sldCodeId, rsvCodeId, ofsCodeId] = await Promise.all([
       reasonStatusService.requireCodeId(tenantId, "inventory_system", "STK"),
+      reasonStatusService.requireCodeId(tenantId, "inventory_system", "DIT"),
       reasonStatusService.requireCodeId(tenantId, "inventory_system", "SLD"),
       reasonStatusService.requireCodeId(tenantId, "inventory_system", "RSV"),
       reasonStatusService.requireCodeId(tenantId, "inventory_system", "OFS"),
     ]);
 
-    const codes = { stkCodeId, sldCodeId, rsvCodeId, ofsCodeId };
+    const codes = { stkCodeId, ditCodeId, sldCodeId, rsvCodeId, ofsCodeId };
     // One memo for the whole batch: a dealer file repeats the same branches,
     // packages, brands and price lookups on nearly every row.
     const lookupCache = createOfficialSalesLookupCache();

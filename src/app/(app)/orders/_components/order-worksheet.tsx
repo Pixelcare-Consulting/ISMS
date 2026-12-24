@@ -62,6 +62,14 @@ import {
 } from "@/features/orders/lib/order-worksheet-metrics";
 import { displayModelName, offShelfPlanLabel } from "@/features/orders/lib/worksheet-model-display";
 import {
+  linesBySeries,
+  WORKSHEET_LINE_VIEWS,
+  worksheetSeriesLabel,
+  worksheetSeriesTotals,
+  type WorksheetLineView,
+  type WorksheetSeriesTotals,
+} from "@/features/orders/lib/worksheet-series-view";
+import {
   OFF_PLANOGRAM_SUGGESTION_REASON,
   type OrderAnalyticsBrand,
   type OrderWorksheetInventory,
@@ -197,6 +205,7 @@ export function OrderWorksheet({
 }: OrderWorksheetProps) {
   const [filter, setFilter] = useState<WorksheetLineFilter>(EMPTY_WORKSHEET_LINE_FILTER);
   const [page, setPage] = useState(1);
+  const [lineView, setLineView] = useState<WorksheetLineView>("model");
   const brandControlled = controlledBrandId !== undefined;
   const brandId = brandControlled ? controlledBrandId : filter.brandId;
   const appliedFilter = useMemo(
@@ -213,9 +222,19 @@ export function OrderWorksheet({
     () => projectWorksheetLines(lines, drafts, orderType, projectionMode),
     [lines, drafts, orderType, projectionMode],
   );
-  const visibleRows = useMemo(
+  const filteredRows = useMemo(
     () => visibleWorksheetLines(storedRows, appliedFilter),
     [appliedFilter, storedRows],
+  );
+  // Series view on the create sheet: the models of each series sit together.
+  const seriesView = mode === "create" && lineView === "series";
+  const visibleRows = useMemo(
+    () => (seriesView ? linesBySeries(filteredRows) : filteredRows),
+    [filteredRows, seriesView],
+  );
+  const seriesTotals = useMemo(
+    () => (seriesView ? worksheetSeriesTotals(visibleRows) : null),
+    [seriesView, visibleRows],
   );
   // Supply Planning sees every model, so the requested ones are set apart from the rest.
   const sections = useMemo(
@@ -287,8 +306,17 @@ export function OrderWorksheet({
         showApprovedAmount,
         showSpRemarks,
         columnSet,
+        approvedQtyEditable,
       }),
-    [columnSet, mode, orderType, showApprovedAmount, showApprovedQty, showSpRemarks],
+    [
+      approvedQtyEditable,
+      columnSet,
+      mode,
+      orderType,
+      showApprovedAmount,
+      showApprovedQty,
+      showSpRemarks,
+    ],
   );
 
   if (mode === "create") {
@@ -314,6 +342,12 @@ export function OrderWorksheet({
         onRemoveAdditional={onRemoveAdditional}
         brandSalesQty={loadedBrandSalesQty}
         filterAction={filterAction}
+        lineView={lineView}
+        onLineViewChange={(next) => {
+          setLineView(next);
+          setPage(1);
+        }}
+        seriesTotals={seriesTotals}
         summary={summary}
         summaryMode={summaryMode}
         snapshot={snapshot}
@@ -410,6 +444,9 @@ function CreateOrderLineList({
   onRemoveAdditional,
   brandSalesQty,
   filterAction,
+  lineView,
+  onLineViewChange,
+  seriesTotals,
   summary,
   summaryMode,
   snapshot,
@@ -441,6 +478,10 @@ function CreateOrderLineList({
   /** Month-to-date sales by brand, summed from the lines already loaded. */
   brandSalesQty: ReadonlyMap<string, number | null>;
   filterAction?: ReactNode;
+  lineView: WorksheetLineView;
+  onLineViewChange: (view: WorksheetLineView) => void;
+  /** Series view only: models and quantity per series, from every visible row. */
+  seriesTotals: ReadonlyMap<string, WorksheetSeriesTotals> | null;
   summary: OrderWorksheetSummary | null;
   summaryMode: OrderWorksheetProps["summaryMode"];
   snapshot: OrderReviewSnapshot | null;
@@ -528,6 +569,7 @@ function CreateOrderLineList({
           brands={brands}
           loading={loading}
           onChange={onFilterChange}
+          view={<WorksheetLineViewToggle value={lineView} onChange={onLineViewChange} />}
           action={
             removeSelectedAction || filterAction ? (
               <>
@@ -561,21 +603,31 @@ function CreateOrderLineList({
                 onToggleAll={togglePage}
               />
               <ul className="divide-y divide-border/60" aria-label="Models">
-                  {rows.map((row, index) => (
-                    <CreateModelRow
-                      key={row.modelId}
-                      row={row}
-                      indexNo={indexOffset + index + 1}
-                      orderType={orderType}
-                      canRemove={canRemove}
-                      selected={selectedIds.has(row.modelId)}
-                      onSelectedChange={(checked) => toggleRow(row.modelId, checked)}
-                      onRequestedQtyChange={onRequestedQtyChange}
-                      onRemarksChange={onRemarksChange}
-                      onRemoveAdditional={onRemoveAdditional}
-                      brandSalesQty={brandSalesQty}
-                    />
-                  ))}
+                  {rows.map((row, index) => {
+                    const series = seriesTotals ? worksheetSeriesLabel(row) : null;
+                    const previous = index > 0 ? rows[index - 1] : undefined;
+                    const startsSeries =
+                      series !== null && (!previous || worksheetSeriesLabel(previous) !== series);
+                    return (
+                      <Fragment key={row.modelId}>
+                        {startsSeries ? (
+                          <SeriesHeadingRow label={series} totals={seriesTotals?.get(series)} />
+                        ) : null}
+                        <CreateModelRow
+                          row={row}
+                          indexNo={indexOffset + index + 1}
+                          orderType={orderType}
+                          canRemove={canRemove}
+                          selected={selectedIds.has(row.modelId)}
+                          onSelectedChange={(checked) => toggleRow(row.modelId, checked)}
+                          onRequestedQtyChange={onRequestedQtyChange}
+                          onRemarksChange={onRemarksChange}
+                          onRemoveAdditional={onRemoveAdditional}
+                          brandSalesQty={brandSalesQty}
+                        />
+                      </Fragment>
+                    );
+                  })}
               </ul>
             </div>
             <div className="shrink-0">
@@ -654,12 +706,15 @@ function CreateLineToolbar({
   brands,
   loading = false,
   onChange,
+  view,
   action,
 }: {
   filter: WorksheetLineFilter;
   brands: OrderAnalyticsBrand[];
   loading?: boolean;
   onChange: (next: WorksheetLineFilter) => void;
+  /** Model or Series view switch. */
+  view?: ReactNode;
   action?: ReactNode;
 }) {
   const searchId = useId();
@@ -694,8 +749,65 @@ function CreateLineToolbar({
         />
         With a quantity
       </label>
+      {view}
       {action ? <div className="flex shrink-0 items-center gap-2 sm:ml-auto">{action}</div> : null}
     </div>
+  );
+}
+
+function WorksheetLineViewToggle({
+  value,
+  onChange,
+}: {
+  value: WorksheetLineView;
+  onChange: (view: WorksheetLineView) => void;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label="View"
+      className="inline-flex h-9 shrink-0 items-center rounded-lg bg-muted/70 p-0.5"
+    >
+      {WORKSHEET_LINE_VIEWS.map((option) => {
+        const active = option.value === value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            className={cn(
+              "h-8 rounded-md px-3 text-sm font-medium transition-colors",
+              active
+                ? "bg-background text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+            onClick={() => onChange(option.value)}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function SeriesHeadingRow({
+  label,
+  totals,
+}: {
+  label: string;
+  totals: WorksheetSeriesTotals | undefined;
+}) {
+  const models = totals?.modelCount ?? 0;
+  const quantity = totals?.requestedQty ?? 0;
+  return (
+    <li className="flex items-center justify-between gap-3 bg-muted/50 px-2 py-1.5 text-sm">
+      <span className="font-semibold">{label}</span>
+      <span className="text-xs text-muted-foreground tabular-nums">
+        {models.toLocaleString()} {models === 1 ? "model" : "models"} · Qty {quantity.toLocaleString()}
+      </span>
+    </li>
   );
 }
 
@@ -1120,6 +1232,8 @@ interface WorksheetColumnInput {
   showApprovedAmount: boolean;
   showSpRemarks: boolean;
   columnSet: OrderWorksheetColumnSet;
+  /** Approved is a field to type in, not plain text. */
+  approvedQtyEditable?: boolean;
 }
 
 /**
@@ -1206,7 +1320,10 @@ function worksheetColumns(input: WorksheetColumnInput): DataTableColumn<Projecte
 
 /** Approved is left out when `showApprovedQty` is off, e.g. a history order not yet approved. */
 function supplyPlanningColumns(
-  input: Pick<WorksheetColumnInput, "orderType" | "showApprovedQty" | "showApprovedAmount">,
+  input: Pick<
+    WorksheetColumnInput,
+    "orderType" | "showApprovedQty" | "showApprovedAmount" | "approvedQtyEditable"
+  >,
 ): DataTableColumn<ProjectedWorksheetLine>[] {
   const { orderType } = input;
   const columns: DataTableColumn<ProjectedWorksheetLine>[] = [
@@ -1215,7 +1332,7 @@ function supplyPlanningColumns(
       header: () => <span>No.</span>,
       meta: {
         width: INDEX_COLUMN_WIDTH,
-        className: "whitespace-nowrap px-2 align-middle tabular-nums",
+        className: cn("whitespace-nowrap px-2 tabular-nums", SP_TEXT_CELL),
         headClassName: "whitespace-nowrap px-2",
       },
       cell: IndexColumnCell,
@@ -1223,7 +1340,7 @@ function supplyPlanningColumns(
     {
       id: "model",
       header: () => <WorksheetHeader label="SKU/Model" help={WORKSHEET_COLUMN_HELP.skuCode} />,
-      meta: fitColumn("8.5rem", undefined, "top"),
+      meta: supplyPlanningColumn("8.5rem"),
       cell: SkuCodeColumnCell,
     },
     {
@@ -1231,7 +1348,7 @@ function supplyPlanningColumns(
       header: () => (
         <WorksheetHeader label="Inventory" help={WORKSHEET_COLUMN_HELP.inventory} />
       ),
-      meta: fitColumn("6.5rem", undefined, "top"),
+      meta: supplyPlanningColumn("6.5rem"),
       cell: StackedInventoryColumnCell,
     },
     {
@@ -1239,13 +1356,13 @@ function supplyPlanningColumns(
       header: () => (
         <WorksheetHeader label="Sales" help={WORKSHEET_COLUMN_HELP.sales} alignEnd />
       ),
-      meta: fitColumn("4.5rem", "end"),
+      meta: supplyPlanningColumn("4.5rem", "end"),
       cell: SalesQtyColumnCell,
     },
     {
       id: "rate",
       header: () => <WorksheetHeader label="Rate" help={WORKSHEET_COLUMN_HELP.rate} alignEnd />,
-      meta: fitColumn("4.5rem", "end"),
+      meta: supplyPlanningColumn("4.5rem", "end"),
       cell: RateColumnCell,
     },
     {
@@ -1253,7 +1370,7 @@ function supplyPlanningColumns(
       header: () => (
         <WorksheetHeader label="MIL qty" help={WORKSHEET_COLUMN_HELP.milQty} alignEnd />
       ),
-      meta: fitColumn("4.75rem", "end"),
+      meta: supplyPlanningColumn("4.75rem", "end"),
       cell: MilQtyColumnCell,
     },
     {
@@ -1261,31 +1378,31 @@ function supplyPlanningColumns(
       header: () => (
         <WorksheetHeader label="Suggested qty" help={suggestHelp(orderType)} alignEnd />
       ),
-      meta: fitColumn("6.5rem", "end"),
+      meta: supplyPlanningColumn("7.5rem", "end"),
       cell: SuggestedQtyColumnCell,
     },
     {
       id: "requested",
       header: () => <WorksheetHeader label="Order" help={WORKSHEET_COLUMN_HELP.order} alignEnd />,
-      meta: fitColumn("4.5rem", "end"),
+      meta: supplyPlanningColumn("4.5rem", "end"),
       cell: RequestedColumnCell,
     },
     {
       id: "remarks",
       header: () => <WorksheetHeader label="Remarks" help={WORKSHEET_COLUMN_HELP.note} />,
-      meta: fitColumn("7rem", undefined, "top"),
+      meta: supplyPlanningColumn("7rem"),
       cell: ReadOnlyRemarksColumnCell,
     },
     {
       id: "poNumber",
       header: () => <WorksheetHeader label="PO#" help={WORKSHEET_COLUMN_HELP.poNumber} />,
-      meta: fitColumn("6.75rem", undefined, "top"),
+      meta: supplyPlanningColumn("6.75rem", undefined, "control"),
       cell: PoNumberColumnCell,
     },
     {
       id: "cbm",
       header: () => <WorksheetHeader label="CBM" help={WORKSHEET_COLUMN_HELP.spCbm} alignEnd />,
-      meta: fitColumn("5rem", "end"),
+      meta: supplyPlanningColumn("5rem", "end"),
       cell: SupplyPlanningCbmColumnCell,
     },
   ];
@@ -1295,7 +1412,7 @@ function supplyPlanningColumns(
       header: () => (
         <WorksheetHeader label="Approved" help={WORKSHEET_COLUMN_HELP.approved} alignEnd />
       ),
-      meta: fitColumn("5.5rem", "end"),
+      meta: supplyPlanningColumn("5.5rem", "end", input.approvedQtyEditable ? "control" : "text"),
       cell: ApprovedColumnCell,
     });
   }
@@ -1309,14 +1426,14 @@ function supplyPlanningColumns(
           alignEnd
         />
       ),
-      meta: fitColumn("7.5rem", "end"),
+      meta: supplyPlanningColumn("7.5rem", "end"),
       cell: ApprovedAmountColumnCell,
     });
   }
   columns.push({
     id: "spRemarks",
     header: () => <WorksheetHeader label="SP remarks" help={WORKSHEET_COLUMN_HELP.spNote} />,
-    meta: fitColumn("12rem", undefined, "top"),
+    meta: supplyPlanningColumn("12rem", undefined, "control"),
     cell: SpRemarksColumnCell,
   });
   return columns;
@@ -1440,6 +1557,29 @@ function defaultWorksheetColumns(input: WorksheetColumnInput): DataTableColumn<P
   }
 
   return columns;
+}
+
+/**
+ * Supply Planning sheet: every cell sits at the top of its row, and text is padded down so
+ * its first line lines up with the text inside the PO# and Approved fields on the same row.
+ */
+const SP_TEXT_CELL = "align-top pt-3";
+const SP_CONTROL_CELL = "align-top pt-1.5";
+
+function supplyPlanningColumn(
+  width: string,
+  align?: DataTableColumnMeta["align"],
+  content: "text" | "control" = "text",
+): DataTableColumnMeta {
+  return {
+    width,
+    align,
+    className: cn(
+      "min-w-0 overflow-visible whitespace-normal px-2",
+      content === "control" ? SP_CONTROL_CELL : SP_TEXT_CELL,
+    ),
+    headClassName: "min-w-0 whitespace-normal px-2",
+  };
 }
 
 function fitColumn(

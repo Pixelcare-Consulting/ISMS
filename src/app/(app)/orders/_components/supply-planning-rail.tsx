@@ -16,7 +16,10 @@ const REQUEST_AT = new Intl.DateTimeFormat("en-PH", {
   timeZone: "Asia/Manila",
 });
 
-/** Left rail of the Supply Planning review: order facts, brand filter, and targets. */
+/**
+ * Left rail of the Supply Planning review: order facts, brand filter, and the source
+ * warehouse. Target DII is beside Computed DII in the figures, so it is not repeated here.
+ */
 export function SupplyPlanningRail({
   orderNumber,
   createdAt,
@@ -27,7 +30,7 @@ export function SupplyPlanningRail({
   onBrandIdChange,
   brandLocked = false,
   frequencyCode,
-  targetDiiDays,
+  sourceWarehouse,
 }: {
   orderNumber: string;
   createdAt: string | Date | null | undefined;
@@ -39,7 +42,8 @@ export function SupplyPlanningRail({
   /** The order is for one brand: it cannot be cleared or switched. */
   brandLocked?: boolean;
   frequencyCode: string | null;
-  targetDiiDays: number | null;
+  /** Source Warehouse picker (approval) or its saved name. Omitted hides the row. */
+  sourceWarehouse?: ReactNode;
 }) {
   return (
     <div className="space-y-3">
@@ -47,10 +51,10 @@ export function SupplyPlanningRail({
       <RailFact label="Request date">{formatRequestAt(createdAt)}</RailFact>
       <RailFact label="Order type">{BRANCH_ORDER_TYPE_LABELS[orderType] ?? orderType}</RailFact>
       <RailFact label="Branch">{branchName}</RailFact>
-      <div className="space-y-1">
+      <RailField label="Brand" htmlFor="review-brand">
         <SearchableSelect
           id="review-brand"
-          label="Brand"
+          ariaLabel="Brand"
           className="w-full"
           popoverClassName="z-[100]"
           options={brands.map((brand) => ({ id: brand.id, label: brand.name }))}
@@ -62,9 +66,32 @@ export function SupplyPlanningRail({
           searchPlaceholder="Search brands…"
           emptyMessage="No brands on this order."
         />
-      </div>
+      </RailField>
       <RailFact label="Delivery frequency">{frequencyCode?.trim() ? frequencyCode : "—"}</RailFact>
-      <RailFact label="Target DII">{formatDiiTarget(targetDiiDays)}</RailFact>
+      {sourceWarehouse}
+    </div>
+  );
+}
+
+/** A rail row with a control (a picker), labelled like the read-only rows around it. */
+export function RailField({
+  label,
+  htmlFor,
+  hint,
+  children,
+}: {
+  label: string;
+  htmlFor: string;
+  hint?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="space-y-1">
+      <label htmlFor={htmlFor} className="block text-xs text-muted-foreground">
+        {label}
+      </label>
+      {children}
+      {hint ? <div className="text-xs text-muted-foreground">{hint}</div> : null}
     </div>
   );
 }
@@ -109,10 +136,4 @@ export function formatRequestAt(value: string | Date | null | undefined): string
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
   return REQUEST_AT.format(date);
-}
-
-function formatDiiTarget(days: number | null): string {
-  if (days == null || !Number.isFinite(days)) return "—";
-  const rounded = Number.isInteger(days) ? String(days) : days.toFixed(1);
-  return `${rounded} days`;
 }

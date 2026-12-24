@@ -118,6 +118,8 @@ export interface OrderWorksheetLine {
   name: string;
   brandId: string | null;
   brandName: string | null;
+  /** Product series name, for the Series view. Null when the model has none. */
+  seriesName?: string | null;
   modelStatus: SkuStatus;
   origin: OrderWorksheetModelOrigin;
   /**

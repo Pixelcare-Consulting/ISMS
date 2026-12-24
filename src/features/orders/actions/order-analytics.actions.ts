@@ -3,6 +3,7 @@
 import type { BranchOrderType } from "@prisma/client";
 
 import { branchService } from "@/features/branches/services/branch.service";
+import { bypassesCompanyOrderLocks } from "@/features/orders/constants/order-step-permissions";
 import { orderAnalyticsService } from "@/features/orders/services/order-analytics.service";
 import {
   hasAnyOrderPermission,
@@ -93,7 +94,10 @@ export async function getBranchOrderWorkspaceAction(input: {
     );
     return {
       success: true as const,
-      data: await orderAnalyticsService.getWorkspace(session.user.tenantId, input),
+      data: await orderAnalyticsService.getWorkspace(session.user.tenantId, {
+        ...input,
+        bypassCompanyLocks: bypassesCompanyOrderLocks(session.user.permissions),
+      }),
     };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Failed to load order workspace" };

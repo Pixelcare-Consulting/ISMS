@@ -21,10 +21,19 @@ import { DashboardBriefingStrip } from "@/features/ai/components/dashboard-brief
 import { canUseAiAssist } from "@/features/ai/constants/ai-permissions";
 import { isAiConfigured } from "@/features/ai/lib/provider";
 import { DashboardSalesSection } from "@/app/(app)/dashboard/_components/dashboard-sales-section";
+import {
+  dashboardSalesMonthLabel,
+  parseDashboardSalesPeriod,
+} from "@/features/dashboard/lib/dashboard-sales-period";
 
 export const metadata = pageMetadata("Sales");
 
-export default async function DashboardSalesPage() {
+export default async function DashboardSalesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ month?: string | string[] }>;
+}) {
+  const period = parseDashboardSalesPeriod((await searchParams).month);
   const dashboardPermission = getModuleNavPermission("dashboard");
   const session = dashboardPermission
     ? await requirePermission(dashboardPermission)
@@ -44,7 +53,7 @@ export default async function DashboardSalesPage() {
   const [opsKpis, analytics, salesAnalytics, briefingResult] = await Promise.all([
     getDashboardKpisAction(),
     getDashboardAnalyticsAction(),
-    getDashboardSalesAnalyticsAction(),
+    getDashboardSalesAnalyticsAction(period),
     canAssist
       ? getCachedDashboardBriefingAction("sales")
       : Promise.resolve({
@@ -83,7 +92,11 @@ export default async function DashboardSalesPage() {
       ) : null}
 
       {view.showSalesSection && salesAnalytics ? (
-        <DashboardSalesSection analytics={salesAnalytics} />
+        <DashboardSalesSection
+          analytics={salesAnalytics}
+          period={period}
+          monthLabel={dashboardSalesMonthLabel(period)}
+        />
       ) : (
         <div className="rounded-lg border border-dashed border-border/70 bg-card px-6 py-12 text-center">
           <p className="text-sm text-muted-foreground">

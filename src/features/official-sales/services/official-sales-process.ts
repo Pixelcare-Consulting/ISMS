@@ -9,6 +9,7 @@ import {
   markSerialSoldFromStockSource,
   restoreSerialToStockSource,
 } from "@/features/inventory/services/inventory-serial-moves";
+import { acceptInTransitUnit } from "@/features/official-sales/services/accept-in-transit-unit";
 import { OFFICIAL_SALES_TRANSACTION_PREFIX } from "@/features/official-sales/constants/official-sales-import";
 import { officialSalesRepository } from "@/features/official-sales/repositories/official-sales.repository";
 import {
@@ -19,9 +20,11 @@ import {
 import { isToFollowSerial } from "@/features/sales/constants/to-follow-serial";
 import { resolveModelPriceForSales } from "@/features/sales/services/model-price";
 import { prisma } from "@/lib/database/client";
+import type { Prisma } from "@/lib/database/generated/prisma/client";
 
 export type OfficialSalesProcessCodes = {
   stkCodeId: string;
+  ditCodeId: string;
   sldCodeId: string;
   rsvCodeId: string;
   ofsCodeId: string;
@@ -922,10 +925,23 @@ async function processAdd(
     return "ADD — Official Sold";
   }
 
-  // Sellable path (typically STK): relocate on branch conflict, create or retag, set OFS
-  if (statusCode !== "STK") {
+  // Sellable path (STK, or DIT accepted first): relocate on branch conflict, create or retag, set OFS
+  if (statusCode !== "STK" && statusCode !== "DIT") {
     throw new Error(`Unsupported inventory status ${statusCode} for ADD`);
   }
+
+  const acceptIfInTransit = async (tx: Prisma.TransactionClient) => {
+    if (statusCode !== "DIT") return;
+    await acceptInTransitUnit(tx, {
+      tenantId,
+      userId,
+      serialNumberId: inventory.serialNumberId,
+      serialNo: row.serial.trim(),
+      branchId: inventory.branchId,
+      ditCodeId: codes.ditCodeId,
+      stkCodeId: codes.stkCodeId,
+    });
+  };
 
   const duplicate = transMatchNo
     ? await officialSalesRepository.findSaleDetailBySerialTransBranch(
@@ -956,6 +972,7 @@ async function processAdd(
         codes.ofsCodeId,
         retagCommercial,
       );
+      await acceptIfInTransit(tx);
       await markSerialSoldFromStockSource(tx, {
         tenantId,
         serialNumberId: inventory.serialNumberId,
@@ -1033,6 +1050,7 @@ async function processAdd(
       });
     }
 
+    await acceptIfInTransit(tx);
     await markSerialSoldFromStockSource(tx, {
       tenantId,
       serialNumberId: inventory.serialNumberId,

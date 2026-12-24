@@ -127,6 +127,8 @@ export function checkOrderingAllowed(params: {
   policy: OrderingPolicyConfig | null;
   branchName?: string;
   schedule: BranchOrderingSchedule | null;
+  /** Supply Planning: the company weekday and daily time locks do not apply. */
+  bypassCompanyLocks?: boolean;
 }): string | null {
   const weekday = manilaWeekday(params.now);
   const appliesTo = params.policy?.lockAppliesToOrderTypes?.length
@@ -134,7 +136,11 @@ export function checkOrderingAllowed(params: {
     : DEFAULT_LOCK_APPLIES_TO;
   // Company weekday and daily time locks only stop new orders. Approvals (PS, TL, SP,
   // Logistics) still go through during a lock, so orders already placed keep moving.
-  const companyLocksApply = params.action === "create" && appliesTo.includes(params.orderType);
+  // Supply Planning is never locked: SP edits, approves and places Special orders any time.
+  const companyLocksApply =
+    params.action === "create" &&
+    params.bypassCompanyLocks !== true &&
+    appliesTo.includes(params.orderType);
   const subject = orderTypeSubject(params.orderType);
 
   if (companyLocksApply) {
@@ -192,6 +198,7 @@ export function assertOrderingAllowed(params: {
   policy: OrderingPolicyConfig | null;
   branchName?: string;
   schedule: BranchOrderingSchedule | null;
+  bypassCompanyLocks?: boolean;
 }): void {
   const reason = checkOrderingAllowed(params);
   if (reason) throw new OrderWindowError(reason);

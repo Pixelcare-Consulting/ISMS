@@ -92,6 +92,7 @@ export const mockSapOutbound: SapOutboundPort = {
             mainWarehouse: ctx.mainWarehouse,
             dealer: ctx.branch.dealer,
             orderModeOfPayment: ctx.orderModeOfPayment,
+            orderSourceWarehouse: ctx.orderSourceWarehouse,
           })
         : null;
       delivery = await logisticsService.createDeliveryFromApprovedOrder(

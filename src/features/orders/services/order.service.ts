@@ -39,6 +39,7 @@ import { suggestionApplyService } from "@/features/orders/services/suggestion-ap
 import { readSapPostResult, type SapPostRead } from "@/features/sap/services/sap-post-result";
 import {
   noBranchBpCode,
+  orderSourceWarehouse,
   resolveOrderSapRouting,
 } from "@/features/orders/services/order-sap-routing";
 import {
@@ -708,6 +709,8 @@ export const orderService = {
        * Omitted keeps the requested type when every line is on the shelf plan.
        */
       canCreateManual?: boolean;
+      /** Supply Planning: company ordering locks do not apply. */
+      bypassCompanyLocks?: boolean;
     },
   ) {
     if (!data.hasFullAccess) {
@@ -745,6 +748,7 @@ export const orderService = {
     ]);
     assertOrderingAllowed({
       action: "create",
+      bypassCompanyLocks: data.bypassCompanyLocks,
       orderType,
       policy,
       branchName: scheduleCtx?.name,
@@ -855,6 +859,8 @@ export const orderService = {
        * They stay on Special when every saved line is on the shelf plan.
        */
       canCreateManual?: boolean;
+      /** Supply Planning: company ordering locks do not apply. */
+      bypassCompanyLocks?: boolean;
     },
   ) {
     const order = await orderRepository.findById(tenantId, orderId);
@@ -909,6 +915,7 @@ export const orderService = {
     ]);
     assertOrderingAllowed({
       action: "create",
+      bypassCompanyLocks: opts.bypassCompanyLocks,
       orderType,
       policy,
       branchName: scheduleCtx?.name,
@@ -968,7 +975,7 @@ export const orderService = {
     tenantId: string,
     userId: string,
     orderId: string,
-    opts: { hasFullAccess: boolean },
+    opts: { hasFullAccess: boolean; bypassCompanyLocks?: boolean },
   ) {
     const order = await orderRepository.findById(tenantId, orderId);
     if (!order) throw new Error("Order not found");
@@ -992,6 +999,7 @@ export const orderService = {
     ]);
     assertOrderingAllowed({
       action: "create",
+      bypassCompanyLocks: opts.bypassCompanyLocks,
       orderType: order.orderType,
       policy,
       branchName: scheduleCtx?.name,
@@ -1242,6 +1250,52 @@ export const orderService = {
     return { discarded, cancelled, skipped };
   },
 
+  /** A warehouse Supply Planning picked, checked against this tenant's active warehouses. */
+  async resolvePickedSourceWarehouse(
+    tenantId: string,
+    warehouseId: string | null | undefined,
+  ): Promise<{ id: string; code: string } | null> {
+    const id = warehouseId?.trim();
+    if (!id) return null;
+    const warehouses = await orderRepository.listSourceWarehouses(tenantId);
+    const picked = warehouses.find((warehouse) => warehouse.id === id);
+    if (!picked) throw new Error("That source warehouse is no longer available. Pick another one.");
+    return { id: picked.id, code: picked.code };
+  },
+
+  /**
+   * Source warehouse choices for Supply Planning, and the one used when nobody picks:
+   * the order's saved pick, else the branch's primary warehouse, else the main warehouse.
+   */
+  async getSourceWarehouseChoices(tenantId: string, orderId: string) {
+    const order = await orderRepository.findById(tenantId, orderId);
+    if (!order) throw new Error("Order not found");
+    const [warehouses, context] = await Promise.all([
+      orderRepository.listSourceWarehouses(tenantId),
+      orderRepository.findSapRoutingContext(tenantId, order.branchId, order.id),
+    ]);
+    const fallback = context.branch
+      ? orderSourceWarehouse({
+          branch: context.branch,
+          mainWarehouse: context.mainWarehouse,
+          orderSourceWarehouse: context.orderSourceWarehouse,
+        })
+      : context.mainWarehouse;
+    // The branch's own warehouse from master data, marked Default in the list.
+    const branchDefault = context.branch
+      ? orderSourceWarehouse({ branch: context.branch, mainWarehouse: context.mainWarehouse })
+      : context.mainWarehouse;
+    return {
+      options: warehouses.map((warehouse) => ({
+        id: warehouse.id,
+        code: warehouse.code,
+        name: warehouse.name,
+      })),
+      defaultId: fallback?.id ?? null,
+      branchDefaultId: branchDefault?.id ?? null,
+    };
+  },
+
   async approve(
     tenantId: string,
     userId: string,
@@ -1253,6 +1307,8 @@ export const orderService = {
       deliveryDueDate?: Date;
       expectedUpdatedAt?: Date | string;
       reviewSnapshot?: Prisma.InputJsonValue | null;
+      /** Supply Planning's source warehouse. Omitted keeps the branch's default. */
+      sourceWarehouseId?: string | null;
     },
   ) {
     const order = await orderRepository.findById(tenantId, orderId);
@@ -1302,11 +1358,16 @@ export const orderService = {
         order.id,
       );
       if (!routingContext.branch) throw new Error("Branch not found");
+      const pickedWarehouse = await this.resolvePickedSourceWarehouse(
+        tenantId,
+        input?.sourceWarehouseId,
+      );
       const routing = resolveOrderSapRouting({
         branch: routingContext.branch,
         mainWarehouse: routingContext.mainWarehouse,
         dealer: routingContext.branch.dealer,
         orderModeOfPayment: routingContext.orderModeOfPayment,
+        orderSourceWarehouse: pickedWarehouse ?? routingContext.orderSourceWarehouse,
       });
       if (!routing.ok) throw new Error(routing.error);
 
@@ -1367,6 +1428,7 @@ export const orderService = {
         brandId,
         sapDocType: routing.docType,
         sapCardCode: routing.cardCode,
+        ...(pickedWarehouse ? { sourceWarehouseId: pickedWarehouse.id } : {}),
         reviewSnapshot: input?.reviewSnapshot,
         lines,
         addedLines: approvalLines.added,
