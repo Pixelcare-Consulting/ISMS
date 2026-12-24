@@ -95,7 +95,11 @@ describe("monthlySirService.review approve → session link", () => {
     );
     expect(prisma.branchInventory.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { tenantId: "tenant-1", branchId: "branch-1" },
+        where: {
+          tenantId: "tenant-1",
+          branchId: "branch-1",
+          statusCode: { code: { notIn: ["OFS", "SLD", "PO", "FPO"] } },
+        },
       }),
     );
     expect(monthlySirRepository.finishApproval).toHaveBeenCalledWith(

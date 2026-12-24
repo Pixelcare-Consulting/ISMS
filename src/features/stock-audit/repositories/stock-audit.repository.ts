@@ -6,6 +6,7 @@ import {
 } from "@/lib/shared/pagination";
 import { IN_TRANSIT_STATUS, isInTransitLine } from "@/features/stock-audit/lib/in-transit-line";
 import type { RecountResult } from "@/features/stock-audit/lib/recount-result";
+import { isUncountedReservedLine, RESERVED_STATUS } from "@/features/stock-audit/lib/reserved-line";
 import { prisma } from "@/lib/database/client";
 
 /** A recounted line with its new remark, ready to save when counting is completed. */
@@ -15,6 +16,14 @@ export type RecountedLineUpdate = RecountResult & {
   systemStatusCodeId?: string;
   /** Set when the line was reopened and not scanned again. */
   countedById?: string;
+};
+
+/** Uncounted lines that are not missing, by why. */
+export type SetAsideLineIds = {
+  inTransitIds: string[];
+  reservedIds: string[];
+  /** Sold or pulled out since the count opened. */
+  excludedIds: string[];
 };
 
 const sessionListInclude = {
@@ -307,38 +316,45 @@ export const stockAuditRepository = {
     return live;
   },
 
-  /** Which of these lines are for units now in transit (DIT) to the session's branch. */
-  async findInTransitLineIds(branchId: string, lineIds: string[]): Promise<string[]> {
-    if (lineIds.length === 0) return [];
-    const rows = await prisma.stockCountLine.findMany({
-      where: {
-        id: { in: lineIds },
-        branchInventory: { branchId, statusCode: { code: IN_TRANSIT_STATUS } },
-      },
-      select: { id: true },
-    });
-    return rows.map((row) => row.id);
-  },
-
   /**
    * Mark pending expected lines as missing variances and counted unexpected
-   * lines as surplus variances, then advance session status. In-transit lines
-   * only get their DIT note. Recounted lines get a new remark, and a variance if they still differ.
+   * lines as surplus variances, then advance session status. In-transit and
+   * reserved lines only get their DIT or RSV note, and excluded lines are removed. Recounted lines get a new remark, and a variance if they still differ.
    */
   completeCountingTx(
     tenantId: string,
     sessionId: string,
     missingLineIds: string[],
     surplusLineIds: string[],
-    inTransitLineIds: string[],
+    setAside: SetAsideLineIds,
     nextStatus: Prisma.StockCountSessionUpdateInput["status"],
     recountedLines: RecountedLineUpdate[] = [],
   ) {
     return prisma.$transaction(async (tx) => {
-      if (inTransitLineIds.length > 0) {
+      for (const [ids, notes] of [
+        [setAside.inTransitIds, IN_TRANSIT_STATUS],
+        [setAside.reservedIds, RESERVED_STATUS],
+      ] as const) {
+        if (ids.length === 0) continue;
         await tx.stockCountLine.updateMany({
-          where: { id: { in: inTransitLineIds }, sessionId },
-          data: { notes: IN_TRANSIT_STATUS },
+          where: { id: { in: ids }, sessionId },
+          data: { notes },
+        });
+      }
+      if (setAside.excludedIds.length > 0) {
+        await tx.stockCountLine.deleteMany({
+          where: { id: { in: setAside.excludedIds }, sessionId, status: "pending" },
+        });
+      }
+      if (missingLineIds.length > 0) {
+        // Tagged DIT or RSV by an earlier completion, and missing now: the tag no longer applies.
+        await tx.stockCountLine.updateMany({
+          where: {
+            id: { in: missingLineIds },
+            sessionId,
+            notes: { in: [IN_TRANSIT_STATUS, RESERVED_STATUS] },
+          },
+          data: { notes: null },
         });
       }
       for (const line of recountedLines) {
@@ -488,8 +504,14 @@ export const stockAuditRepository = {
             ? `P-Count session ${sessionNo}`
             : isInTransitLine(line)
               ? `P-Count session ${sessionNo}: in transit (${IN_TRANSIT_STATUS}), not counted`
-              : `P-Count session ${sessionNo}: not found in the count`,
-          status: isInTransitLine(line) ? IN_TRANSIT_STATUS : line.status,
+              : isUncountedReservedLine(line)
+                ? `P-Count session ${sessionNo}: reserved (${RESERVED_STATUS}), not counted`
+                : `P-Count session ${sessionNo}: not found in the count`,
+          status: isInTransitLine(line)
+            ? IN_TRANSIT_STATUS
+            : isUncountedReservedLine(line)
+              ? RESERVED_STATUS
+              : line.status,
           createdById: userId,
           createdAt: closedAt,
         })),

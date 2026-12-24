@@ -7,9 +7,8 @@ export type RecountInventoryStatus = {
 };
 
 /**
- * A missing expected line needs a P-Count status before it can be reopened.
- * Surplus recounts do not. A status mismatch that already has a counted status
- * keeps that status.
+ * A missing or status-mismatch line needs a P-Count status before it can be reopened, so the
+ * recount can correct what the first count said. Surplus recounts do not.
  */
 export function recountRequiresCountedStatus(line: {
   expectedInCount: boolean;
@@ -19,12 +18,11 @@ export function recountRequiresCountedStatus(line: {
 }): boolean {
   if (!line.expectedInCount) return false;
   if (line.varianceType === VARIANCE_TYPES.surplus) return false;
-  if (line.varianceType === VARIANCE_TYPES.missing) return true;
   if (
-    line.varianceType === VARIANCE_TYPES.status_mismatch &&
-    Boolean(line.countedStatusCode?.trim())
+    line.varianceType === VARIANCE_TYPES.missing ||
+    line.varianceType === VARIANCE_TYPES.status_mismatch
   ) {
-    return false;
+    return true;
   }
   return line.status !== "counted" || !line.countedStatusCode?.trim();
 }

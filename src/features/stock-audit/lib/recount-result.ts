@@ -1,5 +1,6 @@
 import { pcountRemarkForUploadedRow } from "@/features/monthly-sir/constants/pcount-upload";
 import { VARIANCE_TYPES, type VarianceType } from "@/features/stock-audit/constants/stock-count-workflow";
+import { RESERVED_STATUS } from "@/features/stock-audit/lib/reserved-line";
 
 /** What a recounted line becomes when counting is completed. */
 export type RecountResult = {
@@ -11,6 +12,7 @@ export type RecountResult = {
 /**
  * Compare a recounted unit's P-Count status with its system status now, not the one from
  * before the recount. `systemStatus` is null when the unit is no longer at the branch.
+ * A reserved (RSV) unit is never a variance.
  */
 export function recountResult(countedStatus: string, systemStatus: string | null): RecountResult {
   const counted = countedStatus.trim().toUpperCase();
@@ -21,6 +23,7 @@ export function recountResult(countedStatus: string, systemStatus: string | null
     systemStatus: system,
   });
   if (system === counted) return { remark, variance: null };
+  if (system === RESERVED_STATUS) return { remark: RESERVED_STATUS, variance: null };
   if (!system) {
     return {
       remark,

@@ -45,7 +45,7 @@ describe("recountRequiresCountedStatus", () => {
     ).toBe(false);
   });
 
-  it("leaves a status mismatch that already has a counted status unchanged", () => {
+  it("requires a status for a mismatch, even when it already has a counted status", () => {
     expect(
       recountRequiresCountedStatus({
         expectedInCount: true,
@@ -53,6 +53,6 @@ describe("recountRequiresCountedStatus", () => {
         countedStatusCode: "DU",
         varianceType: "status_mismatch",
       }),
-    ).toBe(false);
+    ).toBe(true);
   });
 });

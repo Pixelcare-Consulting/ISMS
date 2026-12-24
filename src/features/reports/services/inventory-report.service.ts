@@ -291,6 +291,7 @@ async function findLatestClosedCounts(tenantId: string, serialNumberIds: string[
           lineStatus: line.status,
           varianceType: line.variance?.varianceType ?? null,
           notes: line.notes,
+          countedStatusCode: line.countedStatusCode,
         }),
         result: pcountResultStatus({
           expectedInCount: line.expectedInCount,

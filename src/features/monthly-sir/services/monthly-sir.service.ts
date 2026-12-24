@@ -4,6 +4,7 @@ import { aorService } from "@/features/aors/services/aor.service";
 import { auditService } from "@/features/audit/services/audit.service";
 import { DIRECT_UPLOAD_REVIEW_REMARKS } from "@/features/monthly-sir/constants/monthly-sir";
 import { MONTHLY_SIR_APPROVE_EXTRA_SLUG } from "@/features/monthly-sir/constants/monthly-sir-permissions";
+import { PCOUNT_EXCLUDED_SYSTEM_STATUSES } from "@/features/monthly-sir/constants/pcount-excluded-status";
 import {
   isPcountUploadStatus,
   normalizePcountUploadStatus,
@@ -45,6 +46,7 @@ import {
   parseMonthlySirUpload,
 } from "@/features/monthly-sir/services/monthly-sir.workbook";
 import { reasonStatusService } from "@/features/reason-status/services/reason-status.service";
+import { RESERVED_STATUS } from "@/features/stock-audit/lib/reserved-line";
 import { stockAuditService } from "@/features/stock-audit/services/stock-audit.service";
 import { prisma } from "@/lib/database/client";
 
@@ -138,7 +140,8 @@ async function listPcountStatusCodes(tenantId: string): Promise<string[]> {
 
 /**
  * Stock-count createSession stays Stock-only. Monthly SIR then adds every other
- * unit currently at the branch as an expected line. Inventory status is not changed.
+ * unit currently at the branch as an expected line. Sold and pulled-out units (SLD, OFS, PO,
+ * FPO) are not part of the count. Inventory status is not changed.
  */
 async function seedBranchUnitsForMonthlySir(input: {
   tenantId: string;
@@ -151,7 +154,11 @@ async function seedBranchUnitsForMonthlySir(input: {
       select: { serialNumberId: true },
     }),
     prisma.branchInventory.findMany({
-      where: { tenantId: input.tenantId, branchId: input.branchId },
+      where: {
+        tenantId: input.tenantId,
+        branchId: input.branchId,
+        statusCode: { code: { notIn: [...PCOUNT_EXCLUDED_SYSTEM_STATUSES] } },
+      },
       select: {
         id: true,
         serialNumberId: true,
@@ -882,14 +889,19 @@ export const monthlySirService = {
           ? existing.branchInventory.statusCode.code
           : branchInventory?.statusCode.code ?? null
         : null;
-      const remark = pcountRemarkForUploadedRow({
-        pcount: fileStatus,
-        atBranch,
-        systemStatus: systemCode,
-      });
-      const statusDiffers = Boolean(
+      const differsFromSystem = Boolean(
         atBranch && systemCode && systemCode.toUpperCase() !== fileStatus,
       );
+      // A reserved unit stays RSV whatever the file says, so it is not a variance.
+      const reserved = differsFromSystem && systemCode?.toUpperCase() === RESERVED_STATUS;
+      const statusDiffers = differsFromSystem && !reserved;
+      const remark = reserved
+        ? RESERVED_STATUS
+        : pcountRemarkForUploadedRow({
+            pcount: fileStatus,
+            atBranch,
+            systemStatus: systemCode,
+          });
       if (existing) {
         uploadedLineIds.add(existing.id);
         if (existing.status === "pending") {
@@ -992,7 +1004,7 @@ export const monthlySirService = {
 
     // Units still at the branch and missing from the file. Notes name the live status.
     // completeCounting then marks those pending expected lines as missing variances, except
-    // units in transit (DIT).
+    // units in transit (DIT) or reserved (RSV), and drops units sold or pulled out since.
     for (const line of session.lines) {
       if (line.status !== "pending" || !line.expectedInCount) continue;
       if (uploadedLineIds.has(line.id)) continue;

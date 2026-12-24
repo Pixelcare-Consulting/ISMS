@@ -57,6 +57,8 @@ export type PcountSummaryLine = {
   hasVariance: boolean;
   /** Uncounted in-transit (DIT) unit: neither matched nor a variance. */
   inTransit?: boolean;
+  /** Reserved (RSV) unit set aside by the count: neither matched nor a variance. */
+  reserved?: boolean;
 };
 
 export type PcountSummarySession = {
@@ -90,7 +92,7 @@ function lineTotals(lines: readonly PcountSummaryLine[]) {
     lines: lines.length,
     counted,
     notCounted: lines.length - counted,
-    matched: lines.filter((line) => !line.hasVariance && !line.inTransit).length,
+    matched: lines.filter((line) => !line.hasVariance && !line.inTransit && !line.reserved).length,
     variances,
   };
 }

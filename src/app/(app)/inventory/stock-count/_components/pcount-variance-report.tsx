@@ -94,6 +94,11 @@ function VarianceNotesField({
   function submitRecount() {
     if (!lineId) return;
     if (requiresStatus && !statusPromptOpen) {
+      // A mismatch starts on the status it was counted with, so it can be kept or changed.
+      const current = line?.countedStatusCode?.trim().toUpperCase();
+      if (current && inventoryStatuses.some(({ code }) => code === current)) {
+        setCountedStatusCode(current);
+      }
       setStatusPromptOpen(true);
       return;
     }

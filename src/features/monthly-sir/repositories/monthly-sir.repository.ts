@@ -9,6 +9,7 @@ import {
   type MonthlySirSummary,
 } from "@/features/monthly-sir/lib/monthly-sir-workflow";
 import { IN_TRANSIT_STATUS } from "@/features/stock-audit/lib/in-transit-line";
+import { RESERVED_STATUS } from "@/features/stock-audit/lib/reserved-line";
 import { prisma } from "@/lib/database/client";
 import { resolvePagination, toPaginatedResult } from "@/lib/shared/pagination";
 
@@ -219,12 +220,13 @@ export const monthlySirRepository = {
       by: ["sessionId", "status", "expectedInCount"],
       where: {
         sessionId: { in: sessionIds },
-        // Uncounted in-transit units are not waiting to be counted (`isInTransitLine`).
+        // Uncounted in-transit and reserved units are not waiting to be counted
+        // (`isInTransitLine`, `isUncountedReservedLine`).
         // The null branch keeps lines without a note, which SQL NOT would drop.
         OR: [
           { status: { not: "pending" } },
           { notes: null },
-          { notes: { not: IN_TRANSIT_STATUS } },
+          { notes: { notIn: [IN_TRANSIT_STATUS, RESERVED_STATUS] } },
         ],
       },
       _count: { id: true },
