@@ -68,6 +68,39 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.123.1",
+    date: "2026-12-24",
+    releasedAt: "2026-12-24T10:20:00+08:00",
+    title: "Official Sales takes in-transit units, and fixes for the ATR hotline and P-Count upload buttons",
+    highlights: [
+      "Official Sales can report a sale for a unit that is still in transit (DIT).",
+      "The ATR prints the telephone number when no hotline is listed.",
+      "Each Upload P-COUNT button now shows only with its own checkbox.",
+    ],
+    changes: [
+      {
+        type: "fix",
+        description:
+          "Official Sales import: an ADD for an in-transit (DIT) unit now goes through. The unit is accepted into the branch and marked sold, and its history shows \"Accepted by Official Sales import\". A unit that is on a transfer, a reject request or a sent pull-out is still blocked.",
+      },
+      {
+        type: "fix",
+        description:
+          "ATR: when the company header in Company Settings lists no hotline, the customer service line now prints the telephone number instead of leaving the number out. The fax number is never used.",
+      },
+      {
+        type: "fix",
+        description:
+          "Monthly SIR: Upload P-COUNT (Scheduled) and (Not Scheduled) each need their own checkbox. Manage inventory or access to all branches no longer adds a button the role does not have.",
+      },
+      {
+        type: "fix",
+        description:
+          "Sign-in: the welcome message no longer appears when a sign-in attempt sends you back to the sign-in page.",
+      },
+    ],
+  },
+  {
     version: "0.123.0",
     date: "2026-12-23",
     releasedAt: "2026-12-23T18:00:00+08:00",
