@@ -20,6 +20,7 @@ export interface ClientOrderListDetail {
   remarks: string | null;
   spRemarks: string | null;
   poNumber: string | null;
+  specialInstructions: string | null;
   /** False when this SKU is not on the branch shelf plan. Omitted when unknown. */
   onPlanogram?: boolean;
   model: ClientOrderListModel;
@@ -32,6 +33,7 @@ type OrderListDetailSource = {
   remarks: string | null;
   spRemarks?: string | null;
   poNumber?: string | null;
+  specialInstructions?: string | null;
   onPlanogram?: boolean;
   model: {
     id: string;
@@ -49,6 +51,7 @@ export function toClientOrderListDetail(detail: OrderListDetailSource): ClientOr
     remarks: detail.remarks,
     spRemarks: detail.spRemarks ?? null,
     poNumber: readLinePoNumber(detail),
+    specialInstructions: detail.specialInstructions ?? null,
     ...(typeof detail.onPlanogram === "boolean" ? { onPlanogram: detail.onPlanogram } : {}),
     model: {
       id: detail.model.id,

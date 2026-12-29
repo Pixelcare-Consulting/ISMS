@@ -76,7 +76,11 @@ import {
   type OrderWorksheetLine,
   type OrderWorksheetSummary,
 } from "@/features/orders/types/order-analytics";
-import { SAP_LINE_PO_NUMBER_MAX, SAP_LINE_REMARKS_MAX } from "@/features/sap/constants/sap-line-fields";
+import {
+  SAP_LINE_PO_NUMBER_MAX,
+  SAP_LINE_REMARKS_MAX,
+  SAP_LINE_SPECIAL_INSTRUCTIONS_MAX,
+} from "@/features/sap/constants/sap-line-fields";
 import {
   type DataTableColumn,
   type DataTableColumnMeta,
@@ -110,6 +114,7 @@ const WORKSHEET_COLUMN_HELP = {
     `Remark from Supply Planning for this line. Only filled while Supply Planning is reviewing. It is sent to the SAP row Remarks, which holds ${SAP_LINE_REMARKS_MAX} characters.`,
   poNumber:
     "The purchase order number for this model, sent on the SAP transfer or sales order. Leave it blank if there is none.",
+  specialInstructions: `Sent to the SAP row Special Instructions, up to ${SAP_LINE_SPECIAL_INSTRUCTIONS_MAX} characters. Leave it blank if there are none.`,
   details:
     "Opens the rest of the stock picture, such as incoming, open orders, defective, and pull-out.",
   skuCode: "Model code on this order.",
@@ -149,6 +154,7 @@ export interface OrderWorksheetProps {
   onApprovedQtyChange?: (modelId: string, quantity: number) => void;
   onSpRemarksChange?: (modelId: string, remarks: string) => void;
   onPoNumberChange?: (modelId: string, poNumber: string) => void;
+  onSpecialInstructionsChange?: (modelId: string, specialInstructions: string) => void;
   onRemoveAdditional?: (modelId: string) => void;
   /** Create-mode control on the right of the filter row. Hidden on view and review. */
   filterAction?: ReactNode;
@@ -194,6 +200,7 @@ export function OrderWorksheet({
   onApprovedQtyChange,
   onSpRemarksChange,
   onPoNumberChange,
+  onSpecialInstructionsChange,
   onRemoveAdditional,
   filterAction,
   footer,
@@ -266,6 +273,7 @@ export function OrderWorksheet({
       onApprovedQtyChange,
       onSpRemarksChange,
       onPoNumberChange,
+      onSpecialInstructionsChange,
       onRemoveAdditional,
       columnSet,
       brandSalesQty,
@@ -281,6 +289,7 @@ export function OrderWorksheet({
       onRemoveAdditional,
       onRequestedQtyChange,
       onSpRemarksChange,
+      onSpecialInstructionsChange,
       orderType,
       pageSlice.indexOffset,
       spRemarksEditable,
@@ -401,7 +410,7 @@ export function OrderWorksheet({
               rows={pageSlice.rows}
               columns={columns}
               sections={sections}
-              minWidth={columnSet === "supply-planning" ? "79rem" : undefined}
+              minWidth={columnSet === "supply-planning" ? "91rem" : undefined}
             />
             <div className="shrink-0">
               <TablePagination
@@ -1258,6 +1267,7 @@ interface WorksheetGridContextValue {
   onApprovedQtyChange?: OrderWorksheetProps["onApprovedQtyChange"];
   onSpRemarksChange?: OrderWorksheetProps["onSpRemarksChange"];
   onPoNumberChange?: OrderWorksheetProps["onPoNumberChange"];
+  onSpecialInstructionsChange?: OrderWorksheetProps["onSpecialInstructionsChange"];
   onRemoveAdditional?: OrderWorksheetProps["onRemoveAdditional"];
 }
 
@@ -1481,6 +1491,17 @@ function supplyPlanningColumns(
     header: () => <WorksheetHeader label="SP remarks" help={WORKSHEET_COLUMN_HELP.spNote} />,
     meta: supplyPlanningColumn("12rem", undefined, "control"),
     cell: SpRemarksColumnCell,
+  });
+  columns.push({
+    id: "specialInstructions",
+    header: () => (
+      <WorksheetHeader
+        label="Special instructions"
+        help={WORKSHEET_COLUMN_HELP.specialInstructions}
+      />
+    ),
+    meta: supplyPlanningColumn("12rem", undefined, "control"),
+    cell: SpecialInstructionsColumnCell,
   });
   return columns;
 }
@@ -1744,6 +1765,22 @@ function PoNumberColumnCell({ row }: WorksheetBodyCellProps) {
       row={row.original}
       editable={spRemarksEditable}
       onPoNumberChange={onPoNumberChange}
+    />
+  );
+}
+
+function SpecialInstructionsColumnCell({ row }: WorksheetBodyCellProps) {
+  const { spRemarksEditable, onSpecialInstructionsChange } = useWorksheetGrid();
+  const { modelId, skuCode, specialInstructions } = row.original;
+  if (!spRemarksEditable) return <RemarkText value={specialInstructions} />;
+  return (
+    <Input
+      value={specialInstructions}
+      maxLength={SAP_LINE_SPECIAL_INSTRUCTIONS_MAX}
+      placeholder="Optional"
+      aria-label={`Special instructions for ${skuCode}`}
+      className="h-8 w-full min-w-0 px-2 text-sm"
+      onChange={(event) => onSpecialInstructionsChange?.(modelId, event.target.value)}
     />
   );
 }

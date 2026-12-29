@@ -1206,12 +1206,15 @@ export const orderRepository = {
       sapCardCode?: string | null;
       /** Source warehouse Supply Planning picked. Undefined leaves it as it is. */
       sourceWarehouseId?: string | null;
+      /** SAP Customer Ref. No. Undefined leaves it as it is. */
+      customerRefNo?: string | null;
       reviewSnapshot?: Prisma.InputJsonValue | null;
       lines: {
         detailId: string;
         approvedQty: number;
         spRemarks?: string | null;
         poNumber?: string | null;
+        specialInstructions?: string | null;
       }[];
       /** Models Supply Planning approved without a request: new lines with requested 0. */
       addedLines?: {
@@ -1219,6 +1222,7 @@ export const orderRepository = {
         approvedQty: number;
         spRemarks?: string | null;
         poNumber?: string | null;
+        specialInstructions?: string | null;
       }[];
     },
   ) {
@@ -1260,6 +1264,7 @@ export const orderRepository = {
           ...(data.sourceWarehouseId !== undefined
             ? { sourceWarehouseId: data.sourceWarehouseId }
             : {}),
+          ...(data.customerRefNo !== undefined ? { customerRefNo: data.customerRefNo } : {}),
         },
       });
 
@@ -1272,6 +1277,9 @@ export const orderRepository = {
         }
         if (line.poNumber !== undefined) {
           lineData.poNumber = line.poNumber;
+        }
+        if (line.specialInstructions !== undefined) {
+          lineData.specialInstructions = line.specialInstructions;
         }
         const updated = await tx.branchOrderDetail.updateMany({
           where: { id: line.detailId, orderId },
@@ -1291,6 +1299,7 @@ export const orderRepository = {
             approvedQty: line.approvedQty,
             spRemarks: line.spRemarks ?? null,
             poNumber: line.poNumber ?? null,
+            specialInstructions: line.specialInstructions ?? null,
           })),
         });
       }

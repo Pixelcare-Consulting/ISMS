@@ -23,6 +23,7 @@ describe("toClientOrderListItem", () => {
           remarks: null,
           spRemarks: "Line note from SP",
           poNumber: " PO-100 ",
+          specialInstructions: "Call first",
           amount: new Decimal("180000.00"),
           model: {
             id: "model-1",
@@ -51,6 +52,7 @@ describe("toClientOrderListItem", () => {
         remarks: null,
         spRemarks: "Line note from SP",
         poNumber: "PO-100",
+        specialInstructions: "Call first",
         model: {
           id: "model-1",
           skuCode: "SKU-1",

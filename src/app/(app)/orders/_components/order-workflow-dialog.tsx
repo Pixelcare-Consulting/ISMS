@@ -63,7 +63,10 @@ import {
   type WorksheetDraftInput,
 } from "@/features/orders/lib/order-worksheet-rows";
 import { getDeliveryDueDateWarning } from "@/features/orders/utils/delivery-schedule";
-import { SAP_LINE_PO_NUMBER_MAX } from "@/features/sap/constants/sap-line-fields";
+import {
+  SAP_CUSTOMER_REF_NO_MAX,
+  SAP_LINE_PO_NUMBER_MAX,
+} from "@/features/sap/constants/sap-line-fields";
 import type { BranchOrderStatus, BranchOrderType } from "@prisma/client";
 
 /**
@@ -71,8 +74,15 @@ import type { BranchOrderStatus, BranchOrderType } from "@prisma/client";
  * Supply Planning approved without a request by `modelId`.
  */
 export type OrderWorkflowLineAdjustment =
-  | { detailId: string; approvedQty: number; spRemarks?: string | null; poNumber?: string | null }
-  | { modelId: string; approvedQty: number; spRemarks?: string | null; poNumber?: string | null };
+  | ({ detailId: string } & OrderWorkflowLineChange)
+  | ({ modelId: string } & OrderWorkflowLineChange);
+
+interface OrderWorkflowLineChange {
+  approvedQty: number;
+  spRemarks?: string | null;
+  poNumber?: string | null;
+  specialInstructions?: string | null;
+}
 
 export interface OrderWorkflowLine {
   detailId: string;
@@ -82,6 +92,7 @@ export interface OrderWorkflowLine {
   remarks?: string | null;
   spRemarks?: string | null;
   poNumber?: string | null;
+  specialInstructions?: string | null;
 }
 
 interface OrderWorkflowDialogProps {
@@ -95,6 +106,8 @@ interface OrderWorkflowDialogProps {
   createdAt?: string | Date | null;
   updatedAt?: string | Date | null;
   deliverySchedule?: unknown;
+  /** Saved on an earlier approval SAP refused. */
+  customerRefNo?: string | null;
   attachments: readonly string[];
   lines: OrderWorkflowLine[];
   approvalLevels?: readonly ApprovalTimelineSource[];
@@ -111,6 +124,7 @@ interface OrderWorkflowDialogProps {
     expectedUpdatedAt?: string;
     reviewSnapshot?: OrderReviewSnapshot;
     sourceWarehouseId?: string;
+    customerRefNo?: string | null;
   }) => void;
   onReject: (comment?: string) => void;
 }
@@ -146,6 +160,7 @@ export function OrderWorkflowDialog({
   createdAt,
   updatedAt,
   deliverySchedule,
+  customerRefNo = null,
   attachments,
   lines,
   approvalLevels = [],
@@ -223,10 +238,12 @@ export function OrderWorkflowDialog({
   const sourceWarehouses = useOrderSourceWarehouses({ enabled: open && isSpFinalStep, orderId });
   // null = untouched: the branch's source warehouse from master data.
   const [sourceWarehouseChoice, setSourceWarehouseChoice] = useState<string | null>(null);
+  const [customerRefNoInput, setCustomerRefNoInput] = useState("");
   const [sourceForOrderId, setSourceForOrderId] = useState<string | null>(null);
   if (sourceForOrderId !== orderId) {
     setSourceForOrderId(orderId);
     setSourceWarehouseChoice(null);
+    setCustomerRefNoInput(customerRefNo ?? "");
   }
   const sourceWarehouseId = sourceWarehouseChoice ?? sourceWarehouses.defaultId ?? "";
   const deliveryDueWarning = isSpFinalStep
@@ -283,6 +300,7 @@ export function OrderWorkflowDialog({
       expectedUpdatedAt: toIso(updatedAt),
       reviewSnapshot,
       sourceWarehouseId: isSpFinalStep && sourceWarehouseId ? sourceWarehouseId : undefined,
+      customerRefNo: isSpFinalStep ? customerRefNoInput.trim() || null : undefined,
     });
   }
 
@@ -422,16 +440,37 @@ export function OrderWorkflowDialog({
               </div>
               {isSpFinalStep ? (
                 <div className="space-y-1.5">
-                  <Label htmlFor="delivery-due">Delivery due date (optional)</Label>
+                  <Label htmlFor="delivery-due">Delivery date (optional)</Label>
                   <Input
                     id="delivery-due"
                     type="date"
                     value={deliveryDueDate}
+                    aria-describedby="delivery-due-hint"
                     onChange={(event) => setDeliveryDueDate(event.target.value)}
                   />
+                  <p id="delivery-due-hint" className="text-xs leading-relaxed text-muted-foreground">
+                    Sent to SAP as the Delivery Date on a Sales Order, or the Due Date on a transfer
+                    request. If blank, a Sales Order uses today.
+                  </p>
                   {deliveryDueWarning ? (
                     <p className="text-xs text-amber-600 dark:text-amber-500">{deliveryDueWarning}</p>
                   ) : null}
+                </div>
+              ) : null}
+              {isSpFinalStep ? (
+                <div className="space-y-1.5">
+                  <Label htmlFor="customer-ref-no">Customer ref. no. (optional)</Label>
+                  <Input
+                    id="customer-ref-no"
+                    value={customerRefNoInput}
+                    maxLength={SAP_CUSTOMER_REF_NO_MAX}
+                    disabled={pending}
+                    aria-describedby="customer-ref-no-hint"
+                    onChange={(event) => setCustomerRefNoInput(event.target.value)}
+                  />
+                  <p id="customer-ref-no-hint" className="text-xs leading-relaxed text-muted-foreground">
+                    Sent to SAP on Sales Orders. Transfer requests do not have this field.
+                  </p>
                 </div>
               ) : null}
               <div className="space-y-1.5">
@@ -492,6 +531,9 @@ export function OrderWorkflowDialog({
                 }
                 onSpRemarksChange={(modelId, spRemarks) => updateDraft(modelId, { spRemarks })}
                 onPoNumberChange={(modelId, poNumber) => updateDraft(modelId, { poNumber })}
+                onSpecialInstructionsChange={(modelId, specialInstructions) =>
+                  updateDraft(modelId, { specialInstructions })
+                }
               />
             </div>
           </div>
@@ -573,6 +615,7 @@ function approvalAdjustments(
     approvedQty: number | null;
     spRemarks: string;
     poNumber: string;
+    specialInstructions: string;
   }[],
 ): OrderWorkflowLineAdjustment[] {
   const detailByModel = new Map(orderLines.map((line) => [line.modelId, line.detailId]));
@@ -582,10 +625,10 @@ function approvalAdjustments(
     const approvedQty = row.approvedQty ?? 0;
     const spRemarks = row.spRemarks.trim() ? row.spRemarks.trim() : null;
     const poNumber = linePoNumberOrNull(row.poNumber);
-    if (detailId) adjustments.push({ detailId, approvedQty, spRemarks, poNumber });
-    else if (approvedQty > 0) {
-      adjustments.push({ modelId: row.modelId, approvedQty, spRemarks, poNumber });
-    }
+    const specialInstructions = row.specialInstructions.trim() || null;
+    const change = { approvedQty, spRemarks, poNumber, specialInstructions };
+    if (detailId) adjustments.push({ detailId, ...change });
+    else if (approvedQty > 0) adjustments.push({ modelId: row.modelId, ...change });
   }
   return adjustments;
 }

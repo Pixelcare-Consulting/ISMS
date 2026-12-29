@@ -753,6 +753,7 @@ export async function approveOrderAction(
     expectedUpdatedAt?: string;
     reviewSnapshot?: Prisma.InputJsonValue | null;
     sourceWarehouseId?: string | null;
+    customerRefNo?: string | null;
   },
 ) {
   const session = await requireAuth();
@@ -781,6 +782,7 @@ export async function approveOrderAction(
             expectedUpdatedAt: input.expectedUpdatedAt,
             reviewSnapshot: input.reviewSnapshot,
             sourceWarehouseId: input.sourceWarehouseId,
+            customerRefNo: input.customerRefNo,
           }
         : undefined,
     );

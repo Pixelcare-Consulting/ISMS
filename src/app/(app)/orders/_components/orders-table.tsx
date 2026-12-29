@@ -79,6 +79,7 @@ interface OrderRow {
   branchId: string;
   brandId?: string | null;
   notes?: string | null;
+  customerRefNo?: string | null;
   attachments?: string[];
   spaRemarks?: string | null;
   updatedAt?: string | Date | null;
@@ -105,6 +106,7 @@ interface OrderRow {
     remarks?: string | null;
     spRemarks?: string | null;
     poNumber?: string | null;
+    specialInstructions?: string | null;
     model: { id: string; skuCode: string; name?: string; brandId?: string | null };
     /** False when this SKU is not on the branch shelf plan. */
     onPlanogram?: boolean;
@@ -911,6 +913,7 @@ export function OrdersTable({
           )}
           status={detailsOrder.status as BranchOrderStatus}
           notes={detailsOrder.notes}
+          customerRefNo={detailsOrder.customerRefNo}
           attachments={detailsOrder.attachments ?? []}
           deliveryDueDate={detailsOrder.deliveryDueDate}
           createdByName={detailsOrder.createdBy.name ?? detailsOrder.createdBy.email}
@@ -962,6 +965,7 @@ export function OrdersTable({
           createdAt={workflowOrder.createdAt}
           updatedAt={workflowOrder.updatedAt}
           deliverySchedule={workflowOrder.branch.deliverySchedule}
+          customerRefNo={workflowOrder.customerRefNo}
           attachments={workflowOrder.attachments ?? []}
           lines={workflowOrder.details.map((d) => ({
             detailId: d.id,
@@ -971,6 +975,7 @@ export function OrdersTable({
             remarks: d.remarks,
             spRemarks: d.spRemarks,
             poNumber: d.poNumber,
+            specialInstructions: d.specialInstructions,
           }))}
           approvalLevels={workflowOrder.approvalLevels}
           edits={workflowOrder.edits}

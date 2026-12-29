@@ -60,6 +60,8 @@ export interface OrderRecordLine {
   spNote: string | null;
   /** Purchase order number for this model. Null when there is none. */
   poNumber?: string | null;
+  /** Supply Planning text for the SAP row Special Instructions. */
+  specialInstructions?: string | null;
   /** Supply Planning's approved qty. Null until the order is approved. */
   approvedQty?: number | null;
   /** On the branch planogram now. Omitted when unknown. */
@@ -101,6 +103,7 @@ export function OrderRecordPage({
   sapDocument,
   createdByName,
   notes,
+  customerRefNo = null,
   attachments,
   deliveryDueLabel = null,
   reviewSnapshot,
@@ -125,6 +128,8 @@ export function OrderRecordPage({
   sapDocument: OrderSapDocumentFields;
   createdByName: string;
   notes: string | null;
+  /** SAP Customer Ref. No. entered at approval. */
+  customerRefNo?: string | null;
   attachments: string[];
   deliveryDueLabel?: string | null;
   reviewSnapshot: unknown;
@@ -234,6 +239,7 @@ export function OrderRecordPage({
           branchName={branchName}
           createdAt={reviewLayout.createdAt}
           deliveryDueLabel={deliveryDueLabel}
+          customerRefNo={customerRefNo}
           approvalLevels={reviewLayout.approvalLevels}
           edits={reviewLayout.edits}
           lines={lines}
@@ -266,7 +272,10 @@ export function OrderRecordPage({
               <RecordReadout label="Created by" value={createdByName || "—"} />
               <RecordReadout label="Next approver" value={nextApprover} />
               {deliveryDueLabel ? (
-                <RecordReadout label="Delivery due" value={deliveryDueLabel} />
+                <RecordReadout label="Delivery date" value={deliveryDueLabel} />
+              ) : null}
+              {customerRefNo ? (
+                <RecordReadout label="Customer ref. no." value={customerRefNo} />
               ) : null}
               <RecordReadout
                 label="Order notes"

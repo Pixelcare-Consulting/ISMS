@@ -10,6 +10,8 @@ export interface WorksheetDraftInput {
   spRemarks: string;
   /** Purchase order number for this model. Empty when there is none. */
   poNumber: string;
+  /** Supply Planning text for the SAP row Special Instructions. Empty when there is none. */
+  specialInstructions: string;
   additionalItem: boolean;
 }
 
@@ -19,6 +21,7 @@ export const EMPTY_WORKSHEET_DRAFT: WorksheetDraftInput = {
   approvedQty: null,
   spRemarks: "",
   poNumber: "",
+  specialInstructions: "",
   additionalItem: false,
 };
 
@@ -28,6 +31,7 @@ export interface ProjectedWorksheetLine extends OrderWorksheetLine {
   approvedQty: number | null;
   spRemarks: string;
   poNumber: string;
+  specialInstructions: string;
   additionalItem: boolean;
   /** Create mode may block a row. Review and view keep the saved quantity. */
   requestable: boolean;
@@ -44,6 +48,7 @@ export interface OrderLineDraftSource {
   remarks?: string | null;
   spRemarks?: string | null;
   poNumber?: string | null;
+  specialInstructions?: string | null;
   approvedQty?: number | null;
 }
 
@@ -127,6 +132,7 @@ export function projectWorksheetLines(
       approvedQty: approvedQtyForRow(requestedQty, draft.approvedQty),
       spRemarks: draft.spRemarks,
       poNumber: draft.poNumber ?? "",
+      specialInstructions: draft.specialInstructions ?? "",
       additionalItem: draft.additionalItem,
       requestable,
       sheetIndex: index + 1,
@@ -162,6 +168,7 @@ export function draftsForOrderLines(
       remarks: orderLine?.remarks ?? "",
       spRemarks: orderLine?.spRemarks ?? "",
       poNumber: linePoNumberDraft(orderLine?.poNumber),
+      specialInstructions: orderLine?.specialInstructions ?? "",
       approvedQty: orderLine?.approvedQty ?? (requestedQty >= 1 ? requestedQty : null),
       additionalItem: false,
     };

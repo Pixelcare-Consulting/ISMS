@@ -62,6 +62,7 @@ export function OrderReviewLayout({
   branchName,
   createdAt,
   deliveryDueLabel,
+  customerRefNo,
   approvalLevels,
   edits,
   lines,
@@ -73,6 +74,7 @@ export function OrderReviewLayout({
   branchName: string;
   createdAt: string | null;
   deliveryDueLabel: string | null;
+  customerRefNo: string | null;
   approvalLevels: readonly ApprovalTimelineSource[];
   edits: readonly OrderEditEvent[];
   lines: readonly OrderRecordLine[];
@@ -92,6 +94,7 @@ export function OrderReviewLayout({
         remarks: line.note,
         spRemarks: line.spNote,
         poNumber: line.poNumber,
+        specialInstructions: line.specialInstructions,
         approvedQty: line.approvedQty ?? null,
       })),
     [lines],
@@ -157,7 +160,8 @@ export function OrderReviewLayout({
               snapshot ? snapshot.deliveryFrequencyCode : (worksheet.payload?.deliveryFrequencyCode ?? null)
             }
           />
-          <RailFact label="Delivery due date">{deliveryDueLabel ?? "—"}</RailFact>
+          <RailFact label="Delivery date">{deliveryDueLabel ?? "—"}</RailFact>
+          <RailFact label="Customer ref. no.">{customerRefNo ?? "—"}</RailFact>
           <div className="space-y-1.5">
             <p className="text-xs text-muted-foreground">Approval history</p>
             <OrderApprovalTimeline

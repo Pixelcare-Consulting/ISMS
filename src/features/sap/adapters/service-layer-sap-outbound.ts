@@ -19,6 +19,7 @@ import {
   deliveryReturnRemarks,
   orderLineText,
   buildSoBody,
+  customerRefNoHeader,
   postSapDocument,
   serviceCenterSoExtra,
   type SapSerialLine,
@@ -470,6 +471,7 @@ export const serviceLayerSapOutbound: SapOutboundPort = {
         quantity: d.approvedQty ?? d.quantity,
         poNumber: d.poNumber,
         remarks: d.spRemarks,
+        specialInstructions: d.specialInstructions,
       }))
       .filter((l) => l.quantity > 0);
     if (lines.length === 0) throw new Error("Order has no lines with an approved quantity");
@@ -478,11 +480,12 @@ export const serviceLayerSapOutbound: SapOutboundPort = {
     if (docType === "SO" && !cardCode) throw new Error("This SO has no SAP customer (BP Code)");
     const { sourceWhsCode, branchWhsCode } = routing;
     const buildBody = (part: typeof lines) => {
-      const plainLines = part.map(({ itemCode, quantity, poNumber, remarks }) => ({
+      const plainLines = part.map(({ itemCode, quantity, poNumber, remarks, specialInstructions }) => ({
         itemCode,
         quantity,
         poNumber,
         remarks,
+        specialInstructions,
       }));
       return docType === "SO"
         ? buildSoBody({
@@ -494,6 +497,7 @@ export const serviceLayerSapOutbound: SapOutboundPort = {
             branchName: order.branch.name,
             notes: order.notes,
             lines: plainLines,
+            extra: { header: customerRefNoHeader(order.customerRefNo) },
           })
         : buildItrBody({
             ismsRef: order.orderNumber,

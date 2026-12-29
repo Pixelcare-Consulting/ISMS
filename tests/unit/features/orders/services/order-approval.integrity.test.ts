@@ -302,6 +302,41 @@ describe("order approval integrity", () => {
     expect(finalizeApproved).not.toHaveBeenCalled();
   });
 
+  it("saves the trimmed customer ref. no. and special instructions", async () => {
+    findById.mockResolvedValue(reviewOrder());
+    completeSapPost();
+
+    await orderService.approve("tenant-1", "user-1", "order-1", SP_STEPS, {
+      customerRefNo: "  REF-7  ",
+      lineAdjustments: [
+        { detailId: "detail-1", approvedQty: 4, specialInstructions: "  Call first  " },
+      ],
+    });
+
+    expect(finalizeApproved).toHaveBeenCalledWith(
+      "tenant-1",
+      "order-1",
+      expect.objectContaining({
+        customerRefNo: "REF-7",
+        lines: [{ detailId: "detail-1", approvedQty: 4, specialInstructions: "Call first" }],
+      }),
+    );
+  });
+
+  it.each([
+    [{ customerRefNo: "R".repeat(101) }, "Customer ref. no. must be 100 characters or fewer."],
+    [
+      { lineAdjustments: [{ detailId: "detail-1", approvedQty: 4, specialInstructions: "S".repeat(51) }] },
+      "Special instructions must be 50 characters or fewer.",
+    ],
+  ])("rejects SAP text over its limit", async (input, message) => {
+    findById.mockResolvedValue(reviewOrder());
+    await expect(
+      orderService.approve("tenant-1", "user-1", "order-1", SP_STEPS, input),
+    ).rejects.toThrow(message);
+    expect(finalizeApproved).not.toHaveBeenCalled();
+  });
+
   it("refuses to add a model that is already on the order", async () => {
     findById.mockResolvedValue(reviewOrder());
 
