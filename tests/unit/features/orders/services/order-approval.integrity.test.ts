@@ -1,3 +1,7 @@
+jest.mock("@/features/orders/services/order-warehouse-stock.service", () => ({
+  assertApprovalInStock: jest.fn(),
+  assertRequestInStock: jest.fn(),
+}));
 jest.mock("@/lib/auth/permission-holders", () => ({
   listUserIdsWithPermission: jest.fn().mockResolvedValue([]),
 }));
@@ -26,6 +30,7 @@ jest.mock("@/features/orders/repositories/order.repository", () => ({
     revertSupplyPlanningApproval: jest.fn(),
     findSapRoutingContext: jest.fn(),
     findOrderableModels: jest.fn(),
+    listSourceWarehouses: jest.fn(),
     findApprovedCancelContext: jest.fn(),
     cancelApproved: jest.fn(),
   },
@@ -90,6 +95,7 @@ import { MIXED_ORDER_BRAND_MESSAGE } from "@/features/orders/lib/open-branch-bra
 import { orderRepository } from "@/features/orders/repositories/order.repository";
 import { closeOrderSapDocument } from "@/features/orders/services/order-sap-close";
 import { orderService } from "@/features/orders/services/order.service";
+import { assertApprovalInStock } from "@/features/orders/services/order-warehouse-stock.service";
 import { orderingPolicyService } from "@/features/ordering/services/ordering-policy.service";
 import { sapService } from "@/features/sap/services/sap.service";
 import { sendWorkflowEmail } from "@/lib/notifications/workflow-email";
@@ -626,5 +632,48 @@ describe("orderService.cancelApproved", () => {
     await expect(orderService.cancelApproved("tenant-1", "sp-1", "order-1", SP_STEPS)).rejects.toThrow(
       "ITR 372656 is closed in SAP, but the order could not be cancelled in ISMS",
     );
+  });
+});
+
+describe("approval against warehouse stock", () => {
+  const assertStock = assertApprovalInStock as jest.Mock;
+
+  it("checks the picked warehouse, for approved and added models only", async () => {
+    findById.mockResolvedValue(reviewOrder());
+    (orderRepository.listSourceWarehouses as jest.Mock).mockResolvedValue([
+      { id: "w-2", code: "FWH2", name: "Second", isMain: false },
+    ]);
+    findOrderableModels.mockResolvedValue([
+      { id: "model-2", brandId: "brand-1", skuCode: "SKU-2" },
+    ]);
+    completeSapPost();
+
+    await orderService.approve("tenant-1", "user-1", "order-1", SP_STEPS, {
+      sourceWarehouseId: "w-2",
+      lineAdjustments: [
+        { detailId: "detail-1", approvedQty: 0 },
+        { modelId: "model-2", approvedQty: 3 },
+      ],
+    });
+
+    expect(assertStock).toHaveBeenCalledWith("tenant-1", "FWH2", ["SKU-2"]);
+  });
+
+  it("writes nothing when the warehouse has none", async () => {
+    findById.mockResolvedValue(reviewOrder());
+    assertStock.mockRejectedValueOnce(new Error("WP has no stock for SKU-1."));
+
+    await expect(
+      orderService.approve("tenant-1", "user-1", "order-1", SP_STEPS),
+    ).rejects.toThrow("WP has no stock for SKU-1.");
+    expect(finalizeApproved).not.toHaveBeenCalled();
+    expect(emitApprovedOrder).not.toHaveBeenCalled();
+  });
+
+  it("does not check auto-replenish", async () => {
+    findById.mockResolvedValue(reviewOrder({ orderType: "auto_replenish" }));
+    completeSapPost();
+    await orderService.approve("tenant-1", "user-1", "order-1", SP_STEPS);
+    expect(assertStock).not.toHaveBeenCalled();
   });
 });

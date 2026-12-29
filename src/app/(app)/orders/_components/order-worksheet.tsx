@@ -124,6 +124,8 @@ const WORKSHEET_COLUMN_HELP = {
   rate: "This model's sales this month divided by that brand's sales this month.",
   milQty: "Max Qty for this model.",
   order: "Quantity the branch asked for.",
+  warehouseQty:
+    "Units SAP has available in the picked source warehouse: in stock less committed. At 0 the approved quantity is locked.",
   spCbm: "Cubic meters for the quantity asked for. This is the model's CBM times that quantity.",
 } as const;
 
@@ -176,6 +178,10 @@ export interface OrderWorksheetProps {
   onBrandIdChange?: (brandId: string) => void;
   /** Month-to-date sales by brand, used for the rate column. Not stored on the line. */
   brandSalesQty?: ReadonlyMap<string, number | null>;
+  /** Create and Edit: SAP could not be read, so no quantity is locked. */
+  warehouseStockUnreadable?: boolean;
+  /** Supply Planning review: the Whse qty column. Hidden when omitted. */
+  warehouseQtyState?: "loading" | "ready";
 }
 
 export function OrderWorksheet({
@@ -209,6 +215,8 @@ export function OrderWorksheet({
   brandId: controlledBrandId,
   onBrandIdChange,
   brandSalesQty = EMPTY_BRAND_SALES,
+  warehouseStockUnreadable = false,
+  warehouseQtyState,
 }: OrderWorksheetProps) {
   const [filter, setFilter] = useState<WorksheetLineFilter>(EMPTY_WORKSHEET_LINE_FILTER);
   const [page, setPage] = useState(1);
@@ -285,6 +293,7 @@ export function OrderWorksheet({
       onRemoveAdditional,
       columnSet,
       brandSalesQty,
+      warehouseQtyLoading: warehouseQtyState === "loading",
     }),
     [
       approvedQtyEditable,
@@ -301,6 +310,7 @@ export function OrderWorksheet({
       orderType,
       pageSlice.indexOffset,
       spRemarksEditable,
+      warehouseQtyState,
     ],
   );
   const createBrands = useMemo(
@@ -314,9 +324,11 @@ export function OrderWorksheet({
   ) {
     setFilter((current) => (current.brandId ? { ...current, brandId: "" } : current));
   }
+  const showWarehouseQty = warehouseQtyState !== undefined;
   const columns = useMemo(
     () =>
       worksheetColumns({
+        showWarehouseQty,
         mode,
         orderType,
         showApprovedQty,
@@ -333,6 +345,7 @@ export function OrderWorksheet({
       showApprovedAmount,
       showApprovedQty,
       showSpRemarks,
+      showWarehouseQty,
     ],
   );
 
@@ -371,6 +384,7 @@ export function OrderWorksheet({
         showApprovedQty={showApprovedQty}
         hideSummary={hideSummary}
         footer={footer}
+        stockNotice={requestStockNotice(visibleRows, warehouseStockUnreadable)}
       />
     );
   }
@@ -420,7 +434,9 @@ export function OrderWorksheet({
               columns={columns}
               sections={sections}
               seriesTotals={seriesTotals}
-              minWidth={columnSet === "supply-planning" ? "91rem" : undefined}
+              minWidth={
+                columnSet === "supply-planning" ? (showWarehouseQty ? "96rem" : "91rem") : undefined
+              }
             />
             <div className="shrink-0">
               <TablePagination
@@ -476,6 +492,7 @@ function CreateOrderLineList({
   showApprovedQty,
   hideSummary,
   footer,
+  stockNotice,
 }: {
   brands: OrderAnalyticsBrand[];
   filter: WorksheetLineFilter;
@@ -512,6 +529,7 @@ function CreateOrderLineList({
   showApprovedQty: boolean;
   hideSummary: boolean;
   footer?: ReactNode;
+  stockNotice: string | null;
 }) {
   const canRemove = Boolean(onRemoveAdditional);
   const removableIds = useMemo(
@@ -601,6 +619,11 @@ function CreateOrderLineList({
             ) : undefined
           }
         />
+        {stockNotice ? (
+          <p className="pb-2 text-sm text-muted-foreground" role="status">
+            {stockNotice}
+          </p>
+        ) : null}
         {loading && lineCount === 0 ? (
           <div className="min-w-0 overflow-x-auto">
             <CreateLineHeader
@@ -1307,6 +1330,8 @@ interface WorksheetGridContextValue {
   /** 0-based start of this page in the filtered list. */
   indexOffset: number;
   brandSalesQty: ReadonlyMap<string, number | null>;
+  /** SAP is still being read for the picked warehouse. */
+  warehouseQtyLoading: boolean;
   onRequestedQtyChange?: OrderWorksheetProps["onRequestedQtyChange"];
   onRemarksChange?: OrderWorksheetProps["onRemarksChange"];
   onApprovedQtyChange?: OrderWorksheetProps["onApprovedQtyChange"];
@@ -1335,6 +1360,7 @@ interface WorksheetColumnInput {
   columnSet: OrderWorksheetColumnSet;
   /** Approved is a field to type in, not plain text. */
   approvedQtyEditable?: boolean;
+  showWarehouseQty: boolean;
 }
 
 /**
@@ -1423,7 +1449,11 @@ function worksheetColumns(input: WorksheetColumnInput): DataTableColumn<Projecte
 function supplyPlanningColumns(
   input: Pick<
     WorksheetColumnInput,
-    "orderType" | "showApprovedQty" | "showApprovedAmount" | "approvedQtyEditable"
+    | "orderType"
+    | "showApprovedQty"
+    | "showApprovedAmount"
+    | "approvedQtyEditable"
+    | "showWarehouseQty"
   >,
 ): DataTableColumn<ProjectedWorksheetLine>[] {
   const { orderType } = input;
@@ -1507,6 +1537,16 @@ function supplyPlanningColumns(
       cell: SupplyPlanningCbmColumnCell,
     },
   ];
+  if (input.showWarehouseQty) {
+    columns.push({
+      id: "warehouseQty",
+      header: () => (
+        <WorksheetHeader label="Whse qty" help={WORKSHEET_COLUMN_HELP.warehouseQty} alignEnd />
+      ),
+      meta: supplyPlanningColumn("5rem", "end"),
+      cell: WarehouseQtyColumnCell,
+    });
+  }
   if (input.showApprovedQty) {
     columns.push({
       id: "approved",
@@ -1862,6 +1902,18 @@ function RequestedColumnCell({ row }: WorksheetBodyCellProps) {
 function CbmColumnCell({ row }: WorksheetBodyCellProps) {
   return (
     <>{formatWorksheetCbm(worksheetLineCbm(row.original.requestedQty, row.original.cbm))}</>
+  );
+}
+
+function WarehouseQtyColumnCell({ row }: WorksheetBodyCellProps) {
+  const { warehouseQtyLoading } = useWorksheetGrid();
+  const { warehouseQty } = row.original;
+  if (warehouseQtyLoading) return <Skeleton className="ml-auto h-4 w-8" />;
+  if (warehouseQty == null) return <span className="text-muted-foreground">—</span>;
+  return (
+    <span className={warehouseQty === 0 ? "font-medium text-destructive" : undefined}>
+      {formatQty(warehouseQty)}
+    </span>
   );
 }
 
@@ -2371,7 +2423,21 @@ function RequestedCell({
 /** Why a create row cannot take a quantity, or undefined when it can. */
 function requestBlockedReason(row: ProjectedWorksheetLine): string | undefined {
   if (row.requestable) return undefined;
+  if (row.outOfStock) return "No warehouse stock";
   return row.onPlanogram && row.sugQty === 0 ? "At Max Qty" : "Not available to order";
+}
+
+/** Line above the create list. Names no quantity: requesters must not see warehouse stock. */
+function requestStockNotice(
+  rows: readonly ProjectedWorksheetLine[],
+  unreadable: boolean,
+): string | null {
+  if (unreadable) {
+    return "Warehouse stock could not be checked. You can still order; Supply Planning reviews stock before approving.";
+  }
+  return rows.some((row) => row.outOfStock)
+    ? "Quantity is locked on models with no warehouse stock."
+    : null;
 }
 
 function ApprovedCell({
@@ -2392,7 +2458,9 @@ function ApprovedCell({
       size={4}
       min={0}
       step={1}
-      className="ml-auto h-8 w-full min-w-0 text-right"
+      disabled={row.outOfStock}
+      title={row.outOfStock ? "No stock in the source warehouse" : undefined}
+      className={cn("ml-auto h-8 w-full min-w-0 text-right", row.outOfStock && "bg-muted")}
       value={row.approvedQty == null ? "" : qtyInputValue(row.approvedQty)}
       placeholder="0"
       inputMode="numeric"

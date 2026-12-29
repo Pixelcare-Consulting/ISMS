@@ -10,6 +10,11 @@ import {
 } from "@/features/orders/constants/order-status";
 import { DELIVERY_WORKFLOW_CODE } from "@/features/logistics/constants/workflow-codes";
 import { closeOrderSapDocument } from "@/features/orders/services/order-sap-close";
+import { checksWarehouseStock } from "@/features/orders/lib/order-warehouse-stock";
+import {
+  assertApprovalInStock,
+  assertRequestInStock,
+} from "@/features/orders/services/order-warehouse-stock.service";
 import { captureOrderCreationSnapshot } from "@/features/orders/services/order-creation-snapshot.service";
 import {
   canAdminForceCancelOrder,
@@ -784,6 +789,12 @@ export const orderService = {
     });
 
     await validateOrderLines(tenantId, data.branchId, orderType, data.details);
+    if (checksWarehouseStock(orderType)) {
+      await assertRequestInStock(tenantId, {
+        branchId: data.branchId,
+        modelIds: data.details.map((line) => line.modelId),
+      });
+    }
     await branchQuotaService.assertWithinQuota(tenantId, data.branchId, data.details);
 
     const details = await priceOrderDetails(
@@ -953,6 +964,22 @@ export const orderService = {
     });
 
     await validateOrderLines(tenantId, order.branchId, orderType, opts.details);
+    if (checksWarehouseStock(orderType)) {
+      // A pending order keeps lines it already asked for, even if stock has since run out.
+      // Saving a draft submits it, so every draft line is a new request.
+      const askedQty = new Map(
+        order.status === "draft"
+          ? []
+          : order.details.map((detail) => [detail.modelId, detail.quantity]),
+      );
+      await assertRequestInStock(tenantId, {
+        branchId: order.branchId,
+        orderId,
+        modelIds: opts.details
+          .filter((line) => line.quantity > (askedQty.get(line.modelId) ?? 0))
+          .map((line) => line.modelId),
+      });
+    }
 
     const details = await priceOrderDetails(
       tenantId,
@@ -1049,6 +1076,13 @@ export const orderService = {
       order.orderType,
       order.details.map((detail) => ({ modelId: detail.modelId, quantity: detail.quantity })),
     );
+    if (checksWarehouseStock(order.orderType)) {
+      await assertRequestInStock(tenantId, {
+        branchId: order.branchId,
+        orderId,
+        modelIds: order.details.map((detail) => detail.modelId),
+      });
+    }
 
     const nextStatus = getInitialOrderStatus(order.orderType);
     const updated = await orderRepository.submitDraft(tenantId, orderId, order.orderType, {
@@ -1466,6 +1500,19 @@ export const orderService = {
             ? brandIds[0]
             : null
           : null;
+
+      if (
+        checksWarehouseStock(order.orderType) &&
+        isSupplyPlanningApprovalStep(order.status, order.orderType)
+      ) {
+        // Re-read SAP: stock may have moved since the review opened.
+        await assertApprovalInStock(tenantId, routing.sourceWhsCode, [
+          ...order.details
+            .filter((d) => (approvalLines.byDetailId.get(d.id)?.approvedQty ?? d.quantity) > 0)
+            .map((d) => d.model.skuCode),
+          ...addedModels.map((model) => model.skuCode),
+        ]);
+      }
 
       await orderRepository.finalizeApproved(tenantId, orderId, {
         fromStatus: order.status,

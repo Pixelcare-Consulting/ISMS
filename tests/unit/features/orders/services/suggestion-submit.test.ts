@@ -1,3 +1,7 @@
+jest.mock("@/features/orders/services/order-warehouse-stock.service", () => ({
+  assertApprovalInStock: jest.fn(),
+  assertRequestInStock: jest.fn(),
+}));
 jest.mock("@/lib/auth/permission-holders", () => ({
   listUserIdsWithPermission: jest.fn().mockResolvedValue([]),
 }));

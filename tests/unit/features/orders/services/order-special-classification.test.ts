@@ -1,3 +1,7 @@
+jest.mock("@/features/orders/services/order-warehouse-stock.service", () => ({
+  assertApprovalInStock: jest.fn(),
+  assertRequestInStock: jest.fn(),
+}));
 jest.mock("@/features/orders/services/order-creation-snapshot.service", () => ({
   captureOrderCreationSnapshot: jest.fn(),
 }));

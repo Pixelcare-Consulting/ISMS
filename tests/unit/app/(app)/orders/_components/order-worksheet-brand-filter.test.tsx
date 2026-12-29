@@ -138,3 +138,17 @@ describe("Create Order Series view", () => {
     expect(screen.getByTitle("Total sales for 32STV")).toHaveTextContent("7");
   });
 });
+
+describe("Create Order warehouse stock", () => {
+  it("locks the quantity without showing a warehouse quantity", () => {
+    render(<OrderWorksheet {...sheetProps({ lines: [{ ...LINE, outOfStock: true }], brandId: "" })} />);
+    for (const input of screen.getAllByLabelText("Requested quantity for 32STV105")) {
+      expect(input).toBeDisabled();
+      expect(input).toHaveAttribute("title", "No warehouse stock");
+    }
+    expect(
+      screen.getByText("Quantity is locked on models with no warehouse stock."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Whse qty")).not.toBeInTheDocument();
+  });
+});

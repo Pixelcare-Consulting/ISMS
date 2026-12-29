@@ -152,6 +152,12 @@ export interface OrderWorksheetLine {
    * via that order's delivery.
    */
   outstandingOrderQty: number;
+  /** The source warehouse has none, so the quantity is locked. Unset when not checked. */
+  outOfStock?: boolean;
+  /** Quantity a locked Create/Edit row keeps: what the order already asked for. */
+  lockedQty?: number;
+  /** Available in the picked source warehouse. Supply Planning review only. */
+  warehouseQty?: number;
 }
 
 export interface OrderWorksheetSummary {

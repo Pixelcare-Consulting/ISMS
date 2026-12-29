@@ -1319,7 +1319,7 @@ export const orderRepository = {
   findOrderableModels(tenantId: string, modelIds: readonly string[]) {
     return prisma.productModel.findMany({
       where: { tenantId, deletedAt: null, id: { in: [...modelIds] } },
-      select: { id: true, brandId: true },
+      select: { id: true, brandId: true, skuCode: true },
     });
   },
 

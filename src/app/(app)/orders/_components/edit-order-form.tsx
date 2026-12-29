@@ -8,6 +8,7 @@ import type { BranchOrderStatus } from "@prisma/client";
 
 import { AdditionalItemDialog } from "@/app/(app)/orders/_components/additional-item-dialog";
 import { STICKY_ORDER_HEADER_CLASS } from "@/app/(app)/orders/_components/sticky-order-header";
+import { useRequestWarehouseStock } from "@/app/(app)/orders/_components/use-order-warehouse-stock";
 import {
   OrderWorksheet,
   OrderWorksheetAsideSummary,
@@ -52,6 +53,7 @@ import {
 } from "@/features/orders/lib/edit-order-lines";
 import { worksheetFiguresForBrand } from "@/features/orders/lib/order-worksheet";
 import { worksheetOrderTotals } from "@/features/orders/lib/order-worksheet-filters";
+import { withRequestStock } from "@/features/orders/lib/order-warehouse-stock";
 import { formatWorksheetCbm } from "@/features/orders/lib/order-worksheet-metrics";
 import {
   EMPTY_WORKSHEET_DRAFT,
@@ -134,7 +136,7 @@ export function EditOrderForm({
   const saveStarted = useRef(false);
   const [pending, startTransition] = useTransition();
   const [touched, setTouched] = useState(false);
-  const [worksheet, setWorksheet] = useState<OrderWorksheetPayload | null>(null);
+  const [loadedWorksheet, setWorksheet] = useState<OrderWorksheetPayload | null>(null);
   const [worksheetError, setWorksheetError] = useState<string | null>(null);
   const [loadingWorksheet, setLoadingWorksheet] = useState(true);
   const [windowBlock, setWindowBlock] = useState<string | null>(null);
@@ -232,6 +234,28 @@ export function EditOrderForm({
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [touched]);
 
+  const requestStock = useRequestWarehouseStock({
+    branchId: order.branchId,
+    orderType: order.orderType,
+    orderId: order.id,
+  });
+  // A pending order keeps what it already asked for when stock has since run out. Saving a
+  // draft submits it, so its lines follow the same rule as a new order.
+  const savedQty = useMemo(
+    () =>
+      new Map(
+        order.status === "draft" ? [] : order.lines.map((line) => [line.modelId, line.quantity]),
+      ),
+    [order.lines, order.status],
+  );
+  const worksheet = useMemo(
+    () =>
+      loadedWorksheet && {
+        ...loadedWorksheet,
+        lines: withRequestStock(loadedWorksheet.lines, requestStock.inStockSkus, savedQty),
+      },
+    [loadedWorksheet, requestStock.inStockSkus, savedQty],
+  );
   const sheetLines = useMemo(() => {
     if (!worksheet) return [];
     const removed = new Set(removedIds);
@@ -522,6 +546,7 @@ export function EditOrderForm({
               }
               onRemarksChange={(modelId, remarks) => updateDraft(modelId, { remarks })}
               onPoNumberChange={(modelId, poNumber) => updateDraft(modelId, { poNumber })}
+              warehouseStockUnreadable={requestStock.unreadable}
               onRemoveAdditional={removeLine}
             />
             <div className="border-t border-border/70 pt-5">

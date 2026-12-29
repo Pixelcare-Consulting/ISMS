@@ -6,6 +6,11 @@ import {
   orderService,
   type OrderApprovalLineAdjustment,
 } from "@/features/orders/services/order.service";
+import {
+  readOrderWarehouseStock,
+  readRequestWarehouseStock,
+  type OrderWarehouseStock,
+} from "@/features/orders/services/order-warehouse-stock.service";
 import { suggestionApplyService } from "@/features/orders/services/suggestion-apply.service";
 import { orderAttachmentService } from "@/features/orders/services/order-attachment.service";
 import {
@@ -742,6 +747,45 @@ export async function listOrderSourceWarehousesAction(orderId: string) {
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Failed to load source warehouses" };
   }
+}
+
+/**
+ * Which SKUs the request's source warehouse has in stock, for Create and Edit Order.
+ * Quantities are left out on purpose: requesters must not see warehouse stock.
+ */
+export async function listInStockSkusForOrderAction(input: {
+  branchId: string;
+  orderType: BranchOrderType;
+  /** On Edit Order, uses the warehouse already saved on the order. */
+  orderId?: string;
+}): Promise<
+  { status: "READ"; skus: string[] } | Exclude<OrderWarehouseStock, { status: "READ" }>
+> {
+  const session = await requireOrderLineEditor(input.orderType);
+  const { tenantId, id: userId, permissions } = session.user;
+  const branchScope = await resolveOrderBranchScope(tenantId, userId, permissions);
+  if (branchScope !== null && !branchScope.includes(input.branchId)) {
+    return { status: "UNREADABLE" };
+  }
+  const stock = await readRequestWarehouseStock(tenantId, input.branchId, input.orderId);
+  if (stock.status !== "READ") return stock;
+  return { status: "READ", skus: Object.keys(stock.availableBySku) };
+}
+
+/** Available quantity per SKU in the warehouse the Supply Planning approver picked. */
+export async function getOrderWarehouseStockAction(
+  orderId: string,
+  warehouseId: string,
+): Promise<OrderWarehouseStock> {
+  const session = await requireAuth();
+  const { tenantId, permissions } = session.user;
+  const existing = await orderRepository.findById(tenantId, orderId);
+  if (!existing || !canApproveOrder(existing.status, existing.orderType, permissions)) {
+    return { status: "UNREADABLE" };
+  }
+  const warehouse = await orderService.resolvePickedSourceWarehouse(tenantId, warehouseId);
+  if (!warehouse) return { status: "UNREADABLE" };
+  return readOrderWarehouseStock(tenantId, warehouse.code);
 }
 
 export async function approveOrderAction(

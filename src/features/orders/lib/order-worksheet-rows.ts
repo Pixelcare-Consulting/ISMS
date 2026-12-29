@@ -115,26 +115,30 @@ export function projectWorksheetLines(
 ): ProjectedWorksheetLine[] {
   return lines.map((line, index) => {
     const draft = drafts[line.modelId] ?? EMPTY_WORKSHEET_DRAFT;
-    const requestable =
+    const orderable =
       mode === "create"
         ? canRequestWorksheetLine(orderType, line, draft.additionalItem)
         : true;
+    const outOfStock = line.outOfStock === true;
     const requestedQty =
       mode === "create"
-        ? requestable
-          ? capCreateQty(orderType, line, draft.requestedQty)
+        ? orderable
+          ? capCreateQty(orderType, line, outOfStock ? (line.lockedQty ?? 0) : draft.requestedQty)
           : 0
         : wholeQty(draft.requestedQty);
     return {
       ...line,
       requestedQty,
       remarks: draft.remarks,
-      approvedQty: approvedQtyForRow(requestedQty, draft.approvedQty),
+      // A locked row approves nothing. The draft is kept, so it comes back with a stocked warehouse.
+      approvedQty: outOfStock
+        ? lockedApprovedQty(requestedQty)
+        : approvedQtyForRow(requestedQty, draft.approvedQty),
       spRemarks: draft.spRemarks,
       poNumber: draft.poNumber ?? "",
       specialInstructions: draft.specialInstructions ?? "",
       additionalItem: draft.additionalItem,
-      requestable,
+      requestable: orderable && !(mode === "create" && outOfStock),
       sheetIndex: index + 1,
     };
   });
@@ -152,6 +156,11 @@ export function approvedQtyForRow(
   const fallback = requestedQty >= 1 ? requestedQty : null;
   if (approvedQty == null || !Number.isInteger(approvedQty) || approvedQty < 0) return fallback;
   return approvedQty;
+}
+
+/** The source warehouse has none: a requested row approves 0, any other row has no approval. */
+function lockedApprovedQty(requestedQty: number): number | null {
+  return requestedQty >= 1 ? 0 : null;
 }
 
 export function draftsForOrderLines(

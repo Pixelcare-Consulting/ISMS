@@ -16,6 +16,7 @@ import {
   SupplyPlanningFigures,
 } from "@/app/(app)/orders/_components/order-worksheet";
 import { useOrderSourceWarehouses } from "@/app/(app)/orders/_components/use-order-source-warehouses";
+import { useOrderWarehouseStock } from "@/app/(app)/orders/_components/use-order-warehouse-stock";
 import { useOrderWorksheet } from "@/app/(app)/orders/_components/use-order-worksheet";
 import { Button } from "@/components/ui/button";
 import {
@@ -49,6 +50,7 @@ import {
 } from "@/features/orders/constants/order-workflow";
 import type { ApprovalTimelineSource } from "@/features/orders/lib/order-approval-timeline";
 import { worksheetLinesOnOrder } from "@/features/orders/lib/order-create-details";
+import { checksWarehouseStock, withWarehouseQty } from "@/features/orders/lib/order-warehouse-stock";
 import {
   worksheetBrandSalesQty,
   worksheetFiguresForBrand,
@@ -185,8 +187,27 @@ export function OrderWorkflowDialog({
     setBrandForOrderId(orderId);
     setBrandId(null);
   }
+  const isSpFinalStep = isSupplyPlanningApprovalStep(status, orderType);
+  const sourceWarehouses = useOrderSourceWarehouses({ enabled: open && isSpFinalStep, orderId });
+  // null = untouched: the branch's source warehouse from master data.
+  const [sourceWarehouseChoice, setSourceWarehouseChoice] = useState<string | null>(null);
+  const [customerRefNoInput, setCustomerRefNoInput] = useState("");
+  const [sourceForOrderId, setSourceForOrderId] = useState<string | null>(null);
+  if (sourceForOrderId !== orderId) {
+    setSourceForOrderId(orderId);
+    setSourceWarehouseChoice(null);
+    setCustomerRefNoInput(customerRefNo ?? "");
+  }
+  const sourceWarehouseId = sourceWarehouseChoice ?? sourceWarehouses.defaultId ?? "";
+  const checksStock = isSpFinalStep && checksWarehouseStock(orderType);
+  const warehouseStock = useOrderWarehouseStock({
+    enabled: open && checksStock,
+    orderId,
+    warehouseId: sourceWarehouseId,
+  });
+  const stockLoading = checksStock && (sourceWarehouses.loading || warehouseStock.loading);
   const modelIds = useMemo(() => lines.map((line) => line.modelId), [lines]);
-  const worksheet = useOrderWorksheet({
+  const loadedWorksheet = useOrderWorksheet({
     enabled: open,
     branchId,
     orderType,
@@ -194,6 +215,17 @@ export function OrderWorkflowDialog({
     existingModelIds: modelIds,
     excludeOrderId: orderId,
   });
+  // The picked warehouse's stock is on the lines, so the sheet, the figures and what is
+  // approved all follow a change of source warehouse.
+  const payload = useMemo(
+    () =>
+      loadedWorksheet.payload && {
+        ...loadedWorksheet.payload,
+        lines: withWarehouseQty(loadedWorksheet.payload.lines, warehouseStock.availableBySku),
+      },
+    [loadedWorksheet.payload, warehouseStock.availableBySku],
+  );
+  const worksheet = { ...loadedWorksheet, payload };
   const orderModelIds = useMemo(() => new Set(lines.map((line) => line.modelId)), [lines]);
   const orderSheetLines = useMemo(
     () => worksheetLinesOnOrder(worksheet.payload?.lines ?? [], orderModelIds),
@@ -234,18 +266,6 @@ export function OrderWorkflowDialog({
     setDrafts(draftsForOrderLines(worksheet.payload.lines, lines));
   }
 
-  const isSpFinalStep = isSupplyPlanningApprovalStep(status, orderType);
-  const sourceWarehouses = useOrderSourceWarehouses({ enabled: open && isSpFinalStep, orderId });
-  // null = untouched: the branch's source warehouse from master data.
-  const [sourceWarehouseChoice, setSourceWarehouseChoice] = useState<string | null>(null);
-  const [customerRefNoInput, setCustomerRefNoInput] = useState("");
-  const [sourceForOrderId, setSourceForOrderId] = useState<string | null>(null);
-  if (sourceForOrderId !== orderId) {
-    setSourceForOrderId(orderId);
-    setSourceWarehouseChoice(null);
-    setCustomerRefNoInput(customerRefNo ?? "");
-  }
-  const sourceWarehouseId = sourceWarehouseChoice ?? sourceWarehouses.defaultId ?? "";
   const deliveryDueWarning = isSpFinalStep
     ? getDeliveryDueDateWarning(deliveryDueDate, deliverySchedule)
     : null;
@@ -267,6 +287,11 @@ export function OrderWorkflowDialog({
     setActionError(null);
     if (isSpFinalStep && (worksheet.loading || !worksheet.payload)) {
       setActionError("Wait for the worksheet to load before approving.");
+      setConfirmAction(null);
+      return;
+    }
+    if (stockLoading) {
+      setActionError("Wait for the warehouse stock to load before approving.");
       setConfirmAction(null);
       return;
     }
@@ -384,6 +409,11 @@ export function OrderWorkflowDialog({
                       hint={
                         sourceWarehouses.error ? (
                           <span className="text-destructive">{sourceWarehouses.error}</span>
+                        ) : warehouseStock.status === "UNREADABLE" ? (
+                          <span className="text-destructive">
+                            SAP stock for this warehouse could not be read. Check it in SAP before
+                            approving.
+                          </span>
                         ) : (
                           "Defaults to the branch's warehouse in master data."
                         )
@@ -524,6 +554,13 @@ export function OrderWorkflowDialog({
                 approvedQtyEditable={isSpFinalStep}
                 showSpRemarks={isSpFinalStep}
                 spRemarksEditable={isSpFinalStep}
+                warehouseQtyState={
+                  !checksStock || warehouseStock.status === "NOT_CONFIGURED"
+                    ? undefined
+                    : stockLoading
+                      ? "loading"
+                      : "ready"
+                }
                 onApprovedQtyChange={(modelId, quantity) =>
                   updateDraft(modelId, {
                     approvedQty: Number.isFinite(quantity) ? Math.floor(quantity) : null,
@@ -541,7 +578,7 @@ export function OrderWorkflowDialog({
             <Button variant="outline" disabled={pending} onClick={handleReject}>
               {isSpFinalStep ? "Cancel request" : "Reject"}
             </Button>
-            <Button disabled={pending} onClick={handleApprove}>
+            <Button disabled={pending || stockLoading} onClick={handleApprove}>
               {pending
                 ? "Saving…"
                 : isSpFinalStep
