@@ -11,6 +11,7 @@ import {
   RETURN_ON_TRANSFER_ERROR,
   RETURN_REASON_MAX,
 } from "@/features/logistics/services/delivery-return.planner";
+import { DR_SAP_NEXT_STEP, missingDrDetails, type DrDetails } from "@/features/logistics/lib/dr-details";
 import type { DeliveryReceiptLine } from "@/features/logistics/services/delivery-posting.service";
 import type {
   DeliveryReturnOutcome,
@@ -52,10 +53,12 @@ export interface ReceiveTarget {
 }
 
 type LoadLinesResult =
-  | { success: true; status: string; lines: DeliveryReceiptLine[] }
+  | { success: true; status: string; drDetails: DrDetails; lines: DeliveryReceiptLine[] }
   | { error: string };
 
 type ReturnResult = ({ success: true; requestNo: string } & DeliveryReturnOutcome) | { error: string };
+
+type SyncDrResult = { success: true; drDetails: DrDetails } | { error: string };
 
 type AcceptResult =
   | { success: true; movedCount: number; status: "accepted" | "partial" }
@@ -68,6 +71,8 @@ interface DeliveryReceiveDialogProps {
   onReceived: () => void;
   loadLines: (deliveryId: string) => Promise<LoadLinesResult>;
   accept: (deliveryId: string, input: { serialNumberIds: string[] }) => Promise<AcceptResult>;
+  /** Fills missing DR details from SAP. Omit where a sync cannot add them (service centers). */
+  syncDrDetails?: (deliveryId: string) => Promise<SyncDrResult>;
   /** Shows Receive (logistics.delivery.receive and its aliases); false for a return-only user. */
   canReceive?: boolean;
   /** Enables Return (logistics.delivery_return.request); omit when the user lacks it. */
@@ -91,6 +96,7 @@ export function DeliveryReceiveDialog({
   onReceived,
   loadLines,
   accept,
+  syncDrDetails,
   canReceive = true,
   requestReturn,
 }: DeliveryReceiveDialogProps) {
@@ -111,6 +117,7 @@ export function DeliveryReceiveDialog({
             onReceived={onReceived}
             loadLines={loadLines}
             accept={accept}
+            syncDrDetails={syncDrDetails}
             canReceive={canReceive}
             requestReturn={requestReturn}
           />
@@ -123,7 +130,7 @@ export function DeliveryReceiveDialog({
 type LoadState =
   | { kind: "loading" }
   | { kind: "error"; message: string }
-  | { kind: "ready"; status: string; lines: DeliveryReceiptLine[] };
+  | { kind: "ready"; status: string; drDetails: DrDetails; lines: DeliveryReceiptLine[] };
 
 function receiveConfirmCopy(
   kind: "accept" | "reject",
@@ -148,12 +155,14 @@ function ReceiveBody({
   onReceived,
   loadLines,
   accept,
+  syncDrDetails,
   canReceive,
   requestReturn,
 }: DeliveryReceiveDialogProps & { target: ReceiveTarget }) {
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [selected, setSelected] = useState<string[]>([]);
   const [pending, startTransition] = useTransition();
+  const [syncing, startSync] = useTransition();
   /** How many units the accept in flight covers; null when none is running. */
   const [acceptingCount, setAcceptingCount] = useState<number | null>(null);
   const [step, setStep] = useState<"select" | "reject">("select");
@@ -173,7 +182,7 @@ function ReceiveBody({
         setState({ kind: "error", message: result.error });
         return;
       }
-      setState({ kind: "ready", status: result.status, lines: result.lines });
+      setState({ kind: "ready", status: result.status, drDetails: result.drDetails, lines: result.lines });
       setSelected(
         result.lines
           .filter((line) => line.state === "IN_TRANSIT")
@@ -193,6 +202,7 @@ function ReceiveBody({
   const received = lines.filter((line) => line.state === "RECEIVED");
   const transferred = lines.filter((line) => line.state === "TRANSFERRED");
   const returned = lines.filter((line) => line.state === "RETURNED");
+  const missingDr = state.kind === "ready" ? missingDrDetails(state.drDetails) : null;
   const isPartial = state.kind === "ready" && state.status === "partial";
   const ticked = inTransit.filter((line) => selected.includes(line.serialNumberId));
   const allTicked = inTransit.length > 0 && ticked.length === inTransit.length;
@@ -204,8 +214,28 @@ function ReceiveBody({
     );
   }
 
+  function syncDr() {
+    if (!syncDrDetails) return;
+    startSync(async () => {
+      const result = await syncDrDetails(target.id);
+      if ("error" in result) {
+        toast.error("Could not sync DR details", { description: result.error });
+        return;
+      }
+      setState((current) => (current.kind === "ready" ? { ...current, drDetails: result.drDetails } : current));
+      const stillMissing = missingDrDetails(result.drDetails);
+      if (stillMissing) {
+        toast.warning(`SAP has no ${stillMissing} for this delivery yet`, {
+          description: "Ask the warehouse to complete it in SAP (DCS Remarks on the IT), then sync again.",
+        });
+        return;
+      }
+      toast.success("DR details synced. You can receive the units now.");
+    });
+  }
+
   function requestAccept() {
-    if (pending || state.kind !== "ready" || ticked.length === 0) return;
+    if (pending || missingDr || state.kind !== "ready" || ticked.length === 0) return;
     setConfirmKind("accept");
   }
 
@@ -454,6 +484,20 @@ function ReceiveBody({
         </div>
       )}
 
+      {missingDr && canReceive && inTransit.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-md border px-3 py-2">
+          <p className="min-w-0 flex-1 text-sm" role="status">
+            This delivery has no {missingDr}.{" "}
+            {syncDrDetails ? "Click Sync DR details before receiving." : DR_SAP_NEXT_STEP}
+          </p>
+          {syncDrDetails ? (
+            <Button variant="outline" className="max-sm:h-11" disabled={pending || syncing} onClick={syncDr}>
+              {syncing ? "Syncing…" : "Sync DR details"}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
       {requestReturn && canAct && returnBlocked ? (
         <p className="text-xs text-muted-foreground">To reject units: {RETURN_ON_TRANSFER_ERROR}</p>
       ) : null}
@@ -474,7 +518,7 @@ function ReceiveBody({
         ) : null}
         {canReceive && inTransit.length > 0 ? (
           <Button
-            disabled={pending || !canAct}
+            disabled={pending || syncing || !canAct || missingDr !== null}
             className="bg-emerald-600 text-white hover:bg-emerald-700 max-sm:h-11"
             onClick={requestAccept}
           >

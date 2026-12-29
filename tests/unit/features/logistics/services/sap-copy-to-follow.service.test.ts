@@ -18,7 +18,12 @@ jest.mock("@/lib/database/client", () => {
   return {
     mockTx: tx,
     prisma: {
-      branchDelivery: { findMany: jest.fn(), findFirst: jest.fn(), updateMany: jest.fn() },
+      branchDelivery: {
+        findMany: jest.fn(),
+        findFirst: jest.fn(),
+        findFirstOrThrow: jest.fn(),
+        updateMany: jest.fn(),
+      },
       deliverySapDocument: {
         findMany: jest.fn(),
         updateMany: jest.fn(),
@@ -63,9 +68,11 @@ jest.mock("@/features/inventory/services/serial-placement", () => ({
   lockSerialRegistrations: jest.fn(),
 }));
 
+jest.mock("@/features/logistics/services/delivery-scope", () => ({ authorizeDeliveryScope: jest.fn() }));
+
 import * as dbClient from "@/lib/database/client";
 import { loadCurrentPlacements } from "@/features/inventory/services/serial-placement";
-import { runSapCopyToFollow } from "@/features/logistics/services/sap-copy-to-follow.service";
+import { runSapCopyToFollow, syncDeliveryDrDetails } from "@/features/logistics/services/sap-copy-to-follow.service";
 import {
   findDeliveryNotesBySalesOrder,
   findSalesOrderStates,
@@ -372,8 +379,9 @@ it("tells the caller when Sales Orders are not imported, or could not be read", 
 
 it("fills a missing DR# from DCS Remarks typed after the IT was followed", async () => {
   cursor.get.mockResolvedValue({ lastKey: "491400" });
-  mockPrisma.branchDelivery.findMany.mockImplementation(async ({ where }: { where: { drNo?: null } }) =>
-    "drNo" in where
+  mockPrisma.branchDelivery.findMany.mockImplementation(async ({ where }: { where: { OR?: unknown; updatedAt?: unknown } }) =>
+    // Open deliveries are read with no age limit; settled ones carry an updatedAt window.
+    where.OR && !where.updatedAt
       ? [
           { id: "del1", sapDocEntry: 491349 },
           { id: "del2", sapDocEntry: 491350 },
@@ -401,6 +409,30 @@ it("fills a missing DR# from DCS Remarks typed after the IT was followed", async
     where: { id: "del1", tenantId: "t1", drNo: null },
     data: { drNo: "DR# 555" },
   });
+});
+
+it("syncs one delivery's blank DR number and date from its IT", async () => {
+  mockPrisma.branchDelivery.findFirst.mockResolvedValue({
+    id: "del1",
+    branchId: "b1",
+    sourceWarehouseId: null,
+    sapDocEntry: 491349,
+    order: { sapDocType: "ITR" },
+  });
+  const filled = { drNo: "DR# 555", drDate: new Date("2026-11-04") };
+  mockPrisma.branchDelivery.findFirstOrThrow.mockResolvedValue(filled);
+  mockPrisma.branchDelivery.updateMany.mockResolvedValue({ count: 1 });
+  request.mockResolvedValue(
+    ok({ value: [{ DocEntry: 491349, DocDate: "2026-11-04T00:00:00Z", U_DcsRemarks: "DR# 555" }] }),
+  );
+
+  await expect(syncDeliveryDrDetails({ tenantId: "t1", userId: "u1", permissions: [] }, "del1")).resolves.toEqual(filled);
+
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(mockPrisma.branchDelivery.updateMany.mock.calls.map(([arg]) => arg)).toEqual([
+    { where: { id: "del1", tenantId: "t1", drNo: null }, data: { drNo: "DR# 555" } },
+    { where: { id: "del1", tenantId: "t1", drDate: null }, data: { drDate: new Date("2026-11-04") } },
+  ]);
 });
 
 it("starts from a date on the first run and does nothing when no delivery waits on SAP", async () => {

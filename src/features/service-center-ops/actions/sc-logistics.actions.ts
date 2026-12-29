@@ -63,6 +63,7 @@ import {
   deliveryRemarksSchema,
   SC_DELIVERY_REMARKS_AUDIT_ACTION,
 } from "@/features/logistics/lib/delivery-remarks";
+import { DR_SAP_NEXT_STEP, missingDrDetails } from "@/features/logistics/lib/dr-details";
 import { requireAnyPermission, requirePermission } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/database/client";
 import { orderSapDocNumberText } from "@/features/orders/constants/order-sap-doc-type";
@@ -297,6 +298,7 @@ export async function listScDeliveryReceiptLinesAction(deliveryId: string) {
   return {
     success: true as const,
     status: delivery.statusCode?.code ?? "pending",
+    drDetails: { drNo: delivery.sapDocNo, drDate: delivery.sapDocDate },
     lines: scDeliveryReceiptLines(deliveryUnits(delivery)),
   };
 }
@@ -429,6 +431,9 @@ export async function acceptScDeliveryAction(
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Out of scope" as const };
   }
+
+  const missingDr = missingDrDetails({ drNo: delivery.sapDocNo, drDate: delivery.sapDocDate });
+  if (missingDr) return { error: `Cannot receive yet: no ${missingDr}. ${DR_SAP_NEXT_STEP}` };
 
   const fromSap = delivery.lines.length > 0;
   // A SAP DR delivery takes the location picked at receipt, else the one the order named.

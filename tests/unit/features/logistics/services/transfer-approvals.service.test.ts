@@ -111,7 +111,7 @@ function setUp(code: string, inventoryCode: string, branchId = "b1") {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockTx.branchTransferApprovalLevel.findFirst.mockResolvedValue({ id: "level-1", approvedAt: null, approvedById: null });
+  mockTx.branchTransferApprovalLevel.findFirst.mockResolvedValue({ id: "level-1", approvedAt: new Date("2026-11-10"), approvedById: "u9" });
   mockTx.branchTransferLine.updateMany.mockResolvedValue({ count: 1 });
   mockTx.user.findFirst.mockResolvedValue(null);
   assignedBranches.mockResolvedValue(["b1"]);
@@ -304,6 +304,14 @@ describe("transfer approvals", () => {
       where: { step: "RECEIVING", serialNumberId: { in: ["s1"] } },
       data: { status: "APPROVED", decidedById: "u1" },
     });
+  });
+
+  it("blocks accepting, but not rejecting, on a transfer with no approval date", async () => {
+    setUp("in_transit", "DIT");
+    mockTx.branchTransferApprovalLevel.findFirst.mockResolvedValue({ approvedAt: null, approvedById: null });
+
+    await expect(transferPostingService.receive(actor, "x1", ["s1"])).rejects.toThrow("no DR date");
+    await expect(transferPostingService.rejectSerial(actor, "x1", "s2", "Wrong model")).resolves.toBeDefined();
   });
 
   it("records a rejected serial with the reason", async () => {

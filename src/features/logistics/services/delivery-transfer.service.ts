@@ -43,6 +43,7 @@ import { reasonStatusService } from "@/features/reason-status/services/reason-st
 import { SAP_REFERENCE_TYPES } from "@/features/sap/constants/sap-job-types";
 import { sapIntegrationRepository } from "@/features/sap/repositories/sap-integration.repository";
 import { sapService } from "@/features/sap/services/sap.service";
+import { assertDrDetails, DR_SYNC_NEXT_STEP } from "@/features/logistics/lib/dr-details";
 import { prisma } from "@/lib/database/client";
 import { resolvePagination, toPaginatedResult } from "@/lib/shared/pagination";
 
@@ -235,6 +236,8 @@ async function loadScopedTransfer(actor: PostingActor, transferId: string) {
         select: {
           branchId: true,
           sourceWarehouseId: true,
+          drNo: true,
+          drDate: true,
           order: { select: { sapDocType: true } },
         },
       },
@@ -799,6 +802,7 @@ export const deliveryTransferService = {
     requireCapability(actor, "canReceiveDeliveryTransfer");
     const { transfer } = await loadScopedLine(actor, lineId);
     const delivery = transfer.delivery;
+    assertDrDetails(delivery, DR_SYNC_NEXT_STEP);
     const [ditCodeId, stkCodeId] = await Promise.all([
       reasonStatusService.requireCodeId(actor.tenantId, "inventory_system", "DIT"),
       reasonStatusService.requireCodeId(actor.tenantId, "inventory_system", "STK"),

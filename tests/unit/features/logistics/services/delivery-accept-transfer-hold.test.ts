@@ -54,6 +54,7 @@ beforeEach(() => {
     sourceWarehouseId: "w1",
     sapDocEntry: 1,
     drNo: "DR-1",
+    drDate: new Date("2026-11-04"),
     statusCode: { code: "partial" },
     lines: [
       { serialNumberId: "s1", warehouseLocationFromId: "loc1" },
@@ -191,6 +192,7 @@ describe("deliveryPostingService.listReceiptLines states", () => {
         sourceWarehouseId: "w1",
         sapDocEntry: 1,
         drNo: "DR-1",
+        drDate: new Date("2026-11-04"),
         statusCode: { code: "partial" },
         lines: ["s1", "s2", "s3"].map((id) => ({ serialNumberId: id, warehouseLocationFromId: "loc1" })),
         order: { sapDocType: "ITR", details: [] },
@@ -223,5 +225,31 @@ describe("deliveryPostingService.listReceiptLines states", () => {
       status: "RECEIVED",
       transfer: { tenantId: "t1", deliveryId: "del1" },
     });
+  });
+});
+
+describe("deliveryPostingService.accept without complete DR details", () => {
+  const delivery = async () => mockPrisma.branchDelivery.findFirst();
+
+  it.each([
+    [{ drNo: null }, "no DR number"],
+    [{ drNo: "  " }, "no DR number"],
+    [{ drDate: null }, "no DR date"],
+    [{ drNo: null, drDate: null }, "no DR number and DR date"],
+  ])("blocks %j and moves nothing", async (gap, message) => {
+    mockPrisma.branchDelivery.findFirst.mockResolvedValue({ ...(await delivery()), ...gap });
+    await expect(deliveryPostingService.accept({ ...input, serialNumberIds: ["s2"] })).rejects.toThrow(message);
+    expect(mockTx.branchInventory.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("still answers a retry on a delivery already accepted", async () => {
+    mockPrisma.branchDelivery.findFirst.mockResolvedValue({
+      ...(await delivery()),
+      statusCode: { code: "accepted" },
+      lines: [{ serialNumberId: "s2", warehouseLocationFromId: null }],
+      drNo: null,
+    });
+    mockPrisma.branchInventory.findMany.mockResolvedValue([{ serialNumberId: "s2", statusCode: { code: "STK" } }]);
+    await expect(deliveryPostingService.accept(input)).resolves.toMatchObject({ idempotent: true });
   });
 });
