@@ -233,8 +233,14 @@ export function OrderWorksheet({
     () => visibleWorksheetLines(storedRows, appliedFilter),
     [appliedFilter, storedRows],
   );
-  // Series view on the create sheet: the models of each series sit together.
-  const seriesView = mode === "create" && lineView === "series";
+  // Series view puts the models of each series together. Create and Supply Planning review only.
+  const canSwitchView =
+    mode === "create" || (mode === "review" && columnSet === "supply-planning");
+  const seriesView = canSwitchView && lineView === "series";
+  const changeLineView = (next: WorksheetLineView) => {
+    setLineView(next);
+    setPage(1);
+  };
   const visibleRows = useMemo(
     () => (seriesView ? linesBySeries(filteredRows) : filteredRows),
     [filteredRows, seriesView],
@@ -244,9 +250,11 @@ export function OrderWorksheet({
     [seriesView, visibleRows],
   );
   // Supply Planning sees every model, so the requested ones are set apart from the rest.
+  // Series view drops this split, which would cut a series in two.
   const sections = useMemo(
-    () => (columnSet === "supply-planning" ? requestedLinesFirst(visibleRows) : null),
-    [columnSet, visibleRows],
+    () =>
+      columnSet === "supply-planning" && !seriesView ? requestedLinesFirst(visibleRows) : null,
+    [columnSet, seriesView, visibleRows],
   );
   const pageSlice = useMemo(
     () => paginateWorksheetLines(sections?.rows ?? visibleRows, page, WORKSHEET_PAGE_SIZE),
@@ -353,10 +361,7 @@ export function OrderWorksheet({
         brandSalesQty={loadedBrandSalesQty}
         filterAction={filterAction}
         lineView={lineView}
-        onLineViewChange={(next) => {
-          setLineView(next);
-          setPage(1);
-        }}
+        onLineViewChange={changeLineView}
         seriesTotals={seriesTotals}
         summary={summary}
         summaryMode={summaryMode}
@@ -394,7 +399,11 @@ export function OrderWorksheet({
           brands={brands}
           hideBrandFilter={columnSet === "supply-planning"}
           onChange={applyFilter}
-          action={null}
+          action={
+            canSwitchView ? (
+              <WorksheetLineViewToggle value={lineView} onChange={changeLineView} />
+            ) : null
+          }
         />
         {loading && lines.length === 0 ? (
           <WorksheetSkeleton showApproved={showApprovedQty} showSpRemarks={showSpRemarks} />
@@ -410,6 +419,7 @@ export function OrderWorksheet({
               rows={pageSlice.rows}
               columns={columns}
               sections={sections}
+              seriesTotals={seriesTotals}
               minWidth={columnSet === "supply-planning" ? "91rem" : undefined}
             />
             <div className="shrink-0">
@@ -492,7 +502,7 @@ function CreateOrderLineList({
   filterAction?: ReactNode;
   lineView: WorksheetLineView;
   onLineViewChange: (view: WorksheetLineView) => void;
-  /** Series view only: models and quantity per series, from every visible row. */
+  /** Series view only: totals per series, from every visible row. */
   seriesTotals: ReadonlyMap<string, WorksheetSeriesTotals> | null;
   summary: OrderWorksheetSummary | null;
   summaryMode: OrderWorksheetProps["summaryMode"];
@@ -625,7 +635,11 @@ function CreateOrderLineList({
                     return (
                       <Fragment key={row.modelId}>
                         {startsSeries ? (
-                          <SeriesHeadingRow label={series} totals={seriesTotals?.get(series)} />
+                          <SeriesHeadingRow
+                            label={series}
+                            totals={seriesTotals?.get(series)}
+                            showPoNumber={onPoNumberChange != null}
+                          />
                         ) : null}
                         <CreateModelRow
                           row={row}
@@ -819,21 +833,52 @@ function WorksheetLineViewToggle({
   );
 }
 
+function seriesModelCountLabel(modelCount: number): string {
+  return `${modelCount.toLocaleString()} ${modelCount === 1 ? "model" : "models"}`;
+}
+
+/** Create sheet heading. Stock and sales totals sit under the same columns as the model rows. */
 function SeriesHeadingRow({
   label,
   totals,
+  showPoNumber,
 }: {
   label: string;
   totals: WorksheetSeriesTotals | undefined;
+  showPoNumber: boolean;
 }) {
-  const models = totals?.modelCount ?? 0;
-  const quantity = totals?.requestedQty ?? 0;
+  if (!totals) return null;
+  const stock = formatQty(totals.stockQty);
+  const sales = totals.salesQty == null ? "—" : formatQty(totals.salesQty);
+  const counts = `${seriesModelCountLabel(totals.modelCount)} · Qty ${formatQty(totals.requestedQty)}`;
   return (
-    <li className="flex items-center justify-between gap-3 bg-muted/50 px-2 py-1.5 text-sm">
-      <span className="font-semibold">{label}</span>
-      <span className="text-xs text-muted-foreground tabular-nums">
-        {models.toLocaleString()} {models === 1 ? "model" : "models"} · Qty {quantity.toLocaleString()}
-      </span>
+    <li className="bg-muted/50 py-1.5 text-sm">
+      <div className="px-2 md:hidden">
+        <p className="font-semibold">{label}</p>
+        <p className="text-xs text-muted-foreground tabular-nums">
+          Stock {stock} · Sales {sales} · {counts}
+        </p>
+      </div>
+      <div className={cn(createLineGrid(showPoNumber), "hidden md:grid")}>
+        <span className="col-[1/4] truncate pl-2 font-semibold" title={label}>
+          {label}
+        </span>
+        <span
+          className="truncate text-right font-semibold tabular-nums"
+          title={`Total stock for ${label}`}
+        >
+          {stock}
+        </span>
+        <span
+          className="truncate text-right font-semibold tabular-nums"
+          title={`Total sales for ${label}`}
+        >
+          {sales}
+        </span>
+        <span className="col-[6/-1] truncate pr-2 text-right text-xs text-muted-foreground tabular-nums">
+          {counts}
+        </span>
+      </div>
     </li>
   );
 }
@@ -1884,11 +1929,14 @@ function WorksheetLinesTable({
   rows,
   columns,
   sections = null,
+  seriesTotals = null,
   minWidth,
 }: {
   rows: ProjectedWorksheetLine[];
   columns: DataTableColumn<ProjectedWorksheetLine>[];
   sections?: WorksheetRequestedSections<ProjectedWorksheetLine> | null;
+  /** Series view only. Rows arrive already grouped by series. */
+  seriesTotals?: ReadonlyMap<string, WorksheetSeriesTotals> | null;
   minWidth?: string;
 }) {
   const { approvedQtyEditable } = useWorksheetGrid();
@@ -1946,6 +1994,11 @@ function WorksheetLinesTable({
                 const opensSection =
                   sections !== null &&
                   (previous === undefined || previous.requestedQty >= 1 !== requested);
+                const series = worksheetSeriesLabel(row.original);
+                const openedSeries =
+                  previous === undefined || worksheetSeriesLabel(previous) !== series
+                    ? seriesTotals?.get(series)
+                    : undefined;
                 return (
                   <Fragment key={row.id}>
                     {opensSection ? (
@@ -1953,6 +2006,13 @@ function WorksheetLinesTable({
                         requested={requested}
                         canAdd={approvedQtyEditable}
                         count={requested ? sections.requestedCount : sections.otherCount}
+                        colSpan={columns.length}
+                      />
+                    ) : null}
+                    {openedSeries ? (
+                      <WorksheetSeriesRow
+                        label={series}
+                        totals={openedSeries}
                         colSpan={columns.length}
                       />
                     ) : null}
@@ -2009,6 +2069,44 @@ function WorksheetSectionRow({
           )}
         </span>
       </th>
+    </TableRow>
+  );
+}
+
+/** No. and SKU/Model hold the label; Inventory and Sales hold the totals. */
+const SERIES_ROW_LEADING_COLUMNS = 4;
+
+/** Supply Planning heading. Follows the first four columns of `supplyPlanningColumns`. */
+function WorksheetSeriesRow({
+  label,
+  totals,
+  colSpan,
+}: {
+  label: string;
+  totals: WorksheetSeriesTotals;
+  colSpan: number;
+}) {
+  return (
+    <TableRow className="bg-muted text-xs hover:bg-muted">
+      <th
+        scope="rowgroup"
+        colSpan={2}
+        className="px-2 py-1.5 text-left font-semibold break-words text-foreground"
+      >
+        {label}
+      </th>
+      <TableCell className="px-2 py-1.5 font-semibold tabular-nums">
+        STK {formatQty(totals.stockQty)}
+      </TableCell>
+      <TableCell className="px-2 py-1.5 text-right font-semibold tabular-nums">
+        {totals.salesQty == null ? "N/A" : formatQty(totals.salesQty)}
+      </TableCell>
+      <TableCell
+        colSpan={colSpan - SERIES_ROW_LEADING_COLUMNS}
+        className="px-2 py-1.5 pl-6 text-muted-foreground tabular-nums"
+      >
+        {seriesModelCountLabel(totals.modelCount)} · Order qty {formatQty(totals.requestedQty)}
+      </TableCell>
     </TableRow>
   );
 }
