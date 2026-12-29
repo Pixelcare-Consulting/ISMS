@@ -76,7 +76,7 @@ import {
   type OrderWorksheetLine,
   type OrderWorksheetSummary,
 } from "@/features/orders/types/order-analytics";
-import { SAP_LINE_PO_NUMBER_MAX } from "@/features/sap/constants/sap-line-fields";
+import { SAP_LINE_PO_NUMBER_MAX, SAP_LINE_REMARKS_MAX } from "@/features/sap/constants/sap-line-fields";
 import {
   type DataTableColumn,
   type DataTableColumnMeta,
@@ -107,7 +107,7 @@ const WORKSHEET_COLUMN_HELP = {
   approvedAmount: "Approved quantity times the price saved for this order.",
   note: "Remark from the person who created the order.",
   spNote:
-    "Remark from Supply Planning for this line. Only filled while Supply Planning is reviewing.",
+    `Remark from Supply Planning for this line. Only filled while Supply Planning is reviewing. It is sent to the SAP row Remarks, which holds ${SAP_LINE_REMARKS_MAX} characters.`,
   poNumber:
     "The purchase order number for this model, sent on the SAP transfer or sales order. Leave it blank if there is none.",
   details:

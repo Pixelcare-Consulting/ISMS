@@ -1,4 +1,4 @@
-import { SAP_LINE_PO_NUMBER_MAX } from "@/features/sap/constants/sap-line-fields";
+import { SAP_LINE_PO_NUMBER_MAX, SAP_LINE_REMARKS_MAX } from "@/features/sap/constants/sap-line-fields";
 import { sapErrorMessage, sapText } from "@/features/sap/services/sap-master-data";
 import { sapServiceLayerClient } from "@/features/sap/services/sap-service-layer-client";
 import type { SapServiceLayerCredentials } from "@/features/sap/types/sap-service-layer";
@@ -53,6 +53,8 @@ interface PlainLine {
   quantity: number;
   /** Supply Planning PO number for this model. Omitted on the SAP line when blank. */
   poNumber?: string | null;
+  /** Supply Planning remarks for this model, for the row "Remarks" column. Omitted when blank. */
+  remarks?: string | null;
 }
 
 /**
@@ -88,14 +90,9 @@ const ORDER_DOC_TEXT_LIMITS = {
   lineBranchNameLong: 100,
 } as const;
 
-/**
- * Row "Remarks" on an IT (WTR1) and a Return (RDN1) is the UDF U_free_text, 30 characters
- * (UserFieldsMD, read 2026-10-28 with scripts/check-sap-line-remarks.mjs).
- */
-export const SAP_LINE_REMARKS_MAX = 30;
-
-function lineRemarks(line: SapSerialLine) {
-  const text = line.remarks?.trim();
+/** Row "Remarks". Blank stays off the document, like the PO number. */
+function lineRemarks(remarks: string | null | undefined): Record<string, unknown> {
+  const text = remarks?.trim();
   return text ? { U_free_text: fitSapText(text, SAP_LINE_REMARKS_MAX) } : {};
 }
 
@@ -185,6 +182,7 @@ export function buildItrBody(
       WarehouseCode: i.toWhs,
       ...text.line,
       ...linePoNumber(l.poNumber),
+      ...lineRemarks(l.remarks),
     })),
   };
 }
@@ -239,6 +237,7 @@ export function buildSoBody(
       ...text.line,
       ...i.extra?.line,
       ...linePoNumber(l.poNumber),
+      ...lineRemarks(l.remarks),
     })),
   };
 }
@@ -290,7 +289,7 @@ export function buildItBody(i: {
       WarehouseCode: i.toWhs,
       ...serialPayload(l),
       ...i.lineText,
-      ...lineRemarks(l),
+      ...lineRemarks(l.remarks),
       ...(l.baseEntry != null || i.baseItrEntry != null
         ? {
             BaseType: "InventoryTransferRequest",
@@ -333,7 +332,7 @@ export function buildReturnBody(i: {
       [SAP_LINE_DIMENSION.businessType]: SAP_BUSINESS_TYPE_OUTRIGHT,
       ...text,
       ...i.extraLine,
-      ...lineRemarks(l),
+      ...lineRemarks(l.remarks),
     })),
   };
 }

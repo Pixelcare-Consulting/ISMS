@@ -469,6 +469,7 @@ export const serviceLayerSapOutbound: SapOutboundPort = {
         itemCode: d.model.skuCode,
         quantity: d.approvedQty ?? d.quantity,
         poNumber: d.poNumber,
+        remarks: d.spRemarks,
       }))
       .filter((l) => l.quantity > 0);
     if (lines.length === 0) throw new Error("Order has no lines with an approved quantity");
@@ -477,10 +478,11 @@ export const serviceLayerSapOutbound: SapOutboundPort = {
     if (docType === "SO" && !cardCode) throw new Error("This SO has no SAP customer (BP Code)");
     const { sourceWhsCode, branchWhsCode } = routing;
     const buildBody = (part: typeof lines) => {
-      const plainLines = part.map(({ itemCode, quantity, poNumber }) => ({
+      const plainLines = part.map(({ itemCode, quantity, poNumber, remarks }) => ({
         itemCode,
         quantity,
         poNumber,
+        remarks,
       }));
       return docType === "SO"
         ? buildSoBody({

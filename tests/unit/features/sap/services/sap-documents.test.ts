@@ -220,6 +220,28 @@ describe("buildSoBody", () => {
     expect(body).not.toHaveProperty("NumAtCard");
   });
 
+  it("sends SP remarks to the row Remarks of an SO and an ITR, fitted to 30 characters", () => {
+    const lines = [
+      { itemCode: "55QUHW01", quantity: 1, remarks: " For display " },
+      { itemCode: "65UHD201", quantity: 2, remarks: "x".repeat(40) },
+      { itemCode: "75UHD201", quantity: 1, remarks: "  " },
+    ];
+    const common = { ismsRef: "SO#2026-10-00034", branchName: "ABENSON ABREEZA DAVAO", lines };
+    const so = buildSoBody({
+      ...common,
+      cardCode: "C001",
+      whs: "FWH14P1F",
+      branchCode: "ABP001",
+      dueDate: "2026-11-03",
+    }) as Body;
+    const itr = buildItrBody({ ...common, fromWhs: "FWH14P1F", toWhs: "ABP001" }) as Body;
+    for (const rows of [so.DocumentLines, itr.StockTransferLines]) {
+      expect(rows[0]).toMatchObject({ U_free_text: "For display" });
+      expect(rows[1]).toMatchObject({ U_free_text: `${"x".repeat(29)}…` });
+      expect(rows[2]).not.toHaveProperty("U_free_text");
+    }
+  });
+
   it("a service-center SO matches SO 25488: defaults, service center, project and PO", () => {
     const body = buildSoBody({
       ismsRef: "SCO-ABC",
