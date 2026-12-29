@@ -68,6 +68,102 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.125.0",
+    date: "2026-12-29",
+    releasedAt: "2026-12-29T16:45:00+08:00",
+    title: "Warehouse stock check on orders, and more order details sent to SAP",
+    highlights: [
+      "Manual and Special orders lock the quantity of models with no warehouse stock.",
+      "Supply Planning sees the warehouse quantity while approving.",
+      "Supply Planning can send a customer ref. no. and special instructions to SAP.",
+      "PO# can be entered when creating or editing an order.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Create and Edit Order: on Manual and Special orders, the quantity is locked on models the source warehouse has no stock of. A pending order keeps the quantities it already asked for. If SAP stock cannot be checked, nothing is locked and you can still order.",
+      },
+      {
+        type: "feature",
+        description:
+          "Supply Planning review: Whse qty shows the units available in the picked source warehouse for Manual and Special orders, and updates when you pick another one. At 0, the approved quantity is locked. Stock is checked again when you approve.",
+      },
+      {
+        type: "feature",
+        description:
+          "Supply Planning review: add a Customer ref. no. for the order and Special instructions for each model. Both are optional and go to SAP on approval. The customer ref. no. is sent on Sales Orders only, because transfer requests do not have that field.",
+      },
+      {
+        type: "feature",
+        description:
+          "Create and Edit Order: a PO# column lets you enter the purchase order number for each model. Supply Planning can still change it.",
+      },
+      {
+        type: "feature",
+        description:
+          "Supply Planning review: switch the model list between Model and Series, the same as on the order sheet.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Series view: each series heading now shows its total stock and total sales, next to the model count and quantity.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Processed Orders report: a PO NUMBER column comes after APPROVED QTY.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Orders: Delivery due date is now called Delivery date, with a note on how SAP uses it.",
+      },
+      {
+        type: "fix",
+        description:
+          "SP remarks now reach SAP, in the Remarks of each row on Sales Orders and transfer requests. SAP keeps the first 30 characters.",
+      },
+      {
+        type: "fix",
+        description:
+          "Orders: a delivery date moved to the branch's next delivery day is no longer saved one day early.",
+      },
+      {
+        type: "fix",
+        description:
+          "Supply Planning review: Target DII shows beside Computed DII again.",
+      },
+    ],
+  },
+  {
+    version: "0.124.0",
+    date: "2026-12-29",
+    releasedAt: "2026-12-29T15:47:00+08:00",
+    title: "Receiving needs the DR number and DR date",
+    highlights: [
+      "Units can be received only when the delivery has a DR number and DR date.",
+      "Sync DR details gets the missing DR number and date from SAP.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Receive units: when a branch delivery has no DR number or DR date, click Sync DR details to get them from SAP. If SAP does not have them yet, ask the warehouse to complete them there, then sync again.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Receiving is blocked until the DR number and DR date are both there, so ageing and the DR reports are correct. This covers branch deliveries, service center deliveries and transfers. You can still reject units.",
+      },
+      {
+        type: "improvement",
+        description:
+          "The automatic SAP check now also fills in missing DR dates, and keeps looking for the DR details of deliveries waiting to be received, however old they are.",
+      },
+    ],
+  },
+  {
     version: "0.123.2",
     date: "2026-12-24",
     releasedAt: "2026-12-24T12:55:00+08:00",
