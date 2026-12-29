@@ -92,6 +92,7 @@ export const DATASET_CATALOG = {
       str("skuCode", "SKU"),
       num("orderedQty", "Ordered Qty"),
       num("approvedQty", "Approved Qty"),
+      str("poNumber", "PO NUMBER"),
       str("orderRemarks", "Order Remarks"),
       str("spaRemarks", "SPA Remarks"),
       str("lastUpdatedBy", "Last Updated By"),

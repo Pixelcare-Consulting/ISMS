@@ -28,6 +28,7 @@ function emptySource(): ProcessedOrdersWorkbookSource {
     skuCode: "SKU-1",
     quantity: 1,
     approvedQty: 1,
+    poNumber: null,
     notes: null,
     lineRemarks: null,
     lineSpRemarks: null,
@@ -50,6 +51,7 @@ function workbookRow(
       | "sapDocNums"
       | "sapDocRef"
       | "skuCode"
+      | "poNumber"
       | "notes"
       | "lineRemarks"
       | "lineSpRemarks"
@@ -76,6 +78,7 @@ function workbookRow(
     skuCode: "SKU-1",
     quantity: 2,
     approvedQty: 1,
+    poNumber: null,
     notes: "",
     lineRemarks: null,
     lineSpRemarks: null,
@@ -195,6 +198,14 @@ describe("processed orders status", () => {
     const statusIndex = WORKBOOK_PROCESSED_ORDERS_HEADERS.indexOf("STATUS");
     expect(statusIndex).toBe(WORKBOOK_PROCESSED_ORDERS_HEADERS.indexOf("DR QTY") + 1);
     expect(workbookRow({ status: "Accepted" })[statusIndex]).toBe("Accepted");
+  });
+});
+
+describe("processed orders workbook PO number", () => {
+  it("prints the line's PO number, and stays blank without one", () => {
+    const poIndex = WORKBOOK_PROCESSED_ORDERS_HEADERS.indexOf("PO NUMBER");
+    expect(workbookRow({ poNumber: "PO-77" })[poIndex]).toBe("PO-77");
+    expect(workbookRow()[poIndex]).toBe("");
   });
 });
 

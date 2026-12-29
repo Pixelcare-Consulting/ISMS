@@ -246,6 +246,8 @@ export interface ProcessedOrdersReportRow {
   skuCode: string;
   orderedQty: number;
   approvedQty: number;
+  /** The line's purchase order number. Blank when it has none. */
+  poNumber: string;
   orderRemarks: string;
   spaRemarks: string;
   lastUpdatedBy: string;
@@ -358,6 +360,8 @@ export type ProcessedOrdersWorkbookSource = {
   skuCode: string;
   quantity: number;
   approvedQty: number;
+  /** The line's purchase order number (`BranchOrderDetail.poNumber`). */
+  poNumber: string | null;
   notes: string | null;
   lineRemarks: string | null;
   /** The line's SP note (`BranchOrderDetail.spRemarks`). */
@@ -387,6 +391,7 @@ export function processedOrdersWorkbookCells(source: ProcessedOrdersWorkbookSour
     source.skuCode,
     String(source.quantity),
     String(source.approvedQty),
+    source.poNumber ?? "",
     processedOrderRemarks(source.lineRemarks, source.notes),
     processedOrderSpaRemarks(source.lineSpRemarks, source.spaRemarks),
     personName(source.createdBy),
@@ -472,6 +477,7 @@ export const processedOrdersReportService = {
           skuCode: detail.model.skuCode,
           orderedQty: part.orderedQty,
           approvedQty,
+          poNumber: detail.poNumber ?? "",
           orderRemarks: processedOrderRemarks(detail.remarks, order.notes),
           spaRemarks: processedOrderSpaRemarks(detail.spRemarks, order.spaRemarks),
           // BranchOrder has no updatedBy. Last updated user is the person who created the order.
@@ -557,6 +563,7 @@ export const processedOrdersReportService = {
             skuCode: detail.model.skuCode,
             quantity: part.orderedQty,
             approvedQty: part.approvedQty,
+            poNumber: detail.poNumber,
             notes: order.notes,
             lineRemarks: detail.remarks,
             lineSpRemarks: detail.spRemarks,
