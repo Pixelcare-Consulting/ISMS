@@ -583,16 +583,24 @@ function editedOrderLines(
     modelId: string;
     quantity: number;
     remarks?: string | null;
+    poNumber?: string | null;
     additionalItem?: boolean;
   }[],
   canCreateSpecial: boolean,
-): { modelId: string; quantity: number; remarks?: string | null; additionalItem: boolean }[] {
+): {
+  modelId: string;
+  quantity: number;
+  remarks?: string | null;
+  poNumber?: string | null;
+  additionalItem: boolean;
+}[] {
   return details.map((line) => ({
     modelId: String(line.modelId),
     quantity: Number(line.quantity),
     ...(line.remarks === undefined
       ? {}
       : { remarks: typeof line.remarks === "string" && line.remarks.trim() ? line.remarks.trim() : null }),
+    ...(line.poNumber === undefined ? {} : { poNumber: line.poNumber }),
     additionalItem: canCreateSpecial && line.additionalItem === true,
   }));
 }
@@ -604,6 +612,7 @@ export async function updateOrderAction(
       modelId: string;
       quantity: number;
       remarks?: string | null;
+      poNumber?: string | null;
       /** Added or put back through Additional item on Edit Order. */
       additionalItem?: boolean;
     }[];

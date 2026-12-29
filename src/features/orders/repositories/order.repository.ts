@@ -917,7 +917,7 @@ export const orderRepository = {
       /** Type before this save changed it. Omitted leaves the saved value. */
       convertedFromType?: BranchOrderType;
       /**
-       * `remarks` undefined leaves the line's note as it is. `additionalItem` true marks the
+       * `remarks` or `poNumber` undefined leaves the line's value as it is. `additionalItem` true marks the
        * line as added through Additional item; false or omitted leaves a saved line's flag.
        */
       details: {
@@ -925,6 +925,7 @@ export const orderRepository = {
         quantity: number;
         amount?: number | null;
         remarks?: string | null;
+        poNumber?: string | null;
         additionalItem?: boolean;
       }[];
     },
@@ -979,6 +980,7 @@ export const orderRepository = {
               quantity: line.quantity,
               amount: line.amount ?? null,
               ...(line.remarks !== undefined ? { remarks: line.remarks } : {}),
+              ...(line.poNumber !== undefined ? { poNumber: line.poNumber } : {}),
               ...(line.additionalItem === true ? { additionalItem: true } : {}),
             },
           });
@@ -999,6 +1001,7 @@ export const orderRepository = {
             quantity: line.quantity,
             amount: line.amount ?? null,
             remarks: line.remarks ?? null,
+            poNumber: line.poNumber ?? null,
             additionalItem: line.additionalItem === true,
           },
         });

@@ -59,6 +59,7 @@ import {
   type WorksheetDraftInput,
 } from "@/features/orders/lib/order-worksheet-rows";
 import { orderLinesChanged } from "@/features/orders/lib/special-order-classification";
+import { linePoNumberOrNull } from "@/features/orders/lib/line-po-number";
 import type { OrderWorksheetPayload } from "@/features/orders/types/order-analytics";
 
 const SPECIAL_ORDER_NOTICE_CLASS =
@@ -83,7 +84,13 @@ export interface EditOrderFormOrder {
   paymentLabel: string | null;
   notes: string | null;
   createdByName: string;
-  lines: { modelId: string; skuCode: string; quantity: number; note: string | null }[];
+  lines: {
+    modelId: string;
+    skuCode: string;
+    quantity: number;
+    note: string | null;
+    poNumber: string | null;
+  }[];
 }
 
 interface CatalogModel {
@@ -272,6 +279,10 @@ export function EditOrderForm({
     const saved = order.lines.find((orderLine) => orderLine.modelId === line.modelId);
     return (saved?.note ?? null) !== line.remarks;
   });
+  const poNumbersChanged = saveLines.some((line) => {
+    const saved = order.lines.find((orderLine) => orderLine.modelId === line.modelId);
+    return linePoNumberOrNull(saved?.poNumber) !== line.poNumber;
+  });
   const asideTotals = useMemo(
     () => worksheetOrderTotals(projectedLines, { includeApproved: false }),
     [projectedLines],
@@ -360,6 +371,7 @@ export function EditOrderForm({
           modelId: line.modelId,
           quantity: line.quantity,
           remarks: line.remarks,
+          poNumber: line.poNumber,
           additionalItem: line.additionalItem,
         })),
         // A quantity-0 extra item is not saved as a line but still makes the order Special.
@@ -383,7 +395,7 @@ export function EditOrderForm({
     });
   }
 
-  const nothingChanged = !linesChanged && !notesChanged;
+  const nothingChanged = !linesChanged && !notesChanged && !poNumbersChanged;
   const saveDisabled =
     pending ||
     loadingWorksheet ||
@@ -509,6 +521,7 @@ export function EditOrderForm({
                 })
               }
               onRemarksChange={(modelId, remarks) => updateDraft(modelId, { remarks })}
+              onPoNumberChange={(modelId, poNumber) => updateDraft(modelId, { poNumber })}
               onRemoveAdditional={removeLine}
             />
             <div className="border-t border-border/70 pt-5">

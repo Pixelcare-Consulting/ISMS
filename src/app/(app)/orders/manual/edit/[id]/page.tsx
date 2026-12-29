@@ -55,6 +55,7 @@ export default async function EditOrderPage({
           skuCode: line.skuCode,
           quantity: line.quantity,
           note: line.note,
+          poNumber: line.poNumber,
         })),
       }}
       canAddExtraItems={canCreateSpecial}

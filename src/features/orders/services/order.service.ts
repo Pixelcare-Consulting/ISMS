@@ -840,7 +840,7 @@ export const orderService = {
     opts: {
       hasFullAccess: boolean;
       /**
-       * `remarks` undefined leaves that line's note as it is. `additionalItem` marks a model
+       * `remarks` or `poNumber` undefined leaves that line's value as it is. `additionalItem` marks a model
        * added (or put back) through Additional item on this edit: the order is Special and
        * Max Qty is not checked for it.
        */
@@ -848,6 +848,7 @@ export const orderService = {
         modelId: string;
         quantity: number;
         remarks?: string | null;
+        poNumber?: string | null;
         additionalItem?: boolean;
       }[];
       /** An extra item is on the Edit Order sheet, even at quantity 0: the order is Special. */
@@ -929,7 +930,14 @@ export const orderService = {
 
     await validateOrderLines(tenantId, order.branchId, orderType, opts.details);
 
-    const details = await priceOrderDetails(tenantId, opts.details);
+    const details = await priceOrderDetails(
+      tenantId,
+      opts.details.map((line) =>
+        line.poNumber === undefined
+          ? line
+          : { ...line, poNumber: normalizeLinePoNumber(line.poNumber) },
+      ),
+    );
     const updated = await orderRepository.updateLines(
       tenantId,
       orderId,

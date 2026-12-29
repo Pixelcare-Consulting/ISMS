@@ -354,6 +354,34 @@ describe("order type follows the lines that are saved", () => {
     );
   });
 
+  it("saves an edited PO number, clears a blank one, and leaves an omitted one alone", async () => {
+    findById.mockResolvedValue({
+      id: "order-1",
+      orderNumber: "SO-9",
+      orderType: "manual",
+      status: "draft",
+      branchId: "branch-1",
+      notes: null,
+      branch: { name: "Makati" },
+      details: [],
+    });
+    const edit = async (line: { poNumber?: string | null }) => {
+      updateLines.mockClear();
+      await orderService.updateLines("tenant-1", "user-1", "order-1", {
+        hasFullAccess: true,
+        canCreateManual: true,
+        details: [{ modelId: "model-on", quantity: 1, ...line }],
+      });
+      return updateLines.mock.calls[0][2].details[0];
+    };
+
+    expect(await edit({ poNumber: " PO-78 " })).toMatchObject({ poNumber: "PO-78" });
+    expect(await edit({ poNumber: " " })).toMatchObject({ poNumber: null });
+    expect(await edit({})).not.toHaveProperty("poNumber");
+    await expect(edit({ poNumber: "X".repeat(21) })).rejects.toThrow("20 characters");
+    expect(updateLines).not.toHaveBeenCalled();
+  });
+
   it("becomes Manual and removes the generated note when the off-planogram lines are gone", async () => {
     findById.mockResolvedValue({
       id: "order-1",

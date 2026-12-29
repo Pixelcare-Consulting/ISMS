@@ -658,7 +658,7 @@ function CreateOrderLineList({
  * One dense row that stays inside the page width.
  * The model name takes leftover space and wraps. Other columns can shrink.
  * Order: No., checkbox, Model, Stock, Sales, Rate, Max Qty, Suggest, Qty, Note, PO#, CBM, Details, Remove.
- * PO# is there only when the sheet takes one (Create Order, not Edit Order).
+ * PO# is there only when the sheet passes onPoNumberChange.
  */
 const CREATE_LINE_GRID_BASE =
   "grid w-full min-w-0 items-center gap-x-1 sm:gap-x-2 [&>*]:min-w-0";

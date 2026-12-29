@@ -1,6 +1,7 @@
 import type { BranchOrderStatus, BranchOrderType } from "@prisma/client";
 
-import { buildOrderCreateDetails } from "@/features/orders/lib/order-create-details";
+import { linePoNumberDraft } from "@/features/orders/lib/line-po-number";
+import { buildOrderCreateDetails, type OrderCreateDetail } from "@/features/orders/lib/order-create-details";
 import {
   canRequestWorksheetLine,
   EMPTY_WORKSHEET_DRAFT,
@@ -11,13 +12,18 @@ import type { OrderWorksheetLine } from "@/features/orders/types/order-analytics
 
 /**
  * Worksheet drafts for the Edit Order page. A model already on the order starts at its
- * saved quantity and note. A saved line the sheet would not let a new order request (off
+ * saved quantity, note and PO number. A saved line the sheet would not let a new order request (off
  * the planogram, or no suggestion) is kept editable as an extra item, so editing never
  * drops it. Drafts the person already changed are kept when the sheet reloads.
  */
 export function editOrderDrafts(input: {
   worksheetLines: readonly OrderWorksheetLine[];
-  orderLines: readonly { modelId: string; quantity: number; note: string | null }[];
+  orderLines: readonly {
+    modelId: string;
+    quantity: number;
+    note: string | null;
+    poNumber?: string | null;
+  }[];
   sheetType: BranchOrderType;
   previous: Readonly<Record<string, WorksheetDraftInput | undefined>>;
   /** Models added through Additional item on this page. */
@@ -37,6 +43,7 @@ export function editOrderDrafts(input: {
         ...EMPTY_WORKSHEET_DRAFT,
         requestedQty: Math.max(0, Math.floor(orderLine.quantity)),
         remarks: orderLine.note ?? "",
+        poNumber: linePoNumberDraft(orderLine.poNumber),
         additionalItem: !canRequestWorksheetLine(input.sheetType, line, false),
       };
       continue;
@@ -49,7 +56,7 @@ export function editOrderDrafts(input: {
 }
 
 /**
- * Lines the edit saves: models with a quantity of at least 1, with a trimmed note or null.
+ * Lines the edit saves: models with a quantity of at least 1, with a trimmed note and PO number or null.
  * `additionalItem` is true only for a model added (or put back) through Additional item on
  * this page, so the server saves the order as Special and skips Max Qty for it.
  */
@@ -58,15 +65,14 @@ export function editOrderLines(
     modelId: string;
     requestedQty: number;
     remarks: string;
+    poNumber?: string | null;
     additionalItem?: boolean;
   }[],
   removedIds: ReadonlySet<string>,
   extraIds: ReadonlySet<string> = new Set(),
-): { modelId: string; quantity: number; remarks: string | null; additionalItem: boolean }[] {
+): OrderCreateDetail[] {
   return buildOrderCreateDetails(lines, removedIds).map((line) => ({
-    modelId: line.modelId,
-    quantity: line.quantity,
-    remarks: line.remarks,
+    ...line,
     additionalItem: extraIds.has(line.modelId),
   }));
 }
