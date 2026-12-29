@@ -2653,6 +2653,7 @@ export function SupplyPlanningFigures({
       hint: "This month",
     },
     { label: "Computed DII", value: dii.value, hint: dii.hint },
+    { label: "Target DII", value: formatTargetDii(figures.targetDiiDays), hint: "Branch quota" },
     {
       label: "Inventory amount",
       value: formatPeso(figures.inventoryAmount),
@@ -2676,7 +2677,7 @@ export function SupplyPlanningFigures({
   ];
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 2xl:grid-cols-7">
       {cards.map((card) => (
         <div key={card.label} className="min-w-0 rounded-lg border bg-card px-3 py-2">
           <p className="text-xs text-muted-foreground">{card.label}</p>
