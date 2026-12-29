@@ -483,6 +483,7 @@ export async function createOrderAction(input: {
     modelId: string;
     quantity: number;
     remarks?: string | null;
+    poNumber?: string | null;
     additionalItem?: boolean;
   }[];
   /** An Additional item is on the sheet, even one at quantity 0 that is not saved as a line. */

@@ -166,6 +166,28 @@ describe("order type follows the lines that are saved", () => {
     );
   });
 
+  it("saves the trimmed PO number of each line and rejects one over the SAP limit", async () => {
+    const createWithPo = (poNumber: string) =>
+      orderService.create("tenant-1", "user-1", {
+        branchId: "branch-1",
+        orderType: "manual",
+        brandId: "brand-1",
+        hasFullAccess: true,
+        canCreateManual: true,
+        details: [{ modelId: "model-on", quantity: 1, poNumber }],
+      });
+
+    await createWithPo(" PO-77 ");
+    expect(createOrder).toHaveBeenCalledWith(
+      "tenant-1",
+      expect.objectContaining({ details: [expect.objectContaining({ poNumber: "PO-77" })] }),
+    );
+
+    createOrder.mockClear();
+    await expect(createWithPo("X".repeat(21))).rejects.toThrow("PO number must be 20 characters");
+    expect(createOrder).not.toHaveBeenCalled();
+  });
+
   it("saves Special and names only the off-planogram SKUs still on the order", async () => {
     await orderService.create("tenant-1", "user-1", {
       branchId: "branch-1",

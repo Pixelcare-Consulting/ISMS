@@ -829,6 +829,7 @@ export const orderRepository = {
         modelId: string;
         quantity: number;
         remarks?: string | null;
+        poNumber?: string | null;
         amount?: number | null;
         additionalItem?: boolean;
       }[];
@@ -866,6 +867,7 @@ export const orderRepository = {
                   modelId: line.modelId,
                   quantity: line.quantity,
                   remarks: line.remarks ?? null,
+                  poNumber: line.poNumber ?? null,
                   amount: line.amount ?? null,
                   additionalItem: line.additionalItem ?? false,
                 })),

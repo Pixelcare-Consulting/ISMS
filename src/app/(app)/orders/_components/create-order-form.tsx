@@ -358,7 +358,7 @@ export function CreateOrderForm({
       if (!draft) return false;
       if (draft.additionalItem) return true;
       if ((draft.requestedQty ?? 0) > 0) return true;
-      return Boolean(draft.remarks?.trim());
+      return Boolean(draft.remarks?.trim() || draft.poNumber?.trim());
     });
   }
 
@@ -1025,6 +1025,7 @@ export function CreateOrderForm({
                   })
                 }
                 onRemarksChange={(modelId, remarks) => updateDraft(modelId, { remarks })}
+                onPoNumberChange={(modelId, poNumber) => updateDraft(modelId, { poNumber })}
                 onRemoveAdditional={removeLine}
               />
               <div className="border-t border-border/70 pt-5">

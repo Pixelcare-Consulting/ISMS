@@ -506,6 +506,7 @@ export function WorksheetCreateOrderDialog({
                     })
                   }
                   onRemarksChange={(modelId, remarks) => updateDraft(modelId, { remarks })}
+                  onPoNumberChange={(modelId, poNumber) => updateDraft(modelId, { poNumber })}
                   onRemoveAdditional={removeLine}
                   filterAction={
                     orderType === "special" ? (

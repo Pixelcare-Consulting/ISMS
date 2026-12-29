@@ -126,10 +126,10 @@ function isWholeApprovedQuantity(qty: unknown): qty is number {
 }
 
 /**
- * A Supply Planning PO number is optional. Blank becomes null.
+ * A line's PO number is optional. Blank becomes null.
  * Longer than the SAP line limit is rejected, not cut down.
  */
-export function normalizeApprovalPoNumber(value: string | null | undefined): string | null {
+export function normalizeLinePoNumber(value: string | null | undefined): string | null {
   const trimmed = linePoNumberOrNull(value);
   if (trimmed && trimmed.length > SAP_LINE_PO_NUMBER_MAX) {
     throw new Error(`PO number must be ${SAP_LINE_PO_NUMBER_MAX} characters or fewer.`);
@@ -181,7 +181,7 @@ function indexApprovalLines(
     const change: ApprovalLineChange = {
       approvedQty: line.approvedQty,
       ...(line.spRemarks !== undefined ? { spRemarks: line.spRemarks } : {}),
-      ...(line.poNumber !== undefined ? { poNumber: normalizeApprovalPoNumber(line.poNumber) } : {}),
+      ...(line.poNumber !== undefined ? { poNumber: normalizeLinePoNumber(line.poNumber) } : {}),
     };
     if ("detailId" in line && typeof line.detailId === "string") {
       if (!requestedById.has(line.detailId)) {
@@ -694,6 +694,8 @@ export const orderService = {
         modelId: string;
         quantity: number;
         remarks?: string | null;
+        /** Optional purchase order number for the SAP line. Supply Planning can still change it. */
+        poNumber?: string | null;
         /** Added through Additional item: the order is Special and Max Qty is not checked. */
         additionalItem?: boolean;
       }[];
@@ -766,6 +768,7 @@ export const orderService = {
         modelId: line.modelId,
         quantity: line.quantity,
         remarks: line.remarks ?? null,
+        poNumber: normalizeLinePoNumber(line.poNumber),
         additionalItem: line.additionalItem === true,
       })),
     );

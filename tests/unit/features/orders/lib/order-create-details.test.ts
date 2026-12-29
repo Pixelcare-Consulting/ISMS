@@ -5,14 +5,14 @@ describe("buildOrderCreateDetails", () => {
     const details = buildOrderCreateDetails(
       [
         { modelId: "removed", requestedQty: 4, remarks: "drop me" },
-        { modelId: "kept", requestedQty: 3, remarks: "  keep  " },
+        { modelId: "kept", requestedQty: 3, remarks: "  keep  ", poNumber: " PO-77 " },
         { modelId: "zero", requestedQty: 0, remarks: "" },
       ],
       new Set(["removed"]),
     );
 
     expect(details).toEqual([
-      { modelId: "kept", quantity: 3, remarks: "keep", additionalItem: false },
+      { modelId: "kept", quantity: 3, remarks: "keep", poNumber: "PO-77", additionalItem: false },
     ]);
     expect(details.map((line) => line.modelId)).not.toContain("removed");
   });
@@ -24,7 +24,7 @@ describe("buildOrderCreateDetails", () => {
     );
 
     expect(details).toEqual([
-      { modelId: "readded", quantity: 9, remarks: null, additionalItem: true },
+      { modelId: "readded", quantity: 9, remarks: null, poNumber: null, additionalItem: true },
     ]);
   });
 });

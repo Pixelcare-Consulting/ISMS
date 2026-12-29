@@ -339,6 +339,7 @@ export function OrderWorksheet({
         orderType={orderType}
         onRequestedQtyChange={onRequestedQtyChange}
         onRemarksChange={onRemarksChange}
+        onPoNumberChange={onPoNumberChange}
         onRemoveAdditional={onRemoveAdditional}
         brandSalesQty={loadedBrandSalesQty}
         filterAction={filterAction}
@@ -441,6 +442,7 @@ function CreateOrderLineList({
   orderType,
   onRequestedQtyChange,
   onRemarksChange,
+  onPoNumberChange,
   onRemoveAdditional,
   brandSalesQty,
   filterAction,
@@ -474,6 +476,7 @@ function CreateOrderLineList({
   orderType: BranchOrderType;
   onRequestedQtyChange?: OrderWorksheetProps["onRequestedQtyChange"];
   onRemarksChange?: OrderWorksheetProps["onRemarksChange"];
+  onPoNumberChange?: OrderWorksheetProps["onPoNumberChange"];
   onRemoveAdditional?: OrderWorksheetProps["onRemoveAdditional"];
   /** Month-to-date sales by brand, summed from the lines already loaded. */
   brandSalesQty: ReadonlyMap<string, number | null>;
@@ -582,12 +585,13 @@ function CreateOrderLineList({
         {loading && lineCount === 0 ? (
           <div className="min-w-0 overflow-x-auto">
             <CreateLineHeader
+              showPoNumber={onPoNumberChange != null}
               showSelection={canRemove}
               checked={false}
               selectionDisabled
               onToggleAll={togglePage}
             />
-            <CreateLinesSkeleton />
+            <CreateLinesSkeleton showPoNumber={onPoNumberChange != null} />
           </div>
         ) : visibleCount === 0 ? (
           <p className="py-8 text-sm text-muted-foreground">
@@ -597,6 +601,7 @@ function CreateOrderLineList({
           <>
             <div className="min-w-0 overflow-x-auto">
               <CreateLineHeader
+                showPoNumber={onPoNumberChange != null}
                 showSelection={canRemove}
                 checked={headerChecked}
                 selectionDisabled={removableIds.length === 0}
@@ -622,6 +627,7 @@ function CreateOrderLineList({
                           onSelectedChange={(checked) => toggleRow(row.modelId, checked)}
                           onRequestedQtyChange={onRequestedQtyChange}
                           onRemarksChange={onRemarksChange}
+                          onPoNumberChange={onPoNumberChange}
                           onRemoveAdditional={onRemoveAdditional}
                           brandSalesQty={brandSalesQty}
                         />
@@ -651,17 +657,28 @@ function CreateOrderLineList({
 /**
  * One dense row that stays inside the page width.
  * The model name takes leftover space and wraps. Other columns can shrink.
- * Order: No., checkbox, Model, Stock, Sales, Rate, Max Qty, Suggest, Qty, Note, CBM, Details, Remove.
+ * Order: No., checkbox, Model, Stock, Sales, Rate, Max Qty, Suggest, Qty, Note, PO#, CBM, Details, Remove.
+ * PO# is there only when the sheet takes one (Create Order, not Edit Order).
  */
-const CREATE_LINE_GRID =
-  "grid w-full min-w-0 items-center gap-x-1 sm:gap-x-2 [grid-template-columns:1.5rem_1.25rem_minmax(4.5rem,1.8fr)_minmax(2.25rem,0.5fr)_minmax(0,0.55fr)_minmax(3.25rem,0.8fr)_minmax(0,0.65fr)_minmax(3rem,0.75fr)_minmax(2.25rem,0.72fr)_minmax(0,0.5fr)_minmax(2.75rem,0.7fr)_minmax(0,0.6fr)_1.5rem] [&>*]:min-w-0";
+const CREATE_LINE_GRID_BASE =
+  "grid w-full min-w-0 items-center gap-x-1 sm:gap-x-2 [&>*]:min-w-0";
+const CREATE_LINE_COLUMNS =
+  "[grid-template-columns:1.5rem_1.25rem_minmax(4.5rem,1.8fr)_minmax(2.25rem,0.5fr)_minmax(0,0.55fr)_minmax(3.25rem,0.8fr)_minmax(0,0.65fr)_minmax(3rem,0.75fr)_minmax(2.25rem,0.72fr)_minmax(0,0.5fr)_minmax(2.75rem,0.7fr)_minmax(0,0.6fr)_1.5rem]";
+const CREATE_LINE_COLUMNS_WITH_PO =
+  "[grid-template-columns:1.5rem_1.25rem_minmax(4.5rem,1.8fr)_minmax(2.25rem,0.5fr)_minmax(0,0.55fr)_minmax(3.25rem,0.8fr)_minmax(0,0.65fr)_minmax(3rem,0.75fr)_minmax(2.25rem,0.72fr)_minmax(0,0.5fr)_minmax(5.5rem,1.1fr)_minmax(2.75rem,0.7fr)_minmax(0,0.6fr)_1.5rem]";
+
+function createLineGrid(showPoNumber: boolean): string {
+  return cn(CREATE_LINE_GRID_BASE, showPoNumber ? CREATE_LINE_COLUMNS_WITH_PO : CREATE_LINE_COLUMNS);
+}
 
 function CreateLineHeader({
+  showPoNumber,
   showSelection,
   checked,
   selectionDisabled,
   onToggleAll,
 }: {
+  showPoNumber: boolean;
   showSelection: boolean;
   checked: boolean | "indeterminate";
   selectionDisabled: boolean;
@@ -670,7 +687,7 @@ function CreateLineHeader({
   return (
     <div
       className={cn(
-        CREATE_LINE_GRID,
+        createLineGrid(showPoNumber),
         "sticky top-0 z-10 hidden border-b border-border/70 bg-card pb-2 text-xs whitespace-normal text-muted-foreground md:grid",
       )}
     >
@@ -694,6 +711,7 @@ function CreateLineHeader({
       <span className="text-right">Suggest</span>
       <span className="text-center">Qty</span>
       <span />
+      {showPoNumber ? <span title={WORKSHEET_COLUMN_HELP.poNumber}>PO#</span> : null}
       <span className="text-right">CBM</span>
       <span />
       <span />
@@ -811,7 +829,7 @@ function SeriesHeadingRow({
   );
 }
 
-function CreateLinesSkeleton() {
+function CreateLinesSkeleton({ showPoNumber }: { showPoNumber: boolean }) {
   return (
     <div aria-busy="true" aria-label="Loading models" className="divide-y divide-border/60">
       {Array.from({ length: 6 }, (_, index) => (
@@ -822,7 +840,7 @@ function CreateLinesSkeleton() {
             <Skeleton className="h-8 w-full" />
             <Skeleton className="ml-auto h-11 w-24 rounded-lg" />
           </div>
-          <div className={cn(CREATE_LINE_GRID, "hidden md:grid")}>
+          <div className={cn(createLineGrid(showPoNumber), "hidden md:grid")}>
           <Skeleton className="mx-auto h-4 w-4" />
           <Skeleton className="mx-auto size-4 rounded-sm" />
           <div className="min-w-0 space-y-1.5">
@@ -836,6 +854,7 @@ function CreateLinesSkeleton() {
           <Skeleton className="ml-auto h-4 w-6" />
           <Skeleton className="mx-auto h-8 w-16 rounded-lg" />
           <span />
+          {showPoNumber ? <Skeleton className="h-8 w-full rounded-lg" /> : null}
           <Skeleton className="ml-auto h-4 w-12" />
           <span />
           <span />
@@ -874,6 +893,7 @@ function CreateModelRow({
   onSelectedChange,
   onRequestedQtyChange,
   onRemarksChange,
+  onPoNumberChange,
   onRemoveAdditional,
   brandSalesQty,
 }: {
@@ -885,6 +905,7 @@ function CreateModelRow({
   onSelectedChange: (checked: boolean) => void;
   onRequestedQtyChange?: OrderWorksheetProps["onRequestedQtyChange"];
   onRemarksChange?: OrderWorksheetProps["onRemarksChange"];
+  onPoNumberChange?: OrderWorksheetProps["onPoNumberChange"];
   onRemoveAdditional?: OrderWorksheetProps["onRemoveAdditional"];
   brandSalesQty: ReadonlyMap<string, number | null>;
 }) {
@@ -915,9 +936,10 @@ function CreateModelRow({
         lineCbm={lineCbm}
         onRequestedQtyChange={onRequestedQtyChange}
         onRemarksChange={onRemarksChange}
+        onPoNumberChange={onPoNumberChange}
         onRemoveAdditional={onRemoveAdditional}
       />
-      <div className={cn(CREATE_LINE_GRID, "hidden md:grid")}>
+      <div className={cn(createLineGrid(onPoNumberChange != null), "hidden md:grid")}>
       <span className="text-center text-sm tabular-nums text-muted-foreground">{indexNo}</span>
       {canRemove ? (
         <Checkbox
@@ -971,6 +993,14 @@ function CreateModelRow({
         column
       />
       <CreateLineNote row={row} onRemarksChange={onRemarksChange} />
+      {onPoNumberChange ? (
+        <PoNumberCell
+          row={row}
+          editable
+          disabled={!row.requestable && row.requestedQty < 1}
+          onPoNumberChange={onPoNumberChange}
+        />
+      ) : null}
       <p
         className="truncate text-right text-sm tabular-nums text-foreground"
         title={WORKSHEET_COLUMN_HELP.cbm}
@@ -1010,6 +1040,7 @@ function CreateModelCard({
   lineCbm,
   onRequestedQtyChange,
   onRemarksChange,
+  onPoNumberChange,
   onRemoveAdditional,
 }: {
   row: ProjectedWorksheetLine;
@@ -1023,6 +1054,7 @@ function CreateModelCard({
   lineCbm: string;
   onRequestedQtyChange?: OrderWorksheetProps["onRequestedQtyChange"];
   onRemarksChange?: OrderWorksheetProps["onRemarksChange"];
+  onPoNumberChange?: OrderWorksheetProps["onPoNumberChange"];
   onRemoveAdditional?: OrderWorksheetProps["onRemoveAdditional"];
 }) {
   const blocked = requestBlockedReason(row);
@@ -1071,6 +1103,20 @@ function CreateModelCard({
           </div>
         ))}
       </dl>
+      {onPoNumberChange ? (
+        <div className="flex items-center gap-2">
+          <span className="shrink-0 text-sm text-muted-foreground">PO#</span>
+          <div className="min-w-0 flex-1">
+            <PoNumberCell
+              row={row}
+              editable
+              disabled={!row.requestable && row.requestedQty < 1}
+              inputClassName="h-11"
+              onPoNumberChange={onPoNumberChange}
+            />
+          </div>
+        </div>
+      ) : null}
       <div className="flex items-center gap-1">
         <CreateLineNote
           row={row}
@@ -2268,10 +2314,15 @@ function RemarksCell({
 function PoNumberCell({
   row,
   editable,
+  disabled = false,
+  inputClassName,
   onPoNumberChange,
 }: {
   row: ProjectedWorksheetLine;
   editable: boolean;
+  /** The line cannot be ordered, so it cannot take a PO number. */
+  disabled?: boolean;
+  inputClassName?: string;
   onPoNumberChange?: OrderWorksheetProps["onPoNumberChange"];
 }) {
   const value = row.poNumber;
@@ -2281,11 +2332,12 @@ function PoNumberCell({
     <div className="space-y-1">
       <Input
         value={value}
+        disabled={disabled}
         maxLength={SAP_LINE_PO_NUMBER_MAX}
         placeholder="Optional"
         aria-label={`PO number for ${row.skuCode}`}
         aria-invalid={tooLong || undefined}
-        className="h-8 w-full min-w-0 px-2 text-sm"
+        className={cn("h-8 w-full min-w-0 px-2 text-sm", inputClassName)}
         onChange={(event) => onPoNumberChange?.(row.modelId, event.target.value)}
       />
       {tooLong ? (
