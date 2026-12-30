@@ -83,6 +83,7 @@ jest.mock("@/features/sales/services/sales-kpi.service", () => ({
 
 import { aorService } from "@/features/aors/services/aor.service";
 import { SERIAL_SOLD_OR_RESERVED_AFTER_LOOKUP } from "@/features/inventory/services/inventory-serial-moves";
+import { manilaTodayIso } from "@/features/orders/utils/manila-calendar";
 import {
   RESERVED_SALE_NEEDS_REAL_SERIAL,
   TO_FOLLOW_SERIAL_ID,
@@ -135,7 +136,8 @@ function saleInput(
     alternateBranchId: extra?.alternateBranchId ?? "branch-1",
     customerName: "Ada",
     contactNo: "09171234567",
-    transactionDate: "2026-11-24",
+    // Today, not a fixed date: new sales reject dates older than 30 days.
+    transactionDate: manilaTodayIso(),
     paymentTypeId: "pay-1",
     saleTypeId: "type-1",
     customerDeliveryMethodId: "cdm-1",

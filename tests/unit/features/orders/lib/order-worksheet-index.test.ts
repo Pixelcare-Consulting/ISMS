@@ -12,6 +12,7 @@ const draft = (requestedQty: number): WorksheetDraftInput => ({
   approvedQty: null,
   spRemarks: "",
   poNumber: "",
+  specialInstructions: "",
   additionalItem: false,
 });
 

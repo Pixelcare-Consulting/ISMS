@@ -95,6 +95,12 @@ export function dcsRemarksDrNo(value: unknown): string | null {
   return normalized || null;
 }
 
+/** A SAP document date as YYYY-MM-DD, null when blank or malformed. */
+export function sapDocDate(value: unknown): string | null {
+  const date = text(value).slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
+}
+
 /** A row's Special Instructions on one line (SAP keeps bare CRs), null when blank. */
 export function lineSpecialInstructions(value: unknown): string | null {
   return text(value).replace(/\s+/g, " ") || null;
@@ -133,13 +139,12 @@ export function parseFollowedDocument(
   }));
 
   const drNumber = kind === "DR" ? text(raw.U_DR_NUMBER) : "";
-  const docDate = text(raw.DocDate).slice(0, 10);
   const displayNo = drNumber || String(docNum);
   return {
     kind,
     docEntry,
     docNum,
-    docDate: /^\d{4}-\d{2}-\d{2}$/.test(docDate) ? docDate : null,
+    docDate: sapDocDate(raw.DocDate),
     displayNo,
     drNo: kind === "IT" ? dcsRemarksDrNo(raw.U_DcsRemarks) : displayNo,
     ismsRef: text(raw.U_ISMS_PO_No),

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { AdditionalItemDialog } from "@/app/(app)/orders/_components/additional-item-dialog";
 import { STICKY_ORDER_HEADER_CLASS } from "@/app/(app)/orders/_components/sticky-order-header";
+import { useRequestWarehouseStock } from "@/app/(app)/orders/_components/use-order-warehouse-stock";
 import {
   OrderWorksheet,
   OrderWorksheetAsideSummary,
@@ -75,6 +76,7 @@ import {
   OPEN_BRANCH_BRAND_ORDER_TITLE,
   openBranchBrandOrderMessage,
 } from "@/features/orders/lib/open-branch-brand-order";
+import { withRequestStock } from "@/features/orders/lib/order-warehouse-stock";
 import { formatWorksheetCbm } from "@/features/orders/lib/order-worksheet-metrics";
 import {
   EMPTY_WORKSHEET_DRAFT,
@@ -229,7 +231,7 @@ export function CreateOrderForm({
   const [attachments, setAttachments] = useState<CreateOrderAttachment[]>([]);
   const [attachmentUploading, setAttachmentUploading] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  const [worksheet, setWorksheet] = useState<OrderWorksheetPayload | null>(null);
+  const [loadedWorksheet, setWorksheet] = useState<OrderWorksheetPayload | null>(null);
   const [worksheetError, setWorksheetError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, WorksheetDraftInput>>({});
   const [additionalIds, setAdditionalIds] = useState<string[]>([]);
@@ -245,6 +247,15 @@ export function CreateOrderForm({
   const additionalKey = additionalIds.join("\n");
   /** Manual unless the user may only create special orders. Lookups use it for permissions. */
   const baseType: CreatableOrderType = canCreateManual ? "manual" : "special";
+  const requestStock = useRequestWarehouseStock({ branchId, orderType: baseType });
+  const worksheet = useMemo(
+    () =>
+      loadedWorksheet && {
+        ...loadedWorksheet,
+        lines: withRequestStock(loadedWorksheet.lines, requestStock.inStockSkus),
+      },
+    [loadedWorksheet, requestStock.inStockSkus],
+  );
   const sheetLines = useMemo(() => {
     if (!worksheet) return [];
     const removed = new Set(removedIds);
@@ -358,7 +369,7 @@ export function CreateOrderForm({
       if (!draft) return false;
       if (draft.additionalItem) return true;
       if ((draft.requestedQty ?? 0) > 0) return true;
-      return Boolean(draft.remarks?.trim());
+      return Boolean(draft.remarks?.trim() || draft.poNumber?.trim());
     });
   }
 
@@ -1025,6 +1036,8 @@ export function CreateOrderForm({
                   })
                 }
                 onRemarksChange={(modelId, remarks) => updateDraft(modelId, { remarks })}
+                onPoNumberChange={(modelId, poNumber) => updateDraft(modelId, { poNumber })}
+                warehouseStockUnreadable={requestStock.unreadable}
                 onRemoveAdditional={removeLine}
               />
               <div className="border-t border-border/70 pt-5">

@@ -1,3 +1,7 @@
+jest.mock("@/features/orders/services/order-warehouse-stock.service", () => ({
+  assertApprovalInStock: jest.fn(),
+  assertRequestInStock: jest.fn(),
+}));
 jest.mock("@/features/orders/services/order-creation-snapshot.service", () => ({
   captureOrderCreationSnapshot: jest.fn(),
 }));
@@ -166,6 +170,28 @@ describe("order type follows the lines that are saved", () => {
     );
   });
 
+  it("saves the trimmed PO number of each line and rejects one over the SAP limit", async () => {
+    const createWithPo = (poNumber: string) =>
+      orderService.create("tenant-1", "user-1", {
+        branchId: "branch-1",
+        orderType: "manual",
+        brandId: "brand-1",
+        hasFullAccess: true,
+        canCreateManual: true,
+        details: [{ modelId: "model-on", quantity: 1, poNumber }],
+      });
+
+    await createWithPo(" PO-77 ");
+    expect(createOrder).toHaveBeenCalledWith(
+      "tenant-1",
+      expect.objectContaining({ details: [expect.objectContaining({ poNumber: "PO-77" })] }),
+    );
+
+    createOrder.mockClear();
+    await expect(createWithPo("X".repeat(21))).rejects.toThrow("PO number must be 20 characters");
+    expect(createOrder).not.toHaveBeenCalled();
+  });
+
   it("saves Special and names only the off-planogram SKUs still on the order", async () => {
     await orderService.create("tenant-1", "user-1", {
       branchId: "branch-1",
@@ -330,6 +356,34 @@ describe("order type follows the lines that are saved", () => {
       }),
       expect.anything(),
     );
+  });
+
+  it("saves an edited PO number, clears a blank one, and leaves an omitted one alone", async () => {
+    findById.mockResolvedValue({
+      id: "order-1",
+      orderNumber: "SO-9",
+      orderType: "manual",
+      status: "draft",
+      branchId: "branch-1",
+      notes: null,
+      branch: { name: "Makati" },
+      details: [],
+    });
+    const edit = async (line: { poNumber?: string | null }) => {
+      updateLines.mockClear();
+      await orderService.updateLines("tenant-1", "user-1", "order-1", {
+        hasFullAccess: true,
+        canCreateManual: true,
+        details: [{ modelId: "model-on", quantity: 1, ...line }],
+      });
+      return updateLines.mock.calls[0][2].details[0];
+    };
+
+    expect(await edit({ poNumber: " PO-78 " })).toMatchObject({ poNumber: "PO-78" });
+    expect(await edit({ poNumber: " " })).toMatchObject({ poNumber: null });
+    expect(await edit({})).not.toHaveProperty("poNumber");
+    await expect(edit({ poNumber: "X".repeat(21) })).rejects.toThrow("20 characters");
+    expect(updateLines).not.toHaveBeenCalled();
   });
 
   it("becomes Manual and removes the generated note when the off-planogram lines are gone", async () => {

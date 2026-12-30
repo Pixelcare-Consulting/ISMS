@@ -1,4 +1,9 @@
-import { SAP_LINE_PO_NUMBER_MAX } from "@/features/sap/constants/sap-line-fields";
+import {
+  SAP_CUSTOMER_REF_NO_MAX,
+  SAP_LINE_PO_NUMBER_MAX,
+  SAP_LINE_REMARKS_MAX,
+  SAP_LINE_SPECIAL_INSTRUCTIONS_MAX,
+} from "@/features/sap/constants/sap-line-fields";
 import { sapErrorMessage, sapText } from "@/features/sap/services/sap-master-data";
 import { sapServiceLayerClient } from "@/features/sap/services/sap-service-layer-client";
 import type { SapServiceLayerCredentials } from "@/features/sap/types/sap-service-layer";
@@ -53,6 +58,10 @@ interface PlainLine {
   quantity: number;
   /** Supply Planning PO number for this model. Omitted on the SAP line when blank. */
   poNumber?: string | null;
+  /** Supply Planning remarks for this model, for the row "Remarks" column. Omitted when blank. */
+  remarks?: string | null;
+  /** Row "Special Instructions" column. Omitted when blank. */
+  specialInstructions?: string | null;
 }
 
 /**
@@ -88,15 +97,22 @@ const ORDER_DOC_TEXT_LIMITS = {
   lineBranchNameLong: 100,
 } as const;
 
-/**
- * Row "Remarks" on an IT (WTR1) and a Return (RDN1) is the UDF U_free_text, 30 characters
- * (UserFieldsMD, read 2026-10-28 with scripts/check-sap-line-remarks.mjs).
- */
-export const SAP_LINE_REMARKS_MAX = 30;
-
-function lineRemarks(line: SapSerialLine) {
-  const text = line.remarks?.trim();
+/** Row "Remarks". Blank stays off the document, like the PO number. */
+function lineRemarks(remarks: string | null | undefined): Record<string, unknown> {
+  const text = remarks?.trim();
   return text ? { U_free_text: fitSapText(text, SAP_LINE_REMARKS_MAX) } : {};
+}
+
+/** Row "Special Instructions". Blank stays off the document. */
+function lineSpecialInstructions(value: string | null | undefined): Record<string, unknown> {
+  const text = value?.trim();
+  return text ? { U_Special_Instructions: fitSapText(text, SAP_LINE_SPECIAL_INSTRUCTIONS_MAX) } : {};
+}
+
+/** Header Customer Ref. No. of a Sales Order. Blank stays off the document. */
+export function customerRefNoHeader(value: string | null | undefined): Record<string, unknown> {
+  const text = value?.trim();
+  return text ? { NumAtCard: fitSapText(text, SAP_CUSTOMER_REF_NO_MAX) } : {};
 }
 
 /** Line PO Number. Blank stays off the document so SAP does not receive an empty UDF. */
@@ -185,6 +201,8 @@ export function buildItrBody(
       WarehouseCode: i.toWhs,
       ...text.line,
       ...linePoNumber(l.poNumber),
+      ...lineRemarks(l.remarks),
+      ...lineSpecialInstructions(l.specialInstructions),
     })),
   };
 }
@@ -239,6 +257,8 @@ export function buildSoBody(
       ...text.line,
       ...i.extra?.line,
       ...linePoNumber(l.poNumber),
+      ...lineRemarks(l.remarks),
+      ...lineSpecialInstructions(l.specialInstructions),
     })),
   };
 }
@@ -258,7 +278,7 @@ export function serviceCenterSoExtra(i: {
 }): { header: Record<string, unknown>; line: Record<string, unknown> } {
   const po = i.poNumber?.trim();
   return {
-    header: po ? { NumAtCard: po } : {},
+    header: customerRefNoHeader(po),
     line: {
       [SAP_LINE_DIMENSION.serviceCenter]: i.serviceCenterCode,
       ...(i.departmentCode ? { [SAP_LINE_DIMENSION.department]: i.departmentCode } : {}),
@@ -290,7 +310,7 @@ export function buildItBody(i: {
       WarehouseCode: i.toWhs,
       ...serialPayload(l),
       ...i.lineText,
-      ...lineRemarks(l),
+      ...lineRemarks(l.remarks),
       ...(l.baseEntry != null || i.baseItrEntry != null
         ? {
             BaseType: "InventoryTransferRequest",
@@ -333,7 +353,7 @@ export function buildReturnBody(i: {
       [SAP_LINE_DIMENSION.businessType]: SAP_BUSINESS_TYPE_OUTRIGHT,
       ...text,
       ...i.extraLine,
-      ...lineRemarks(l),
+      ...lineRemarks(l.remarks),
     })),
   };
 }

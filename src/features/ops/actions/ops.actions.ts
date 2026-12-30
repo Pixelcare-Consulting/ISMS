@@ -1,5 +1,6 @@
 "use server";
 
+import { syncDeliveryDrDetails } from "@/features/logistics/services/sap-copy-to-follow.service";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -109,6 +110,26 @@ export async function listDeliveryReceiptLinesAction(deliveryId: string) {
     return { success: true as const, ...result };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Failed to load delivery serials" };
+  }
+}
+
+/** Sync on the receive dialog: fills the delivery's DR number and date from its SAP document. */
+export async function syncDeliveryDrDetailsAction(id: string) {
+  const session = await requirePermission("inventory.view");
+  try {
+    const drDetails = await syncDeliveryDrDetails(
+      {
+        tenantId: session.user.tenantId,
+        userId: session.user.id,
+        permissions: session.user.permissions,
+      },
+      id,
+    );
+    revalidatePath("/operations");
+    revalidatePath("/logistics/deliveries");
+    return { success: true as const, drDetails };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Could not sync the DR details" };
   }
 }
 

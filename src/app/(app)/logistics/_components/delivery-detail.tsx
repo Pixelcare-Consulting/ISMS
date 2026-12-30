@@ -37,6 +37,7 @@ import { Button } from "@/components/ui/button";
 import { StatusCodeBadge } from "@/features/reason-status/components/status-code-badge";
 import {
   acceptDeliveryAction,
+  syncDeliveryDrDetailsAction,
   cancelDeliveryReturnAction,
   decideDeliveryReturnAction,
   getDeliveryReturnAction,
@@ -408,6 +409,7 @@ export function DeliveryDetailView({
         onReceived={refresh}
         loadLines={listDeliveryReceiptLinesAction}
         accept={acceptDeliveryAction}
+        syncDrDetails={syncDeliveryDrDetailsAction}
         canReceive={capabilities.canAcceptDelivery}
         requestReturn={capabilities.canRequestDeliveryReturn ? requestDeliveryReturnAction : undefined}
       />

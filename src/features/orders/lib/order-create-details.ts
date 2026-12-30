@@ -1,7 +1,10 @@
+import { linePoNumberOrNull } from "@/features/orders/lib/line-po-number";
+
 export interface OrderCreateDetail {
   modelId: string;
   quantity: number;
   remarks: string | null;
+  poNumber: string | null;
   /** Added through Additional item: keeps the order Special even for a planogram model. */
   additionalItem: boolean;
 }
@@ -16,6 +19,7 @@ export function buildOrderCreateDetails(
     modelId: string;
     requestedQty: number;
     remarks: string;
+    poNumber?: string | null;
     additionalItem?: boolean;
   }[],
   removedIds: ReadonlySet<string>,
@@ -32,6 +36,7 @@ export function buildOrderCreateDetails(
       modelId: line.modelId,
       quantity: Math.floor(line.requestedQty),
       remarks: remarks ? remarks : null,
+      poNumber: linePoNumberOrNull(line.poNumber),
       additionalItem: line.additionalItem === true,
     });
   }

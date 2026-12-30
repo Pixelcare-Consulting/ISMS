@@ -66,6 +66,7 @@ import {
 import { listUserIdsWithPermission } from "@/lib/auth/permission-holders";
 import { STOCK_COUNT_FREEZE_SESSION_STATUSES } from "@/features/stock-audit/constants/stock-count-workflow";
 import { getUserBranchIds } from "@/lib/aor/scope";
+import { assertDrDetails, DR_TRANSFER_NEXT_STEP } from "@/features/logistics/lib/dr-details";
 import { prisma } from "@/lib/database/client";
 import { buildTransferAttachmentPath, getObjectStorage } from "@/lib/storage";
 import { documentAttachmentError } from "@/lib/storage/document-attachment-rules";
@@ -628,6 +629,10 @@ async function decideSerials(actor: PostingActor, transferId: string, input: Ser
         where: { transferId, level: 1 },
         select: { approvedAt: true, approvedById: true },
       });
+      // ISMS issues the transfer's DR at approval, so the approval date is its DR date.
+      if (input.kind === "accept" && movedIds.length > 0) {
+        assertDrDetails({ drNo, drDate: approval?.approvedAt ?? null }, DR_TRANSFER_NEXT_STEP);
+      }
       const approver = approval?.approvedById
         ? await tx.user.findFirst({
             where: { id: approval.approvedById },

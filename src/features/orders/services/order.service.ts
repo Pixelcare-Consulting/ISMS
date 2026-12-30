@@ -10,6 +10,11 @@ import {
 } from "@/features/orders/constants/order-status";
 import { DELIVERY_WORKFLOW_CODE } from "@/features/logistics/constants/workflow-codes";
 import { closeOrderSapDocument } from "@/features/orders/services/order-sap-close";
+import { checksWarehouseStock } from "@/features/orders/lib/order-warehouse-stock";
+import {
+  assertApprovalInStock,
+  assertRequestInStock,
+} from "@/features/orders/services/order-warehouse-stock.service";
 import { captureOrderCreationSnapshot } from "@/features/orders/services/order-creation-snapshot.service";
 import {
   canAdminForceCancelOrder,
@@ -27,9 +32,12 @@ import {
   nextStatusAfterApprove,
 } from "@/features/orders/constants/order-workflow";
 import { listUserIdsWithPermission } from "@/lib/auth/permission-holders";
-import { linePoNumberOrNull } from "@/features/orders/lib/line-po-number";
 import { SapOrderPostRejectedError } from "@/features/orders/lib/sap-order-rejection";
-import { SAP_LINE_PO_NUMBER_MAX } from "@/features/sap/constants/sap-line-fields";
+import {
+  SAP_CUSTOMER_REF_NO_MAX,
+  SAP_LINE_PO_NUMBER_MAX,
+  SAP_LINE_SPECIAL_INSTRUCTIONS_MAX,
+} from "@/features/sap/constants/sap-line-fields";
 import { notificationService } from "@/features/notifications/services/notification.service";
 import {
   ORDER_CHANGED_MESSAGE,
@@ -103,13 +111,14 @@ export interface OrderKpis {
  * a model approved without a request by `modelId`, saved as a new line with requested 0.
  */
 export type OrderApprovalLineAdjustment =
-  | { detailId: string; approvedQty: number; spRemarks?: string | null; poNumber?: string | null }
-  | { modelId: string; approvedQty: number; spRemarks?: string | null; poNumber?: string | null };
+  | ({ detailId: string } & ApprovalLineChange)
+  | ({ modelId: string } & ApprovalLineChange);
 
 interface ApprovalLineChange {
   approvedQty: number;
   spRemarks?: string | null;
   poNumber?: string | null;
+  specialInstructions?: string | null;
 }
 
 interface IndexedApprovalLines {
@@ -126,15 +135,21 @@ function isWholeApprovedQuantity(qty: unknown): qty is number {
 }
 
 /**
- * A Supply Planning PO number is optional. Blank becomes null.
- * Longer than the SAP line limit is rejected, not cut down.
+ * Optional text for a SAP field. Blank becomes null.
+ * Longer than the SAP limit is rejected, not cut down.
  */
-export function normalizeApprovalPoNumber(value: string | null | undefined): string | null {
-  const trimmed = linePoNumberOrNull(value);
-  if (trimmed && trimmed.length > SAP_LINE_PO_NUMBER_MAX) {
-    throw new Error(`PO number must be ${SAP_LINE_PO_NUMBER_MAX} characters or fewer.`);
-  }
-  return trimmed;
+function normalizeSapField(
+  value: string | null | undefined,
+  label: string,
+  max: number,
+): string | null {
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  if (trimmed.length > max) throw new Error(`${label} must be ${max} characters or fewer.`);
+  return trimmed || null;
+}
+
+export function normalizeLinePoNumber(value: string | null | undefined): string | null {
+  return normalizeSapField(value, "PO number", SAP_LINE_PO_NUMBER_MAX);
 }
 
 function parseExpectedUpdatedAt(value: Date | string | null | undefined): Date | undefined {
@@ -173,6 +188,11 @@ function indexApprovalLines(
         "Only Supply Planning can save a PO number while the order is pending Supply Planning.",
       );
     }
+    if (line.specialInstructions !== undefined && !opts.mayWriteSpRemarks) {
+      throw new Error(
+        "Only Supply Planning can save special instructions while the order is pending Supply Planning.",
+      );
+    }
     if (opts.validateApprovedQty && !isWholeApprovedQuantity(line.approvedQty)) {
       throw new Error(
         `Approved quantity must be a whole number from 0 through ${MAX_APPROVED_QTY.toLocaleString()}.`,
@@ -181,7 +201,16 @@ function indexApprovalLines(
     const change: ApprovalLineChange = {
       approvedQty: line.approvedQty,
       ...(line.spRemarks !== undefined ? { spRemarks: line.spRemarks } : {}),
-      ...(line.poNumber !== undefined ? { poNumber: normalizeApprovalPoNumber(line.poNumber) } : {}),
+      ...(line.poNumber !== undefined ? { poNumber: normalizeLinePoNumber(line.poNumber) } : {}),
+      ...(line.specialInstructions !== undefined
+        ? {
+            specialInstructions: normalizeSapField(
+              line.specialInstructions,
+              "Special instructions",
+              SAP_LINE_SPECIAL_INSTRUCTIONS_MAX,
+            ),
+          }
+        : {}),
     };
     if ("detailId" in line && typeof line.detailId === "string") {
       if (!requestedById.has(line.detailId)) {
@@ -694,6 +723,8 @@ export const orderService = {
         modelId: string;
         quantity: number;
         remarks?: string | null;
+        /** Optional purchase order number for the SAP line. Supply Planning can still change it. */
+        poNumber?: string | null;
         /** Added through Additional item: the order is Special and Max Qty is not checked. */
         additionalItem?: boolean;
       }[];
@@ -758,6 +789,12 @@ export const orderService = {
     });
 
     await validateOrderLines(tenantId, data.branchId, orderType, data.details);
+    if (checksWarehouseStock(orderType)) {
+      await assertRequestInStock(tenantId, {
+        branchId: data.branchId,
+        modelIds: data.details.map((line) => line.modelId),
+      });
+    }
     await branchQuotaService.assertWithinQuota(tenantId, data.branchId, data.details);
 
     const details = await priceOrderDetails(
@@ -766,6 +803,7 @@ export const orderService = {
         modelId: line.modelId,
         quantity: line.quantity,
         remarks: line.remarks ?? null,
+        poNumber: normalizeLinePoNumber(line.poNumber),
         additionalItem: line.additionalItem === true,
       })),
     );
@@ -837,7 +875,7 @@ export const orderService = {
     opts: {
       hasFullAccess: boolean;
       /**
-       * `remarks` undefined leaves that line's note as it is. `additionalItem` marks a model
+       * `remarks` or `poNumber` undefined leaves that line's value as it is. `additionalItem` marks a model
        * added (or put back) through Additional item on this edit: the order is Special and
        * Max Qty is not checked for it.
        */
@@ -845,6 +883,7 @@ export const orderService = {
         modelId: string;
         quantity: number;
         remarks?: string | null;
+        poNumber?: string | null;
         additionalItem?: boolean;
       }[];
       /** An extra item is on the Edit Order sheet, even at quantity 0: the order is Special. */
@@ -925,8 +964,31 @@ export const orderService = {
     });
 
     await validateOrderLines(tenantId, order.branchId, orderType, opts.details);
+    if (checksWarehouseStock(orderType)) {
+      // A pending order keeps lines it already asked for, even if stock has since run out.
+      // Saving a draft submits it, so every draft line is a new request.
+      const askedQty = new Map(
+        order.status === "draft"
+          ? []
+          : order.details.map((detail) => [detail.modelId, detail.quantity]),
+      );
+      await assertRequestInStock(tenantId, {
+        branchId: order.branchId,
+        orderId,
+        modelIds: opts.details
+          .filter((line) => line.quantity > (askedQty.get(line.modelId) ?? 0))
+          .map((line) => line.modelId),
+      });
+    }
 
-    const details = await priceOrderDetails(tenantId, opts.details);
+    const details = await priceOrderDetails(
+      tenantId,
+      opts.details.map((line) =>
+        line.poNumber === undefined
+          ? line
+          : { ...line, poNumber: normalizeLinePoNumber(line.poNumber) },
+      ),
+    );
     const updated = await orderRepository.updateLines(
       tenantId,
       orderId,
@@ -1014,6 +1076,13 @@ export const orderService = {
       order.orderType,
       order.details.map((detail) => ({ modelId: detail.modelId, quantity: detail.quantity })),
     );
+    if (checksWarehouseStock(order.orderType)) {
+      await assertRequestInStock(tenantId, {
+        branchId: order.branchId,
+        orderId,
+        modelIds: order.details.map((detail) => detail.modelId),
+      });
+    }
 
     const nextStatus = getInitialOrderStatus(order.orderType);
     const updated = await orderRepository.submitDraft(tenantId, orderId, order.orderType, {
@@ -1309,6 +1378,8 @@ export const orderService = {
       reviewSnapshot?: Prisma.InputJsonValue | null;
       /** Supply Planning's source warehouse. Omitted keeps the branch's default. */
       sourceWarehouseId?: string | null;
+      /** SAP Customer Ref. No. Final Supply Planning step only. Omitted keeps the saved one. */
+      customerRefNo?: string | null;
     },
   ) {
     const order = await orderRepository.findById(tenantId, orderId);
@@ -1332,10 +1403,20 @@ export const orderService = {
 
     const nextStatus = nextStatusAfterApprove(order.status, order.orderType);
     const isFinal = nextStatus === "approved";
+    const mayWriteSpFields = canPersistSpRemarks(order.status, order.orderType, permissions);
     const approvalLines = indexApprovalLines(order.details, input?.lineAdjustments ?? [], {
       validateApprovedQty: isFinal,
-      mayWriteSpRemarks: canPersistSpRemarks(order.status, order.orderType, permissions),
+      mayWriteSpRemarks: mayWriteSpFields,
     });
+    if (input?.customerRefNo !== undefined && !mayWriteSpFields) {
+      throw new Error(
+        "Only Supply Planning can save a customer ref. no. while the order is pending Supply Planning.",
+      );
+    }
+    const customerRefNo =
+      input?.customerRefNo === undefined
+        ? undefined
+        : normalizeSapField(input.customerRefNo, "Customer ref. no.", SAP_CUSTOMER_REF_NO_MAX);
     const expectedUpdatedAt = parseExpectedUpdatedAt(input?.expectedUpdatedAt);
     if (expectedUpdatedAt && order.updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
       throw new Error(ORDER_CHANGED_MESSAGE);
@@ -1382,6 +1463,9 @@ export const orderService = {
           ...(adjustment && adjustment.poNumber !== undefined
             ? { poNumber: adjustment.poNumber }
             : {}),
+          ...(adjustment && adjustment.specialInstructions !== undefined
+            ? { specialInstructions: adjustment.specialInstructions }
+            : {}),
         };
       });
 
@@ -1417,6 +1501,19 @@ export const orderService = {
             : null
           : null;
 
+      if (
+        checksWarehouseStock(order.orderType) &&
+        isSupplyPlanningApprovalStep(order.status, order.orderType)
+      ) {
+        // Re-read SAP: stock may have moved since the review opened.
+        await assertApprovalInStock(tenantId, routing.sourceWhsCode, [
+          ...order.details
+            .filter((d) => (approvalLines.byDetailId.get(d.id)?.approvedQty ?? d.quantity) > 0)
+            .map((d) => d.model.skuCode),
+          ...addedModels.map((model) => model.skuCode),
+        ]);
+      }
+
       await orderRepository.finalizeApproved(tenantId, orderId, {
         fromStatus: order.status,
         expectedUpdatedAt,
@@ -1429,6 +1526,7 @@ export const orderService = {
         sapDocType: routing.docType,
         sapCardCode: routing.cardCode,
         ...(pickedWarehouse ? { sourceWarehouseId: pickedWarehouse.id } : {}),
+        ...(customerRefNo !== undefined ? { customerRefNo } : {}),
         reviewSnapshot: input?.reviewSnapshot,
         lines,
         addedLines: approvalLines.added,

@@ -67,6 +67,7 @@ interface OrderDetailsDialogProps {
   brandId?: string | null;
   status: BranchOrderStatus;
   notes?: string | null;
+  customerRefNo?: string | null;
   attachments?: string[];
   deliveryDueDate?: string | Date | null;
   createdByName?: string | null;
@@ -139,6 +140,7 @@ export function OrderDetailsDialog({
   brandId = null,
   status,
   notes,
+  customerRefNo,
   attachments = [],
   deliveryDueDate,
   createdByName,
@@ -250,6 +252,12 @@ export function OrderDetailsDialog({
                 <dd className="min-w-0 break-words">{sapDocument.type}</dd>
                 <dt className="whitespace-nowrap text-muted-foreground">{sapDocument.numberLabel}</dt>
                 <dd className="min-w-0 break-words font-mono tabular-nums">{sapDocument.number}</dd>
+                {customerRefNo ? (
+                  <>
+                    <dt className="whitespace-nowrap text-muted-foreground">Customer ref. no.</dt>
+                    <dd className="min-w-0 break-words">{customerRefNo}</dd>
+                  </>
+                ) : null}
                 <dt className="whitespace-nowrap text-muted-foreground">Created by</dt>
                 <dd className="min-w-0 break-words">{createdByName?.trim() || "—"}</dd>
                 <dt className="whitespace-nowrap text-muted-foreground">Next approver</dt>
@@ -257,7 +265,7 @@ export function OrderDetailsDialog({
               </dl>
               {deliveryDueLabel ? (
                 <div className="space-y-1.5">
-                  <Label htmlFor="order-details-delivery-due">Delivery due date</Label>
+                  <Label htmlFor="order-details-delivery-due">Delivery date</Label>
                   <p id="order-details-delivery-due" className="text-sm break-words">
                     {deliveryDueLabel}
                   </p>

@@ -265,6 +265,7 @@ describe("workbook header order", () => {
       "MODEL",
       "BRANCH ORDER",
       "APPROVED QTY",
+      "PO NUMBER",
       "ORDER REMARKS",
       "SPA REMARKS",
       "LAST UPDATED BY",

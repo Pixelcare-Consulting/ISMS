@@ -6,6 +6,11 @@ import {
   orderService,
   type OrderApprovalLineAdjustment,
 } from "@/features/orders/services/order.service";
+import {
+  readOrderWarehouseStock,
+  readRequestWarehouseStock,
+  type OrderWarehouseStock,
+} from "@/features/orders/services/order-warehouse-stock.service";
 import { suggestionApplyService } from "@/features/orders/services/suggestion-apply.service";
 import { orderAttachmentService } from "@/features/orders/services/order-attachment.service";
 import {
@@ -483,6 +488,7 @@ export async function createOrderAction(input: {
     modelId: string;
     quantity: number;
     remarks?: string | null;
+    poNumber?: string | null;
     additionalItem?: boolean;
   }[];
   /** An Additional item is on the sheet, even one at quantity 0 that is not saved as a line. */
@@ -582,16 +588,24 @@ function editedOrderLines(
     modelId: string;
     quantity: number;
     remarks?: string | null;
+    poNumber?: string | null;
     additionalItem?: boolean;
   }[],
   canCreateSpecial: boolean,
-): { modelId: string; quantity: number; remarks?: string | null; additionalItem: boolean }[] {
+): {
+  modelId: string;
+  quantity: number;
+  remarks?: string | null;
+  poNumber?: string | null;
+  additionalItem: boolean;
+}[] {
   return details.map((line) => ({
     modelId: String(line.modelId),
     quantity: Number(line.quantity),
     ...(line.remarks === undefined
       ? {}
       : { remarks: typeof line.remarks === "string" && line.remarks.trim() ? line.remarks.trim() : null }),
+    ...(line.poNumber === undefined ? {} : { poNumber: line.poNumber }),
     additionalItem: canCreateSpecial && line.additionalItem === true,
   }));
 }
@@ -603,6 +617,7 @@ export async function updateOrderAction(
       modelId: string;
       quantity: number;
       remarks?: string | null;
+      poNumber?: string | null;
       /** Added or put back through Additional item on Edit Order. */
       additionalItem?: boolean;
     }[];
@@ -734,6 +749,45 @@ export async function listOrderSourceWarehousesAction(orderId: string) {
   }
 }
 
+/**
+ * Which SKUs the request's source warehouse has in stock, for Create and Edit Order.
+ * Quantities are left out on purpose: requesters must not see warehouse stock.
+ */
+export async function listInStockSkusForOrderAction(input: {
+  branchId: string;
+  orderType: BranchOrderType;
+  /** On Edit Order, uses the warehouse already saved on the order. */
+  orderId?: string;
+}): Promise<
+  { status: "READ"; skus: string[] } | Exclude<OrderWarehouseStock, { status: "READ" }>
+> {
+  const session = await requireOrderLineEditor(input.orderType);
+  const { tenantId, id: userId, permissions } = session.user;
+  const branchScope = await resolveOrderBranchScope(tenantId, userId, permissions);
+  if (branchScope !== null && !branchScope.includes(input.branchId)) {
+    return { status: "UNREADABLE" };
+  }
+  const stock = await readRequestWarehouseStock(tenantId, input.branchId, input.orderId);
+  if (stock.status !== "READ") return stock;
+  return { status: "READ", skus: Object.keys(stock.availableBySku) };
+}
+
+/** Available quantity per SKU in the warehouse the Supply Planning approver picked. */
+export async function getOrderWarehouseStockAction(
+  orderId: string,
+  warehouseId: string,
+): Promise<OrderWarehouseStock> {
+  const session = await requireAuth();
+  const { tenantId, permissions } = session.user;
+  const existing = await orderRepository.findById(tenantId, orderId);
+  if (!existing || !canApproveOrder(existing.status, existing.orderType, permissions)) {
+    return { status: "UNREADABLE" };
+  }
+  const warehouse = await orderService.resolvePickedSourceWarehouse(tenantId, warehouseId);
+  if (!warehouse) return { status: "UNREADABLE" };
+  return readOrderWarehouseStock(tenantId, warehouse.code);
+}
+
 export async function approveOrderAction(
   orderId: string,
   input?: {
@@ -743,6 +797,7 @@ export async function approveOrderAction(
     expectedUpdatedAt?: string;
     reviewSnapshot?: Prisma.InputJsonValue | null;
     sourceWarehouseId?: string | null;
+    customerRefNo?: string | null;
   },
 ) {
   const session = await requireAuth();
@@ -771,6 +826,7 @@ export async function approveOrderAction(
             expectedUpdatedAt: input.expectedUpdatedAt,
             reviewSnapshot: input.reviewSnapshot,
             sourceWarehouseId: input.sourceWarehouseId,
+            customerRefNo: input.customerRefNo,
           }
         : undefined,
     );

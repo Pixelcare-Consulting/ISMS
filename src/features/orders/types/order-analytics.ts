@@ -152,6 +152,12 @@ export interface OrderWorksheetLine {
    * via that order's delivery.
    */
   outstandingOrderQty: number;
+  /** The source warehouse has none, so the quantity is locked. Unset when not checked. */
+  outOfStock?: boolean;
+  /** Quantity a locked Create/Edit row keeps: what the order already asked for. */
+  lockedQty?: number;
+  /** Available in the picked source warehouse. Supply Planning review only. */
+  warehouseQty?: number;
 }
 
 export interface OrderWorksheetSummary {
@@ -276,6 +282,8 @@ export interface OrderHistoryDetailLine extends OrderHistoryLine {
   approvedAmount: number | null;
   /** Unit CBM stored on the model. Null when the model has none. */
   unitCbm: number | null;
+  /** Supply Planning text for the SAP row Special Instructions. */
+  specialInstructions: string | null;
   /** The model is on this branch's planogram (shelf plan) right now. */
   onPlanogram: boolean;
 }
@@ -294,6 +302,8 @@ export interface OrderHistoryDetail extends Omit<OrderHistoryRow, "lines" | "sta
   /** Resolved payment name. Null when neither the order nor the dealer has one. */
   paymentLabel: string | null;
   processedAt: string | null;
+  /** SAP Customer Ref. No. entered at approval. */
+  customerRefNo: string | null;
   lines: OrderHistoryDetailLine[];
   /** Null when this order has no delivery. Not an overall fulfillment status. */
   delivery: OrderHistoryLinkedDelivery | null;

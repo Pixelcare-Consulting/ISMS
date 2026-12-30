@@ -22,6 +22,7 @@ import {
 import { pendingReturnOf, sapRetryReturnOf } from "@/features/logistics/constants/delivery-workflow-labels";
 import {
   acceptDeliveryAction,
+  syncDeliveryDrDetailsAction,
   createTransferAction,
   cancelDeliveryReturnAction,
   decideDeliveryReturnAction,
@@ -398,6 +399,7 @@ export function OpsPanel({
         onReceived={() => router.refresh()}
         loadLines={listDeliveryReceiptLinesAction}
         accept={acceptDeliveryAction}
+        syncDrDetails={syncDeliveryDrDetailsAction}
         requestReturn={canRequestDeliveryReturn ? requestDeliveryReturnAction : undefined}
       />
 

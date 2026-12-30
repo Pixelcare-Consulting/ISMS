@@ -76,7 +76,11 @@ import {
   type OrderWorksheetLine,
   type OrderWorksheetSummary,
 } from "@/features/orders/types/order-analytics";
-import { SAP_LINE_PO_NUMBER_MAX } from "@/features/sap/constants/sap-line-fields";
+import {
+  SAP_LINE_PO_NUMBER_MAX,
+  SAP_LINE_REMARKS_MAX,
+  SAP_LINE_SPECIAL_INSTRUCTIONS_MAX,
+} from "@/features/sap/constants/sap-line-fields";
 import {
   type DataTableColumn,
   type DataTableColumnMeta,
@@ -107,9 +111,10 @@ const WORKSHEET_COLUMN_HELP = {
   approvedAmount: "Approved quantity times the price saved for this order.",
   note: "Remark from the person who created the order.",
   spNote:
-    "Remark from Supply Planning for this line. Only filled while Supply Planning is reviewing.",
+    `Remark from Supply Planning for this line. Only filled while Supply Planning is reviewing. It is sent to the SAP row Remarks, which holds ${SAP_LINE_REMARKS_MAX} characters.`,
   poNumber:
     "The purchase order number for this model, sent on the SAP transfer or sales order. Leave it blank if there is none.",
+  specialInstructions: `Sent to the SAP row Special Instructions, up to ${SAP_LINE_SPECIAL_INSTRUCTIONS_MAX} characters. Leave it blank if there are none.`,
   details:
     "Opens the rest of the stock picture, such as incoming, open orders, defective, and pull-out.",
   skuCode: "Model code on this order.",
@@ -119,6 +124,8 @@ const WORKSHEET_COLUMN_HELP = {
   rate: "This model's sales this month divided by that brand's sales this month.",
   milQty: "Max Qty for this model.",
   order: "Quantity the branch asked for.",
+  warehouseQty:
+    "Units SAP has available in the picked source warehouse: in stock less committed. At 0 the approved quantity is locked.",
   spCbm: "Cubic meters for the quantity asked for. This is the model's CBM times that quantity.",
 } as const;
 
@@ -149,6 +156,7 @@ export interface OrderWorksheetProps {
   onApprovedQtyChange?: (modelId: string, quantity: number) => void;
   onSpRemarksChange?: (modelId: string, remarks: string) => void;
   onPoNumberChange?: (modelId: string, poNumber: string) => void;
+  onSpecialInstructionsChange?: (modelId: string, specialInstructions: string) => void;
   onRemoveAdditional?: (modelId: string) => void;
   /** Create-mode control on the right of the filter row. Hidden on view and review. */
   filterAction?: ReactNode;
@@ -170,6 +178,10 @@ export interface OrderWorksheetProps {
   onBrandIdChange?: (brandId: string) => void;
   /** Month-to-date sales by brand, used for the rate column. Not stored on the line. */
   brandSalesQty?: ReadonlyMap<string, number | null>;
+  /** Create and Edit: SAP could not be read, so no quantity is locked. */
+  warehouseStockUnreadable?: boolean;
+  /** Supply Planning review: the Whse qty column. Hidden when omitted. */
+  warehouseQtyState?: "loading" | "ready";
 }
 
 export function OrderWorksheet({
@@ -194,6 +206,7 @@ export function OrderWorksheet({
   onApprovedQtyChange,
   onSpRemarksChange,
   onPoNumberChange,
+  onSpecialInstructionsChange,
   onRemoveAdditional,
   filterAction,
   footer,
@@ -202,6 +215,8 @@ export function OrderWorksheet({
   brandId: controlledBrandId,
   onBrandIdChange,
   brandSalesQty = EMPTY_BRAND_SALES,
+  warehouseStockUnreadable = false,
+  warehouseQtyState,
 }: OrderWorksheetProps) {
   const [filter, setFilter] = useState<WorksheetLineFilter>(EMPTY_WORKSHEET_LINE_FILTER);
   const [page, setPage] = useState(1);
@@ -226,8 +241,14 @@ export function OrderWorksheet({
     () => visibleWorksheetLines(storedRows, appliedFilter),
     [appliedFilter, storedRows],
   );
-  // Series view on the create sheet: the models of each series sit together.
-  const seriesView = mode === "create" && lineView === "series";
+  // Series view puts the models of each series together. Create and Supply Planning review only.
+  const canSwitchView =
+    mode === "create" || (mode === "review" && columnSet === "supply-planning");
+  const seriesView = canSwitchView && lineView === "series";
+  const changeLineView = (next: WorksheetLineView) => {
+    setLineView(next);
+    setPage(1);
+  };
   const visibleRows = useMemo(
     () => (seriesView ? linesBySeries(filteredRows) : filteredRows),
     [filteredRows, seriesView],
@@ -237,9 +258,11 @@ export function OrderWorksheet({
     [seriesView, visibleRows],
   );
   // Supply Planning sees every model, so the requested ones are set apart from the rest.
+  // Series view drops this split, which would cut a series in two.
   const sections = useMemo(
-    () => (columnSet === "supply-planning" ? requestedLinesFirst(visibleRows) : null),
-    [columnSet, visibleRows],
+    () =>
+      columnSet === "supply-planning" && !seriesView ? requestedLinesFirst(visibleRows) : null,
+    [columnSet, seriesView, visibleRows],
   );
   const pageSlice = useMemo(
     () => paginateWorksheetLines(sections?.rows ?? visibleRows, page, WORKSHEET_PAGE_SIZE),
@@ -266,9 +289,11 @@ export function OrderWorksheet({
       onApprovedQtyChange,
       onSpRemarksChange,
       onPoNumberChange,
+      onSpecialInstructionsChange,
       onRemoveAdditional,
       columnSet,
       brandSalesQty,
+      warehouseQtyLoading: warehouseQtyState === "loading",
     }),
     [
       approvedQtyEditable,
@@ -281,9 +306,11 @@ export function OrderWorksheet({
       onRemoveAdditional,
       onRequestedQtyChange,
       onSpRemarksChange,
+      onSpecialInstructionsChange,
       orderType,
       pageSlice.indexOffset,
       spRemarksEditable,
+      warehouseQtyState,
     ],
   );
   const createBrands = useMemo(
@@ -297,9 +324,11 @@ export function OrderWorksheet({
   ) {
     setFilter((current) => (current.brandId ? { ...current, brandId: "" } : current));
   }
+  const showWarehouseQty = warehouseQtyState !== undefined;
   const columns = useMemo(
     () =>
       worksheetColumns({
+        showWarehouseQty,
         mode,
         orderType,
         showApprovedQty,
@@ -316,6 +345,7 @@ export function OrderWorksheet({
       showApprovedAmount,
       showApprovedQty,
       showSpRemarks,
+      showWarehouseQty,
     ],
   );
 
@@ -339,14 +369,12 @@ export function OrderWorksheet({
         orderType={orderType}
         onRequestedQtyChange={onRequestedQtyChange}
         onRemarksChange={onRemarksChange}
+        onPoNumberChange={onPoNumberChange}
         onRemoveAdditional={onRemoveAdditional}
         brandSalesQty={loadedBrandSalesQty}
         filterAction={filterAction}
         lineView={lineView}
-        onLineViewChange={(next) => {
-          setLineView(next);
-          setPage(1);
-        }}
+        onLineViewChange={changeLineView}
         seriesTotals={seriesTotals}
         summary={summary}
         summaryMode={summaryMode}
@@ -356,6 +384,7 @@ export function OrderWorksheet({
         showApprovedQty={showApprovedQty}
         hideSummary={hideSummary}
         footer={footer}
+        stockNotice={requestStockNotice(visibleRows, warehouseStockUnreadable)}
       />
     );
   }
@@ -384,7 +413,11 @@ export function OrderWorksheet({
           brands={brands}
           hideBrandFilter={columnSet === "supply-planning"}
           onChange={applyFilter}
-          action={null}
+          action={
+            canSwitchView ? (
+              <WorksheetLineViewToggle value={lineView} onChange={changeLineView} />
+            ) : null
+          }
         />
         {loading && lines.length === 0 ? (
           <WorksheetSkeleton showApproved={showApprovedQty} showSpRemarks={showSpRemarks} />
@@ -400,7 +433,10 @@ export function OrderWorksheet({
               rows={pageSlice.rows}
               columns={columns}
               sections={sections}
-              minWidth={columnSet === "supply-planning" ? "79rem" : undefined}
+              seriesTotals={seriesTotals}
+              minWidth={
+                columnSet === "supply-planning" ? (showWarehouseQty ? "96rem" : "91rem") : undefined
+              }
             />
             <div className="shrink-0">
               <TablePagination
@@ -441,6 +477,7 @@ function CreateOrderLineList({
   orderType,
   onRequestedQtyChange,
   onRemarksChange,
+  onPoNumberChange,
   onRemoveAdditional,
   brandSalesQty,
   filterAction,
@@ -455,6 +492,7 @@ function CreateOrderLineList({
   showApprovedQty,
   hideSummary,
   footer,
+  stockNotice,
 }: {
   brands: OrderAnalyticsBrand[];
   filter: WorksheetLineFilter;
@@ -474,13 +512,14 @@ function CreateOrderLineList({
   orderType: BranchOrderType;
   onRequestedQtyChange?: OrderWorksheetProps["onRequestedQtyChange"];
   onRemarksChange?: OrderWorksheetProps["onRemarksChange"];
+  onPoNumberChange?: OrderWorksheetProps["onPoNumberChange"];
   onRemoveAdditional?: OrderWorksheetProps["onRemoveAdditional"];
   /** Month-to-date sales by brand, summed from the lines already loaded. */
   brandSalesQty: ReadonlyMap<string, number | null>;
   filterAction?: ReactNode;
   lineView: WorksheetLineView;
   onLineViewChange: (view: WorksheetLineView) => void;
-  /** Series view only: models and quantity per series, from every visible row. */
+  /** Series view only: totals per series, from every visible row. */
   seriesTotals: ReadonlyMap<string, WorksheetSeriesTotals> | null;
   summary: OrderWorksheetSummary | null;
   summaryMode: OrderWorksheetProps["summaryMode"];
@@ -490,6 +529,7 @@ function CreateOrderLineList({
   showApprovedQty: boolean;
   hideSummary: boolean;
   footer?: ReactNode;
+  stockNotice: string | null;
 }) {
   const canRemove = Boolean(onRemoveAdditional);
   const removableIds = useMemo(
@@ -579,15 +619,21 @@ function CreateOrderLineList({
             ) : undefined
           }
         />
+        {stockNotice ? (
+          <p className="pb-2 text-sm text-muted-foreground" role="status">
+            {stockNotice}
+          </p>
+        ) : null}
         {loading && lineCount === 0 ? (
           <div className="min-w-0 overflow-x-auto">
             <CreateLineHeader
+              showPoNumber={onPoNumberChange != null}
               showSelection={canRemove}
               checked={false}
               selectionDisabled
               onToggleAll={togglePage}
             />
-            <CreateLinesSkeleton />
+            <CreateLinesSkeleton showPoNumber={onPoNumberChange != null} />
           </div>
         ) : visibleCount === 0 ? (
           <p className="py-8 text-sm text-muted-foreground">
@@ -597,6 +643,7 @@ function CreateOrderLineList({
           <>
             <div className="min-w-0 overflow-x-auto">
               <CreateLineHeader
+                showPoNumber={onPoNumberChange != null}
                 showSelection={canRemove}
                 checked={headerChecked}
                 selectionDisabled={removableIds.length === 0}
@@ -611,7 +658,11 @@ function CreateOrderLineList({
                     return (
                       <Fragment key={row.modelId}>
                         {startsSeries ? (
-                          <SeriesHeadingRow label={series} totals={seriesTotals?.get(series)} />
+                          <SeriesHeadingRow
+                            label={series}
+                            totals={seriesTotals?.get(series)}
+                            showPoNumber={onPoNumberChange != null}
+                          />
                         ) : null}
                         <CreateModelRow
                           row={row}
@@ -622,6 +673,7 @@ function CreateOrderLineList({
                           onSelectedChange={(checked) => toggleRow(row.modelId, checked)}
                           onRequestedQtyChange={onRequestedQtyChange}
                           onRemarksChange={onRemarksChange}
+                          onPoNumberChange={onPoNumberChange}
                           onRemoveAdditional={onRemoveAdditional}
                           brandSalesQty={brandSalesQty}
                         />
@@ -651,17 +703,28 @@ function CreateOrderLineList({
 /**
  * One dense row that stays inside the page width.
  * The model name takes leftover space and wraps. Other columns can shrink.
- * Order: No., checkbox, Model, Stock, Sales, Rate, Max Qty, Suggest, Qty, Note, CBM, Details, Remove.
+ * Order: No., checkbox, Model, Stock, Sales, Rate, Max Qty, Suggest, Qty, Note, PO#, CBM, Details, Remove.
+ * PO# is there only when the sheet passes onPoNumberChange.
  */
-const CREATE_LINE_GRID =
-  "grid w-full min-w-0 items-center gap-x-1 sm:gap-x-2 [grid-template-columns:1.5rem_1.25rem_minmax(4.5rem,1.8fr)_minmax(2.25rem,0.5fr)_minmax(0,0.55fr)_minmax(3.25rem,0.8fr)_minmax(0,0.65fr)_minmax(3rem,0.75fr)_minmax(2.25rem,0.72fr)_minmax(0,0.5fr)_minmax(2.75rem,0.7fr)_minmax(0,0.6fr)_1.5rem] [&>*]:min-w-0";
+const CREATE_LINE_GRID_BASE =
+  "grid w-full min-w-0 items-center gap-x-1 sm:gap-x-2 [&>*]:min-w-0";
+const CREATE_LINE_COLUMNS =
+  "[grid-template-columns:1.5rem_1.25rem_minmax(4.5rem,1.8fr)_minmax(2.25rem,0.5fr)_minmax(0,0.55fr)_minmax(3.25rem,0.8fr)_minmax(0,0.65fr)_minmax(3rem,0.75fr)_minmax(2.25rem,0.72fr)_minmax(0,0.5fr)_minmax(2.75rem,0.7fr)_minmax(0,0.6fr)_1.5rem]";
+const CREATE_LINE_COLUMNS_WITH_PO =
+  "[grid-template-columns:1.5rem_1.25rem_minmax(4.5rem,1.8fr)_minmax(2.25rem,0.5fr)_minmax(0,0.55fr)_minmax(3.25rem,0.8fr)_minmax(0,0.65fr)_minmax(3rem,0.75fr)_minmax(2.25rem,0.72fr)_minmax(0,0.5fr)_minmax(5.5rem,1.1fr)_minmax(2.75rem,0.7fr)_minmax(0,0.6fr)_1.5rem]";
+
+function createLineGrid(showPoNumber: boolean): string {
+  return cn(CREATE_LINE_GRID_BASE, showPoNumber ? CREATE_LINE_COLUMNS_WITH_PO : CREATE_LINE_COLUMNS);
+}
 
 function CreateLineHeader({
+  showPoNumber,
   showSelection,
   checked,
   selectionDisabled,
   onToggleAll,
 }: {
+  showPoNumber: boolean;
   showSelection: boolean;
   checked: boolean | "indeterminate";
   selectionDisabled: boolean;
@@ -670,7 +733,7 @@ function CreateLineHeader({
   return (
     <div
       className={cn(
-        CREATE_LINE_GRID,
+        createLineGrid(showPoNumber),
         "sticky top-0 z-10 hidden border-b border-border/70 bg-card pb-2 text-xs whitespace-normal text-muted-foreground md:grid",
       )}
     >
@@ -694,6 +757,7 @@ function CreateLineHeader({
       <span className="text-right">Suggest</span>
       <span className="text-center">Qty</span>
       <span />
+      {showPoNumber ? <span title={WORKSHEET_COLUMN_HELP.poNumber}>PO#</span> : null}
       <span className="text-right">CBM</span>
       <span />
       <span />
@@ -792,26 +856,57 @@ function WorksheetLineViewToggle({
   );
 }
 
+function seriesModelCountLabel(modelCount: number): string {
+  return `${modelCount.toLocaleString()} ${modelCount === 1 ? "model" : "models"}`;
+}
+
+/** Create sheet heading. Stock and sales totals sit under the same columns as the model rows. */
 function SeriesHeadingRow({
   label,
   totals,
+  showPoNumber,
 }: {
   label: string;
   totals: WorksheetSeriesTotals | undefined;
+  showPoNumber: boolean;
 }) {
-  const models = totals?.modelCount ?? 0;
-  const quantity = totals?.requestedQty ?? 0;
+  if (!totals) return null;
+  const stock = formatQty(totals.stockQty);
+  const sales = totals.salesQty == null ? "—" : formatQty(totals.salesQty);
+  const counts = `${seriesModelCountLabel(totals.modelCount)} · Qty ${formatQty(totals.requestedQty)}`;
   return (
-    <li className="flex items-center justify-between gap-3 bg-muted/50 px-2 py-1.5 text-sm">
-      <span className="font-semibold">{label}</span>
-      <span className="text-xs text-muted-foreground tabular-nums">
-        {models.toLocaleString()} {models === 1 ? "model" : "models"} · Qty {quantity.toLocaleString()}
-      </span>
+    <li className="bg-muted/50 py-1.5 text-sm">
+      <div className="px-2 md:hidden">
+        <p className="font-semibold">{label}</p>
+        <p className="text-xs text-muted-foreground tabular-nums">
+          Stock {stock} · Sales {sales} · {counts}
+        </p>
+      </div>
+      <div className={cn(createLineGrid(showPoNumber), "hidden md:grid")}>
+        <span className="col-[1/4] truncate pl-2 font-semibold" title={label}>
+          {label}
+        </span>
+        <span
+          className="truncate text-right font-semibold tabular-nums"
+          title={`Total stock for ${label}`}
+        >
+          {stock}
+        </span>
+        <span
+          className="truncate text-right font-semibold tabular-nums"
+          title={`Total sales for ${label}`}
+        >
+          {sales}
+        </span>
+        <span className="col-[6/-1] truncate pr-2 text-right text-xs text-muted-foreground tabular-nums">
+          {counts}
+        </span>
+      </div>
     </li>
   );
 }
 
-function CreateLinesSkeleton() {
+function CreateLinesSkeleton({ showPoNumber }: { showPoNumber: boolean }) {
   return (
     <div aria-busy="true" aria-label="Loading models" className="divide-y divide-border/60">
       {Array.from({ length: 6 }, (_, index) => (
@@ -822,7 +917,7 @@ function CreateLinesSkeleton() {
             <Skeleton className="h-8 w-full" />
             <Skeleton className="ml-auto h-11 w-24 rounded-lg" />
           </div>
-          <div className={cn(CREATE_LINE_GRID, "hidden md:grid")}>
+          <div className={cn(createLineGrid(showPoNumber), "hidden md:grid")}>
           <Skeleton className="mx-auto h-4 w-4" />
           <Skeleton className="mx-auto size-4 rounded-sm" />
           <div className="min-w-0 space-y-1.5">
@@ -836,6 +931,7 @@ function CreateLinesSkeleton() {
           <Skeleton className="ml-auto h-4 w-6" />
           <Skeleton className="mx-auto h-8 w-16 rounded-lg" />
           <span />
+          {showPoNumber ? <Skeleton className="h-8 w-full rounded-lg" /> : null}
           <Skeleton className="ml-auto h-4 w-12" />
           <span />
           <span />
@@ -874,6 +970,7 @@ function CreateModelRow({
   onSelectedChange,
   onRequestedQtyChange,
   onRemarksChange,
+  onPoNumberChange,
   onRemoveAdditional,
   brandSalesQty,
 }: {
@@ -885,6 +982,7 @@ function CreateModelRow({
   onSelectedChange: (checked: boolean) => void;
   onRequestedQtyChange?: OrderWorksheetProps["onRequestedQtyChange"];
   onRemarksChange?: OrderWorksheetProps["onRemarksChange"];
+  onPoNumberChange?: OrderWorksheetProps["onPoNumberChange"];
   onRemoveAdditional?: OrderWorksheetProps["onRemoveAdditional"];
   brandSalesQty: ReadonlyMap<string, number | null>;
 }) {
@@ -915,9 +1013,10 @@ function CreateModelRow({
         lineCbm={lineCbm}
         onRequestedQtyChange={onRequestedQtyChange}
         onRemarksChange={onRemarksChange}
+        onPoNumberChange={onPoNumberChange}
         onRemoveAdditional={onRemoveAdditional}
       />
-      <div className={cn(CREATE_LINE_GRID, "hidden md:grid")}>
+      <div className={cn(createLineGrid(onPoNumberChange != null), "hidden md:grid")}>
       <span className="text-center text-sm tabular-nums text-muted-foreground">{indexNo}</span>
       {canRemove ? (
         <Checkbox
@@ -971,6 +1070,14 @@ function CreateModelRow({
         column
       />
       <CreateLineNote row={row} onRemarksChange={onRemarksChange} />
+      {onPoNumberChange ? (
+        <PoNumberCell
+          row={row}
+          editable
+          disabled={!row.requestable && row.requestedQty < 1}
+          onPoNumberChange={onPoNumberChange}
+        />
+      ) : null}
       <p
         className="truncate text-right text-sm tabular-nums text-foreground"
         title={WORKSHEET_COLUMN_HELP.cbm}
@@ -1010,6 +1117,7 @@ function CreateModelCard({
   lineCbm,
   onRequestedQtyChange,
   onRemarksChange,
+  onPoNumberChange,
   onRemoveAdditional,
 }: {
   row: ProjectedWorksheetLine;
@@ -1023,6 +1131,7 @@ function CreateModelCard({
   lineCbm: string;
   onRequestedQtyChange?: OrderWorksheetProps["onRequestedQtyChange"];
   onRemarksChange?: OrderWorksheetProps["onRemarksChange"];
+  onPoNumberChange?: OrderWorksheetProps["onPoNumberChange"];
   onRemoveAdditional?: OrderWorksheetProps["onRemoveAdditional"];
 }) {
   const blocked = requestBlockedReason(row);
@@ -1071,6 +1180,20 @@ function CreateModelCard({
           </div>
         ))}
       </dl>
+      {onPoNumberChange ? (
+        <div className="flex items-center gap-2">
+          <span className="shrink-0 text-sm text-muted-foreground">PO#</span>
+          <div className="min-w-0 flex-1">
+            <PoNumberCell
+              row={row}
+              editable
+              disabled={!row.requestable && row.requestedQty < 1}
+              inputClassName="h-11"
+              onPoNumberChange={onPoNumberChange}
+            />
+          </div>
+        </div>
+      ) : null}
       <div className="flex items-center gap-1">
         <CreateLineNote
           row={row}
@@ -1207,11 +1330,14 @@ interface WorksheetGridContextValue {
   /** 0-based start of this page in the filtered list. */
   indexOffset: number;
   brandSalesQty: ReadonlyMap<string, number | null>;
+  /** SAP is still being read for the picked warehouse. */
+  warehouseQtyLoading: boolean;
   onRequestedQtyChange?: OrderWorksheetProps["onRequestedQtyChange"];
   onRemarksChange?: OrderWorksheetProps["onRemarksChange"];
   onApprovedQtyChange?: OrderWorksheetProps["onApprovedQtyChange"];
   onSpRemarksChange?: OrderWorksheetProps["onSpRemarksChange"];
   onPoNumberChange?: OrderWorksheetProps["onPoNumberChange"];
+  onSpecialInstructionsChange?: OrderWorksheetProps["onSpecialInstructionsChange"];
   onRemoveAdditional?: OrderWorksheetProps["onRemoveAdditional"];
 }
 
@@ -1234,6 +1360,7 @@ interface WorksheetColumnInput {
   columnSet: OrderWorksheetColumnSet;
   /** Approved is a field to type in, not plain text. */
   approvedQtyEditable?: boolean;
+  showWarehouseQty: boolean;
 }
 
 /**
@@ -1322,7 +1449,11 @@ function worksheetColumns(input: WorksheetColumnInput): DataTableColumn<Projecte
 function supplyPlanningColumns(
   input: Pick<
     WorksheetColumnInput,
-    "orderType" | "showApprovedQty" | "showApprovedAmount" | "approvedQtyEditable"
+    | "orderType"
+    | "showApprovedQty"
+    | "showApprovedAmount"
+    | "approvedQtyEditable"
+    | "showWarehouseQty"
   >,
 ): DataTableColumn<ProjectedWorksheetLine>[] {
   const { orderType } = input;
@@ -1406,6 +1537,16 @@ function supplyPlanningColumns(
       cell: SupplyPlanningCbmColumnCell,
     },
   ];
+  if (input.showWarehouseQty) {
+    columns.push({
+      id: "warehouseQty",
+      header: () => (
+        <WorksheetHeader label="Whse qty" help={WORKSHEET_COLUMN_HELP.warehouseQty} alignEnd />
+      ),
+      meta: supplyPlanningColumn("5rem", "end"),
+      cell: WarehouseQtyColumnCell,
+    });
+  }
   if (input.showApprovedQty) {
     columns.push({
       id: "approved",
@@ -1435,6 +1576,17 @@ function supplyPlanningColumns(
     header: () => <WorksheetHeader label="SP remarks" help={WORKSHEET_COLUMN_HELP.spNote} />,
     meta: supplyPlanningColumn("12rem", undefined, "control"),
     cell: SpRemarksColumnCell,
+  });
+  columns.push({
+    id: "specialInstructions",
+    header: () => (
+      <WorksheetHeader
+        label="Special instructions"
+        help={WORKSHEET_COLUMN_HELP.specialInstructions}
+      />
+    ),
+    meta: supplyPlanningColumn("12rem", undefined, "control"),
+    cell: SpecialInstructionsColumnCell,
   });
   return columns;
 }
@@ -1702,6 +1854,22 @@ function PoNumberColumnCell({ row }: WorksheetBodyCellProps) {
   );
 }
 
+function SpecialInstructionsColumnCell({ row }: WorksheetBodyCellProps) {
+  const { spRemarksEditable, onSpecialInstructionsChange } = useWorksheetGrid();
+  const { modelId, skuCode, specialInstructions } = row.original;
+  if (!spRemarksEditable) return <RemarkText value={specialInstructions} />;
+  return (
+    <Input
+      value={specialInstructions}
+      maxLength={SAP_LINE_SPECIAL_INSTRUCTIONS_MAX}
+      placeholder="Optional"
+      aria-label={`Special instructions for ${skuCode}`}
+      className="h-8 w-full min-w-0 px-2 text-sm"
+      onChange={(event) => onSpecialInstructionsChange?.(modelId, event.target.value)}
+    />
+  );
+}
+
 /** Stays on the request; only Total CBM follows the approved qty. */
 function SupplyPlanningCbmColumnCell({ row }: WorksheetBodyCellProps) {
   const quantity = row.original.requestedQty;
@@ -1734,6 +1902,18 @@ function RequestedColumnCell({ row }: WorksheetBodyCellProps) {
 function CbmColumnCell({ row }: WorksheetBodyCellProps) {
   return (
     <>{formatWorksheetCbm(worksheetLineCbm(row.original.requestedQty, row.original.cbm))}</>
+  );
+}
+
+function WarehouseQtyColumnCell({ row }: WorksheetBodyCellProps) {
+  const { warehouseQtyLoading } = useWorksheetGrid();
+  const { warehouseQty } = row.original;
+  if (warehouseQtyLoading) return <Skeleton className="ml-auto h-4 w-8" />;
+  if (warehouseQty == null) return <span className="text-muted-foreground">—</span>;
+  return (
+    <span className={warehouseQty === 0 ? "font-medium text-destructive" : undefined}>
+      {formatQty(warehouseQty)}
+    </span>
   );
 }
 
@@ -1801,11 +1981,14 @@ function WorksheetLinesTable({
   rows,
   columns,
   sections = null,
+  seriesTotals = null,
   minWidth,
 }: {
   rows: ProjectedWorksheetLine[];
   columns: DataTableColumn<ProjectedWorksheetLine>[];
   sections?: WorksheetRequestedSections<ProjectedWorksheetLine> | null;
+  /** Series view only. Rows arrive already grouped by series. */
+  seriesTotals?: ReadonlyMap<string, WorksheetSeriesTotals> | null;
   minWidth?: string;
 }) {
   const { approvedQtyEditable } = useWorksheetGrid();
@@ -1863,6 +2046,11 @@ function WorksheetLinesTable({
                 const opensSection =
                   sections !== null &&
                   (previous === undefined || previous.requestedQty >= 1 !== requested);
+                const series = worksheetSeriesLabel(row.original);
+                const openedSeries =
+                  previous === undefined || worksheetSeriesLabel(previous) !== series
+                    ? seriesTotals?.get(series)
+                    : undefined;
                 return (
                   <Fragment key={row.id}>
                     {opensSection ? (
@@ -1870,6 +2058,13 @@ function WorksheetLinesTable({
                         requested={requested}
                         canAdd={approvedQtyEditable}
                         count={requested ? sections.requestedCount : sections.otherCount}
+                        colSpan={columns.length}
+                      />
+                    ) : null}
+                    {openedSeries ? (
+                      <WorksheetSeriesRow
+                        label={series}
+                        totals={openedSeries}
                         colSpan={columns.length}
                       />
                     ) : null}
@@ -1926,6 +2121,44 @@ function WorksheetSectionRow({
           )}
         </span>
       </th>
+    </TableRow>
+  );
+}
+
+/** No. and SKU/Model hold the label; Inventory and Sales hold the totals. */
+const SERIES_ROW_LEADING_COLUMNS = 4;
+
+/** Supply Planning heading. Follows the first four columns of `supplyPlanningColumns`. */
+function WorksheetSeriesRow({
+  label,
+  totals,
+  colSpan,
+}: {
+  label: string;
+  totals: WorksheetSeriesTotals;
+  colSpan: number;
+}) {
+  return (
+    <TableRow className="bg-muted text-xs hover:bg-muted">
+      <th
+        scope="rowgroup"
+        colSpan={2}
+        className="px-2 py-1.5 text-left font-semibold break-words text-foreground"
+      >
+        {label}
+      </th>
+      <TableCell className="px-2 py-1.5 font-semibold tabular-nums">
+        STK {formatQty(totals.stockQty)}
+      </TableCell>
+      <TableCell className="px-2 py-1.5 text-right font-semibold tabular-nums">
+        {totals.salesQty == null ? "N/A" : formatQty(totals.salesQty)}
+      </TableCell>
+      <TableCell
+        colSpan={colSpan - SERIES_ROW_LEADING_COLUMNS}
+        className="px-2 py-1.5 pl-6 text-muted-foreground tabular-nums"
+      >
+        {seriesModelCountLabel(totals.modelCount)} · Order qty {formatQty(totals.requestedQty)}
+      </TableCell>
     </TableRow>
   );
 }
@@ -2190,7 +2423,21 @@ function RequestedCell({
 /** Why a create row cannot take a quantity, or undefined when it can. */
 function requestBlockedReason(row: ProjectedWorksheetLine): string | undefined {
   if (row.requestable) return undefined;
+  if (row.outOfStock) return "No warehouse stock";
   return row.onPlanogram && row.sugQty === 0 ? "At Max Qty" : "Not available to order";
+}
+
+/** Line above the create list. Names no quantity: requesters must not see warehouse stock. */
+function requestStockNotice(
+  rows: readonly ProjectedWorksheetLine[],
+  unreadable: boolean,
+): string | null {
+  if (unreadable) {
+    return "Warehouse stock could not be checked. You can still order; Supply Planning reviews stock before approving.";
+  }
+  return rows.some((row) => row.outOfStock)
+    ? "Quantity is locked on models with no warehouse stock."
+    : null;
 }
 
 function ApprovedCell({
@@ -2211,7 +2458,9 @@ function ApprovedCell({
       size={4}
       min={0}
       step={1}
-      className="ml-auto h-8 w-full min-w-0 text-right"
+      disabled={row.outOfStock}
+      title={row.outOfStock ? "No stock in the source warehouse" : undefined}
+      className={cn("ml-auto h-8 w-full min-w-0 text-right", row.outOfStock && "bg-muted")}
       value={row.approvedQty == null ? "" : qtyInputValue(row.approvedQty)}
       placeholder="0"
       inputMode="numeric"
@@ -2268,10 +2517,15 @@ function RemarksCell({
 function PoNumberCell({
   row,
   editable,
+  disabled = false,
+  inputClassName,
   onPoNumberChange,
 }: {
   row: ProjectedWorksheetLine;
   editable: boolean;
+  /** The line cannot be ordered, so it cannot take a PO number. */
+  disabled?: boolean;
+  inputClassName?: string;
   onPoNumberChange?: OrderWorksheetProps["onPoNumberChange"];
 }) {
   const value = row.poNumber;
@@ -2281,11 +2535,12 @@ function PoNumberCell({
     <div className="space-y-1">
       <Input
         value={value}
+        disabled={disabled}
         maxLength={SAP_LINE_PO_NUMBER_MAX}
         placeholder="Optional"
         aria-label={`PO number for ${row.skuCode}`}
         aria-invalid={tooLong || undefined}
-        className="h-8 w-full min-w-0 px-2 text-sm"
+        className={cn("h-8 w-full min-w-0 px-2 text-sm", inputClassName)}
         onChange={(event) => onPoNumberChange?.(row.modelId, event.target.value)}
       />
       {tooLong ? (
@@ -2398,6 +2653,7 @@ export function SupplyPlanningFigures({
       hint: "This month",
     },
     { label: "Computed DII", value: dii.value, hint: dii.hint },
+    { label: "Target DII", value: formatTargetDii(figures.targetDiiDays), hint: "Branch quota" },
     {
       label: "Inventory amount",
       value: formatPeso(figures.inventoryAmount),
@@ -2421,7 +2677,7 @@ export function SupplyPlanningFigures({
   ];
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 2xl:grid-cols-7">
       {cards.map((card) => (
         <div key={card.label} className="min-w-0 rounded-lg border bg-card px-3 py-2">
           <p className="text-xs text-muted-foreground">{card.label}</p>

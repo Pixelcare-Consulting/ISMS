@@ -829,6 +829,7 @@ export const orderRepository = {
         modelId: string;
         quantity: number;
         remarks?: string | null;
+        poNumber?: string | null;
         amount?: number | null;
         additionalItem?: boolean;
       }[];
@@ -866,6 +867,7 @@ export const orderRepository = {
                   modelId: line.modelId,
                   quantity: line.quantity,
                   remarks: line.remarks ?? null,
+                  poNumber: line.poNumber ?? null,
                   amount: line.amount ?? null,
                   additionalItem: line.additionalItem ?? false,
                 })),
@@ -915,7 +917,7 @@ export const orderRepository = {
       /** Type before this save changed it. Omitted leaves the saved value. */
       convertedFromType?: BranchOrderType;
       /**
-       * `remarks` undefined leaves the line's note as it is. `additionalItem` true marks the
+       * `remarks` or `poNumber` undefined leaves the line's value as it is. `additionalItem` true marks the
        * line as added through Additional item; false or omitted leaves a saved line's flag.
        */
       details: {
@@ -923,6 +925,7 @@ export const orderRepository = {
         quantity: number;
         amount?: number | null;
         remarks?: string | null;
+        poNumber?: string | null;
         additionalItem?: boolean;
       }[];
     },
@@ -977,6 +980,7 @@ export const orderRepository = {
               quantity: line.quantity,
               amount: line.amount ?? null,
               ...(line.remarks !== undefined ? { remarks: line.remarks } : {}),
+              ...(line.poNumber !== undefined ? { poNumber: line.poNumber } : {}),
               ...(line.additionalItem === true ? { additionalItem: true } : {}),
             },
           });
@@ -997,6 +1001,7 @@ export const orderRepository = {
             quantity: line.quantity,
             amount: line.amount ?? null,
             remarks: line.remarks ?? null,
+            poNumber: line.poNumber ?? null,
             additionalItem: line.additionalItem === true,
           },
         });
@@ -1201,12 +1206,15 @@ export const orderRepository = {
       sapCardCode?: string | null;
       /** Source warehouse Supply Planning picked. Undefined leaves it as it is. */
       sourceWarehouseId?: string | null;
+      /** SAP Customer Ref. No. Undefined leaves it as it is. */
+      customerRefNo?: string | null;
       reviewSnapshot?: Prisma.InputJsonValue | null;
       lines: {
         detailId: string;
         approvedQty: number;
         spRemarks?: string | null;
         poNumber?: string | null;
+        specialInstructions?: string | null;
       }[];
       /** Models Supply Planning approved without a request: new lines with requested 0. */
       addedLines?: {
@@ -1214,6 +1222,7 @@ export const orderRepository = {
         approvedQty: number;
         spRemarks?: string | null;
         poNumber?: string | null;
+        specialInstructions?: string | null;
       }[];
     },
   ) {
@@ -1255,6 +1264,7 @@ export const orderRepository = {
           ...(data.sourceWarehouseId !== undefined
             ? { sourceWarehouseId: data.sourceWarehouseId }
             : {}),
+          ...(data.customerRefNo !== undefined ? { customerRefNo: data.customerRefNo } : {}),
         },
       });
 
@@ -1267,6 +1277,9 @@ export const orderRepository = {
         }
         if (line.poNumber !== undefined) {
           lineData.poNumber = line.poNumber;
+        }
+        if (line.specialInstructions !== undefined) {
+          lineData.specialInstructions = line.specialInstructions;
         }
         const updated = await tx.branchOrderDetail.updateMany({
           where: { id: line.detailId, orderId },
@@ -1286,6 +1299,7 @@ export const orderRepository = {
             approvedQty: line.approvedQty,
             spRemarks: line.spRemarks ?? null,
             poNumber: line.poNumber ?? null,
+            specialInstructions: line.specialInstructions ?? null,
           })),
         });
       }
@@ -1305,7 +1319,7 @@ export const orderRepository = {
   findOrderableModels(tenantId: string, modelIds: readonly string[]) {
     return prisma.productModel.findMany({
       where: { tenantId, deletedAt: null, id: { in: [...modelIds] } },
-      select: { id: true, brandId: true },
+      select: { id: true, brandId: true, skuCode: true },
     });
   },
 

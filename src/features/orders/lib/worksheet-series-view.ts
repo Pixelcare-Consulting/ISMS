@@ -34,18 +34,39 @@ export function linesBySeries<T extends { seriesName?: string | null }>(lines: r
 export interface WorksheetSeriesTotals {
   modelCount: number;
   requestedQty: number;
+  /** Branch units in STK status. */
+  stockQty: number;
+  /** Null when at least one model in the series has no sales figure. */
+  salesQty: number | null;
 }
 
-/** Models and quantity asked for in each series, by heading label. */
+export interface WorksheetSeriesLine {
+  seriesName?: string | null;
+  requestedQty: number;
+  inventory: { onHandQty: number };
+  salesQty: number | null;
+  salesUnavailable: boolean;
+}
+
+/** Models, stock, sales and quantity asked for in each series, by heading label. */
 export function worksheetSeriesTotals(
-  lines: readonly { seriesName?: string | null; requestedQty: number }[],
+  lines: readonly WorksheetSeriesLine[],
 ): Map<string, WorksheetSeriesTotals> {
   const totals = new Map<string, WorksheetSeriesTotals>();
   for (const line of lines) {
     const label = worksheetSeriesLabel(line);
-    const current = totals.get(label) ?? { modelCount: 0, requestedQty: 0 };
+    const current = totals.get(label) ?? {
+      modelCount: 0,
+      requestedQty: 0,
+      stockQty: 0,
+      salesQty: 0,
+    };
+    const lineSales = line.salesUnavailable ? null : line.salesQty;
     current.modelCount += 1;
     current.requestedQty += Math.max(0, line.requestedQty);
+    current.stockQty += line.inventory.onHandQty;
+    current.salesQty =
+      current.salesQty == null || lineSales == null ? null : current.salesQty + lineSales;
     totals.set(label, current);
   }
   return totals;

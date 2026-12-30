@@ -39,7 +39,8 @@ export function nextScheduledDeliveryDate(
   if (allowed.size === 0) return null;
 
   const candidate = new Date(from);
-  candidate.setHours(0, 0, 0, 0);
+  // Noon, like the requested date: local midnight in Manila is the day before in UTC.
+  candidate.setHours(12, 0, 0, 0);
   for (let i = 0; i < 14; i++) {
     if (allowed.has(candidate.getDay())) return new Date(candidate);
     candidate.setDate(candidate.getDate() + 1);

@@ -87,6 +87,7 @@ export const REPORT_DEFINITIONS = {
           { name: "skuCode", weight: 7 },
           { name: "orderedQty", weight: 4 },
           { name: "approvedQty", weight: 4 },
+          { name: "poNumber", weight: 7 },
           { name: "orderRemarks", weight: 8 },
           { name: "spaRemarks", weight: 8 },
           { name: "lastUpdatedBy", weight: 7 },

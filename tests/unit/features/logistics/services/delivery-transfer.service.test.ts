@@ -85,7 +85,13 @@ function scopedTransfer(sapDocType: "ITR" | "SO" | null, status = "PENDING_APPRO
     status,
     sapDocEntry,
     deliveryId: "del1",
-    delivery: { branchId: "b1", sourceWarehouseId: "w1", order: { sapDocType } },
+    delivery: {
+      branchId: "b1",
+      sourceWarehouseId: "w1",
+      drNo: "DR-1" as string | null,
+      drDate: new Date("2026-11-04"),
+      order: { sapDocType },
+    },
   };
 }
 
@@ -195,6 +201,15 @@ describe("deliveryTransferService.release", () => {
 });
 
 describe("deliveryTransferService.receiveLine", () => {
+  it("blocks a unit whose delivery has no DR number", async () => {
+    const transfer = scopedTransfer("SO", "IN_TRANSIT");
+    transfer.delivery.drNo = null;
+    mockPrisma.deliveryTransferLine.findFirst.mockResolvedValueOnce({ id: "l1", transferId: "tr1" });
+    mockPrisma.deliveryTransfer.findFirst.mockResolvedValueOnce(transfer);
+    await expect(deliveryTransferService.receiveLine(approver, "l1")).rejects.toThrow("no DR number");
+    expect(mockTx.branchInventory.updateMany).not.toHaveBeenCalled();
+  });
+
   function lineRow(receive: "BRANCH" | "WAREHOUSE") {
     return {
       status: "APPROVED",

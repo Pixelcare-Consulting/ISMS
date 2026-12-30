@@ -115,3 +115,40 @@ describe("Create Order brand filter", () => {
     expect(screen.getByText("10 days")).toBeInTheDocument();
   });
 });
+
+describe("Create Order Series view", () => {
+  it("shows total stock and sales on the series heading", () => {
+    const lines = [
+      { ...LINE, seriesName: "32STV", salesQty: 2, inventory: { ...LINE.inventory, onHandQty: 3 } },
+      {
+        ...LINE,
+        modelId: "m2",
+        skuCode: "32STV104",
+        seriesName: "32STV",
+        salesQty: 5,
+        inventory: { ...LINE.inventory, onHandQty: 8 },
+      },
+    ];
+    render(<OrderWorksheet {...sheetProps({ lines, brandId: "" })} />);
+    expect(screen.queryByTitle("Total stock for 32STV")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Series" }));
+
+    expect(screen.getByTitle("Total stock for 32STV")).toHaveTextContent("11");
+    expect(screen.getByTitle("Total sales for 32STV")).toHaveTextContent("7");
+  });
+});
+
+describe("Create Order warehouse stock", () => {
+  it("locks the quantity without showing a warehouse quantity", () => {
+    render(<OrderWorksheet {...sheetProps({ lines: [{ ...LINE, outOfStock: true }], brandId: "" })} />);
+    for (const input of screen.getAllByLabelText("Requested quantity for 32STV105")) {
+      expect(input).toBeDisabled();
+      expect(input).toHaveAttribute("title", "No warehouse stock");
+    }
+    expect(
+      screen.getByText("Quantity is locked on models with no warehouse stock."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Whse qty")).not.toBeInTheDocument();
+  });
+});

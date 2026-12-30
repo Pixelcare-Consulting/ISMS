@@ -190,13 +190,15 @@ describe("order line and final approval persistence", () => {
       fromStatus: "pending_sp",
       level: 1,
       approvedById: "user-1",
-      lines: [{ detailId: "detail-1", approvedQty: 2, poNumber: "PO-100" }],
+      lines: [
+        { detailId: "detail-1", approvedQty: 2, poNumber: "PO-100", specialInstructions: "Call first" },
+      ],
       addedLines: [{ modelId: "model-2", approvedQty: 3, poNumber: null }],
     });
 
     expect(tx.branchOrderDetail.updateMany).toHaveBeenCalledWith({
       where: { id: "detail-1", orderId: "order-1" },
-      data: { approvedQty: 2, poNumber: "PO-100" },
+      data: { approvedQty: 2, poNumber: "PO-100", specialInstructions: "Call first" },
     });
     expect(tx.branchOrderDetail.createMany).toHaveBeenCalledWith({
       data: [
@@ -207,6 +209,7 @@ describe("order line and final approval persistence", () => {
           approvedQty: 3,
           spRemarks: null,
           poNumber: null,
+          specialInstructions: null,
         },
       ],
     });

@@ -19,6 +19,7 @@ import {
   type DeliveryPostingView,
   type DeliveryReceiptLineState,
 } from "@/features/logistics/services/delivery-posting.planner";
+import { assertDrDetails, DR_SYNC_NEXT_STEP, type DrDetails } from "@/features/logistics/lib/dr-details";
 import { authorizeDeliveryScope } from "@/features/logistics/services/delivery-scope";
 import {
   assertNotOnOpenTransfer,
@@ -68,6 +69,7 @@ function asBranchStatus(code: string | null | undefined): BranchUnitStatus | nul
 export type LoadedDelivery = DeliveryPostingView & {
   sapDocEntry: number | null;
   drNo: string | null;
+  drDate: Date | null;
   /** SAP document type stored on the order at approval; null on orders approved before SAP posting. */
   orderSapDocType: SapOrderDocType | null;
 };
@@ -119,6 +121,7 @@ export async function loadDelivery(tenantId: string, deliveryId: string): Promis
     sourceWarehouseId: delivery.sourceWarehouseId,
     sapDocEntry: delivery.sapDocEntry,
     drNo: delivery.drNo,
+    drDate: delivery.drDate,
     orderSapDocType: delivery.order?.sapDocType ?? null,
     status: known,
     lines: delivery.lines.map((line) => ({
@@ -414,7 +417,12 @@ export const deliveryPostingService = {
   async listReceiptLines(
     actor: PostingActor,
     deliveryId: string,
-  ): Promise<{ deliveryNo: string; status: DeliveryPostingView["status"]; lines: DeliveryReceiptLine[] }> {
+  ): Promise<{
+    deliveryNo: string;
+    status: DeliveryPostingView["status"];
+    drDetails: DrDetails;
+    lines: DeliveryReceiptLine[];
+  }> {
     const preview = await loadDelivery(actor.tenantId, deliveryId);
     if (!preview) throw new Error("Delivery not found");
     await authorizeDeliveryScope(actor, preview);
@@ -471,6 +479,7 @@ export const deliveryPostingService = {
     );
     return {
       deliveryNo: header.deliveryNo,
+      drDetails: { drNo: preview.drNo, drDate: preview.drDate },
       status: preview.status,
       lines: header.lines.map((line) => {
         const branchStatus = statusBySerial.get(line.serialNumberId) ?? null;
@@ -523,6 +532,7 @@ export const deliveryPostingService = {
     if (plan.idempotent && plan.moveSerialIds.length === 0 && preview.status === plan.nextStatus) {
       return { movedCount: plan.movedCount, idempotent: true, status: plan.nextStatus };
     }
+    if (plan.moveSerialIds.length > 0) assertDrDetails(preview, DR_SYNC_NEXT_STEP);
 
     const [nextCodeId, ditCodeId, stkCodeId] = await Promise.all([
       workflowCodeId(input.tenantId, plan.nextStatus),

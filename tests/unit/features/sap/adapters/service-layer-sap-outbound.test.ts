@@ -211,6 +211,48 @@ describe("serviceLayerSapOutbound.createApprovedOrderDocument", () => {
     expect(body.NumAtCard).toBeUndefined();
   });
 
+  it.each([
+    ["SO", "OUTRIGHT", "DocumentLines", "REF-7"],
+    ["ITR", "CONSIGNMENT", "StockTransferLines", undefined],
+  ] as const)(
+    "%s carries line remarks and special instructions, and Customer Ref. No. only on an SO",
+    async (sapDocType, payment, linesField, numAtCard) => {
+      mockPrisma.branchOrder.findFirst.mockResolvedValue(
+        order({
+          sapDocType,
+          customerRefNo: " REF-7 ",
+          details: [
+            {
+              id: "d1",
+              quantity: 1,
+              approvedQty: 1,
+              spRemarks: "For display",
+              specialInstructions: " Call first ",
+              model: { skuCode: "SKU-A" },
+            },
+            { id: "d2", quantity: 1, approvedQty: 1, specialInstructions: " ", model: { skuCode: "SKU-B" } },
+          ],
+        }),
+      );
+      routingCtx.mockResolvedValue(ctx(payment));
+      post.mockResolvedValue({
+        docEntry: 11,
+        docNum: 501,
+        docDate: "2026-10-21",
+        displayNo: "501",
+        lineNums: [0, 1],
+      });
+
+      await serviceLayerSapOutbound.createApprovedOrderDocument({ tenantId: "t1", userId: "u1", job });
+
+      const body = post.mock.calls[0][3] as Record<string, unknown>;
+      const rows = body[linesField] as Record<string, unknown>[];
+      expect(body.NumAtCard).toBe(numAtCard);
+      expect(rows[0]).toMatchObject({ U_free_text: "For display", U_Special_Instructions: "Call first" });
+      expect(rows[1]).not.toHaveProperty("U_Special_Instructions");
+    },
+  );
+
   it("SO job posts Orders with the CardCode stored at approval", async () => {
     mockPrisma.branchOrder.findFirst.mockResolvedValue(order({ sapDocType: "SO" }));
     routingCtx.mockResolvedValue(ctx("OUTRIGHT"));

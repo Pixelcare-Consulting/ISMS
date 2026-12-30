@@ -73,6 +73,7 @@ function orderLines(order: OrderHistoryDetail): OrderRecordLine[] {
     note: line.remarks,
     spNote: line.spRemarks,
     poNumber: line.poNumber,
+    specialInstructions: line.specialInstructions,
     approvedQty: line.approvedQty,
     onPlanogram: line.onPlanogram,
   }));
@@ -111,6 +112,7 @@ export function OrderHistoryDetailView({ order }: { order: OrderHistoryDetail })
       sapDocument={orderSapDocumentFields(order)}
       createdByName={order.createdByName}
       notes={order.notes}
+      customerRefNo={order.customerRefNo}
       attachments={order.attachments}
       deliveryDueLabel={formatOrderHistoryWhen(order.deliveryDueDate)}
       reviewSnapshot={order.reviewSnapshot}

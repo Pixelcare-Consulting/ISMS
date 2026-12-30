@@ -45,12 +45,12 @@ describe("Edit Order page drafts", () => {
   it("starts saved lines at their quantity and note, and other models at 0", () => {
     const drafts = editOrderDrafts({
       worksheetLines: [sheetLine("a"), sheetLine("b")],
-      orderLines: [{ modelId: "a", quantity: 3, note: "rush" }],
+      orderLines: [{ modelId: "a", quantity: 3, note: "rush", poNumber: "PO-77" }],
       sheetType: "special",
       previous: {},
       additionalIds: new Set(),
     });
-    expect(drafts.a).toMatchObject({ requestedQty: 3, remarks: "rush", additionalItem: false });
+    expect(drafts.a).toMatchObject({ requestedQty: 3, remarks: "rush", poNumber: "PO-77", additionalItem: false });
     expect(drafts.b).toEqual(EMPTY_WORKSHEET_DRAFT);
   });
 
@@ -84,13 +84,13 @@ describe("Edit Order page save lines", () => {
     expect(
       editOrderLines(
         [
-          { modelId: "a", requestedQty: 2, remarks: "  rush  " },
+          { modelId: "a", requestedQty: 2, remarks: "  rush  ", poNumber: " PO-77 " },
           { modelId: "b", requestedQty: 0, remarks: "" },
           { modelId: "c", requestedQty: 1, remarks: "" },
         ],
         new Set(["c"]),
       ),
-    ).toEqual([{ modelId: "a", quantity: 2, remarks: "rush", additionalItem: false }]);
+    ).toEqual([{ modelId: "a", quantity: 2, remarks: "rush", poNumber: "PO-77", additionalItem: false }]);
   });
 
   it("marks only the models added or put back through Additional item", () => {
@@ -104,8 +104,8 @@ describe("Edit Order page save lines", () => {
         new Set(["back"]),
       ),
     ).toEqual([
-      { modelId: "a", quantity: 2, remarks: null, additionalItem: false },
-      { modelId: "back", quantity: 9, remarks: null, additionalItem: true },
+      { modelId: "a", quantity: 2, remarks: null, poNumber: null, additionalItem: false },
+      { modelId: "back", quantity: 9, remarks: null, poNumber: null, additionalItem: true },
     ]);
   });
 });

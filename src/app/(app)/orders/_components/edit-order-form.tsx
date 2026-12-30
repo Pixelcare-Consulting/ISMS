@@ -8,6 +8,7 @@ import type { BranchOrderStatus } from "@prisma/client";
 
 import { AdditionalItemDialog } from "@/app/(app)/orders/_components/additional-item-dialog";
 import { STICKY_ORDER_HEADER_CLASS } from "@/app/(app)/orders/_components/sticky-order-header";
+import { useRequestWarehouseStock } from "@/app/(app)/orders/_components/use-order-warehouse-stock";
 import {
   OrderWorksheet,
   OrderWorksheetAsideSummary,
@@ -52,6 +53,7 @@ import {
 } from "@/features/orders/lib/edit-order-lines";
 import { worksheetFiguresForBrand } from "@/features/orders/lib/order-worksheet";
 import { worksheetOrderTotals } from "@/features/orders/lib/order-worksheet-filters";
+import { withRequestStock } from "@/features/orders/lib/order-warehouse-stock";
 import { formatWorksheetCbm } from "@/features/orders/lib/order-worksheet-metrics";
 import {
   EMPTY_WORKSHEET_DRAFT,
@@ -59,6 +61,7 @@ import {
   type WorksheetDraftInput,
 } from "@/features/orders/lib/order-worksheet-rows";
 import { orderLinesChanged } from "@/features/orders/lib/special-order-classification";
+import { linePoNumberOrNull } from "@/features/orders/lib/line-po-number";
 import type { OrderWorksheetPayload } from "@/features/orders/types/order-analytics";
 
 const SPECIAL_ORDER_NOTICE_CLASS =
@@ -83,7 +86,13 @@ export interface EditOrderFormOrder {
   paymentLabel: string | null;
   notes: string | null;
   createdByName: string;
-  lines: { modelId: string; skuCode: string; quantity: number; note: string | null }[];
+  lines: {
+    modelId: string;
+    skuCode: string;
+    quantity: number;
+    note: string | null;
+    poNumber: string | null;
+  }[];
 }
 
 interface CatalogModel {
@@ -127,7 +136,7 @@ export function EditOrderForm({
   const saveStarted = useRef(false);
   const [pending, startTransition] = useTransition();
   const [touched, setTouched] = useState(false);
-  const [worksheet, setWorksheet] = useState<OrderWorksheetPayload | null>(null);
+  const [loadedWorksheet, setWorksheet] = useState<OrderWorksheetPayload | null>(null);
   const [worksheetError, setWorksheetError] = useState<string | null>(null);
   const [loadingWorksheet, setLoadingWorksheet] = useState(true);
   const [windowBlock, setWindowBlock] = useState<string | null>(null);
@@ -225,6 +234,28 @@ export function EditOrderForm({
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [touched]);
 
+  const requestStock = useRequestWarehouseStock({
+    branchId: order.branchId,
+    orderType: order.orderType,
+    orderId: order.id,
+  });
+  // A pending order keeps what it already asked for when stock has since run out. Saving a
+  // draft submits it, so its lines follow the same rule as a new order.
+  const savedQty = useMemo(
+    () =>
+      new Map(
+        order.status === "draft" ? [] : order.lines.map((line) => [line.modelId, line.quantity]),
+      ),
+    [order.lines, order.status],
+  );
+  const worksheet = useMemo(
+    () =>
+      loadedWorksheet && {
+        ...loadedWorksheet,
+        lines: withRequestStock(loadedWorksheet.lines, requestStock.inStockSkus, savedQty),
+      },
+    [loadedWorksheet, requestStock.inStockSkus, savedQty],
+  );
   const sheetLines = useMemo(() => {
     if (!worksheet) return [];
     const removed = new Set(removedIds);
@@ -271,6 +302,10 @@ export function EditOrderForm({
   const notesChanged = saveLines.some((line) => {
     const saved = order.lines.find((orderLine) => orderLine.modelId === line.modelId);
     return (saved?.note ?? null) !== line.remarks;
+  });
+  const poNumbersChanged = saveLines.some((line) => {
+    const saved = order.lines.find((orderLine) => orderLine.modelId === line.modelId);
+    return linePoNumberOrNull(saved?.poNumber) !== line.poNumber;
   });
   const asideTotals = useMemo(
     () => worksheetOrderTotals(projectedLines, { includeApproved: false }),
@@ -360,6 +395,7 @@ export function EditOrderForm({
           modelId: line.modelId,
           quantity: line.quantity,
           remarks: line.remarks,
+          poNumber: line.poNumber,
           additionalItem: line.additionalItem,
         })),
         // A quantity-0 extra item is not saved as a line but still makes the order Special.
@@ -383,7 +419,7 @@ export function EditOrderForm({
     });
   }
 
-  const nothingChanged = !linesChanged && !notesChanged;
+  const nothingChanged = !linesChanged && !notesChanged && !poNumbersChanged;
   const saveDisabled =
     pending ||
     loadingWorksheet ||
@@ -509,6 +545,8 @@ export function EditOrderForm({
                 })
               }
               onRemarksChange={(modelId, remarks) => updateDraft(modelId, { remarks })}
+              onPoNumberChange={(modelId, poNumber) => updateDraft(modelId, { poNumber })}
+              warehouseStockUnreadable={requestStock.unreadable}
               onRemoveAdditional={removeLine}
             />
             <div className="border-t border-border/70 pt-5">

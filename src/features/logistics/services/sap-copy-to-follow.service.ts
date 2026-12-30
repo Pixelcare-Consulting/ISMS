@@ -6,6 +6,10 @@ import {
   lockSerialNumbers,
   lockSerialRegistrations,
 } from "@/features/inventory/services/serial-placement";
+import { DELIVERY_WORKFLOW_CODE } from "@/features/logistics/constants/workflow-codes";
+import type { DrDetails } from "@/features/logistics/lib/dr-details";
+import { authorizeDeliveryScope } from "@/features/logistics/services/delivery-scope";
+import type { PostingActor } from "@/features/logistics/services/posting-support";
 import { lockDeliveryRow, txWorkflowCodeId } from "@/features/logistics/services/delivery-settle";
 import { notifyCopyToAttention } from "@/features/logistics/services/sap-copy-to-follow.notifier";
 import {
@@ -19,6 +23,7 @@ import {
   type FollowedDocKind,
   type FollowedDocument,
   type SapFollowStatus,
+  sapDocDate,
 } from "@/features/logistics/services/sap-copy-to-follow.planner";
 import { orderSapDocEntries, type OrderSapDocType } from "@/features/orders/constants/order-sap-doc-type";
 import {
@@ -54,10 +59,10 @@ const DEFAULT_BUDGET_MS = 60_000;
 /** Open deliveries of SAP-made SOs whose DRs each run looks up, in batches of 20. */
 const SAP_SOURCED_DELIVERIES_PER_RUN = 100;
 const SAP_SOURCED_BATCH = 20;
-/** Consignment deliveries still missing a DR# that each run re-reads DCS Remarks for. */
-const DR_NO_REFRESH_PER_RUN = 20;
-/** DCS Remarks typed this long after the IT are not looked for any more. */
-const DR_NO_REFRESH_WINDOW_DAYS = 30;
+/** Consignment deliveries missing DR details re-read from SAP per call. */
+const DR_REFRESH_BATCH = 20;
+/** Settled deliveries: DCS Remarks typed this long after are not looked for any more. */
+const DR_REFRESH_WINDOW_DAYS = 30;
 /** A FAILED document is retried this many times, then left for a person. */
 const MAX_ATTEMPTS = 10;
 /** FAILED documents retried per run, so a backlog of bad documents cannot crowd out new ones. */
@@ -761,28 +766,13 @@ async function flagSalesOrdersClosedWithoutDr(
   }
 }
 
-/**
- * SAP users often type the DR# into the IT's DCS Remarks after adding the IT, so a delivery
- * applied without one is re-read on later runs: one $select call for a small batch.
- */
-async function refreshMissingDrNumbers(
+/** Reads DR# (DCS Remarks) and DR date of the given ITs from SAP and fills only what is blank. */
+async function fillDrDetailsFromSap(
   creds: SapServiceLayerCredentials,
   tenantId: string,
+  rows: { id: string; sapDocEntry: number | null }[],
 ): Promise<void> {
-  const since = new Date(Date.now() - DR_NO_REFRESH_WINDOW_DAYS * 24 * 60 * 60 * 1000);
-  const pending = await prisma.branchDelivery.findMany({
-    where: {
-      tenantId,
-      drNo: null,
-      sapDocEntry: { not: null },
-      order: { sapDocType: "ITR" },
-      updatedAt: { gte: since },
-    },
-    orderBy: { updatedAt: "desc" },
-    take: DR_NO_REFRESH_PER_RUN,
-    select: { id: true, sapDocEntry: true },
-  });
-  const entries = pending.flatMap((row) =>
+  const entries = rows.flatMap((row) =>
     row.sapDocEntry != null ? [{ id: row.id, docEntry: row.sapDocEntry }] : [],
   );
   if (entries.length === 0) return;
@@ -791,20 +781,88 @@ async function refreshMissingDrNumbers(
   const filter = encodeURIComponent(entries.map((row) => `DocEntry eq ${row.docEntry}`).join(" or "));
   const data = await sapGet<{ value?: Record<string, unknown>[] }>(
     creds,
-    `/${entity}?$filter=${filter}&$select=DocEntry,U_DcsRemarks`,
+    `/${entity}?$filter=${filter}&$select=DocEntry,DocDate,U_DcsRemarks`,
     entity,
   );
-  const drNoByEntry = new Map<number, string>();
-  for (const row of data?.value ?? []) {
-    const drNo = dcsRemarksDrNo(row.U_DcsRemarks);
-    if (drNo) drNoByEntry.set(Number(row.DocEntry), drNo);
-  }
+  const sapByEntry = new Map((data?.value ?? []).map((row) => [Number(row.DocEntry), row]));
   for (const row of entries) {
-    const drNo = drNoByEntry.get(row.docEntry);
-    if (!drNo) continue;
-    // drNo: null in the filter keeps a value someone set meanwhile.
-    await prisma.branchDelivery.updateMany({ where: { id: row.id, tenantId, drNo: null }, data: { drNo } });
+    const doc = sapByEntry.get(row.docEntry);
+    if (!doc) continue;
+    const drNo = dcsRemarksDrNo(doc.U_DcsRemarks);
+    const docDate = sapDocDate(doc.DocDate);
+    // The null in each filter keeps a value someone set meanwhile.
+    if (drNo) {
+      await prisma.branchDelivery.updateMany({ where: { id: row.id, tenantId, drNo: null }, data: { drNo } });
+    }
+    if (docDate) {
+      await prisma.branchDelivery.updateMany({
+        where: { id: row.id, tenantId, drDate: null },
+        data: { drDate: new Date(docDate) },
+      });
+    }
   }
+}
+
+/**
+ * SAP users often type the DR# into the IT's DCS Remarks after adding the IT, so a delivery
+ * applied without one is re-read on later runs, in small $select batches. Units cannot be
+ * received without it, so open deliveries are re-read however old they are; settled ones
+ * only for a while.
+ */
+async function refreshMissingDrDetails(
+  creds: SapServiceLayerCredentials,
+  tenantId: string,
+  deadline: number,
+): Promise<void> {
+  const since = new Date(Date.now() - DR_REFRESH_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+  const missing = {
+    tenantId,
+    OR: [{ drNo: null }, { drDate: null }],
+    sapDocEntry: { not: null },
+    order: { sapDocType: "ITR" as const },
+  };
+  const open = { code: { in: [DELIVERY_WORKFLOW_CODE.pending, DELIVERY_WORKFLOW_CODE.partial] } };
+  const select = { id: true, sapDocEntry: true };
+  const [waiting, settled] = await Promise.all([
+    prisma.branchDelivery.findMany({ where: { ...missing, statusCode: open }, orderBy: { updatedAt: "desc" }, select }),
+    prisma.branchDelivery.findMany({
+      where: { ...missing, statusCode: { NOT: open }, updatedAt: { gte: since } },
+      orderBy: { updatedAt: "desc" },
+      take: DR_REFRESH_BATCH,
+      select,
+    }),
+  ]);
+  const rows = [...waiting, ...settled];
+  for (let start = 0; start < rows.length && Date.now() < deadline; start += DR_REFRESH_BATCH) {
+    await fillDrDetailsFromSap(creds, tenantId, rows.slice(start, start + DR_REFRESH_BATCH));
+  }
+}
+
+/**
+ * Sync on the receive dialog: re-reads one delivery's DR details from its SAP IT and returns
+ * what ISMS now has. A DR (SO) delivery gets both when the DR is applied, so only ITs are read.
+ */
+export async function syncDeliveryDrDetails(actor: PostingActor, deliveryId: string): Promise<DrDetails> {
+  const where = { id: deliveryId, tenantId: actor.tenantId };
+  const delivery = await prisma.branchDelivery.findFirst({
+    where,
+    select: {
+      id: true,
+      branchId: true,
+      sourceWarehouseId: true,
+      sapDocEntry: true,
+      order: { select: { sapDocType: true } },
+    },
+  });
+  if (!delivery) throw new Error("Delivery not found");
+  await authorizeDeliveryScope(actor, delivery);
+
+  if (delivery.sapDocEntry != null && delivery.order?.sapDocType === "ITR") {
+    const creds = await sapServiceLayerService.getCredentials(actor.tenantId);
+    if (!creds) throw new Error("SAP Service Layer is not configured");
+    await fillDrDetailsFromSap(creds, actor.tenantId, [delivery]);
+  }
+  return prisma.branchDelivery.findFirstOrThrow({ where, select: { drNo: true, drDate: true } });
 }
 
 /**
@@ -872,11 +930,11 @@ export function runSapCopyToFollow(
     }
 
     try {
-      await refreshMissingDrNumbers(creds, tenantId);
+      await refreshMissingDrDetails(creds, tenantId, deadline);
     } catch (e) {
       logger.error(
         { tenantId, err: e instanceof Error ? e.message : e },
-        "sap copy-to follow: DR# refresh failed",
+        "sap copy-to follow: DR details refresh failed",
       );
     }
 
