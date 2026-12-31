@@ -68,6 +68,43 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.126.0",
+    date: "2026-12-31",
+    releasedAt: "2026-12-31T11:10:00+08:00",
+    title: "Orders cannot go above warehouse stock",
+    highlights: [
+      "Manual, Special and service center orders cannot ask for more than the warehouse has available.",
+      "Scrolling no longer changes the value of a number field.",
+    ],
+    changes: [
+      {
+        type: "feature",
+        description:
+          "Create and Edit Order: a Manual or Special order is not accepted when a quantity is higher than the source warehouse's available stock. The message names the models to lower or remove. A pending order keeps the quantities it already asked for, and only increases are checked. If SAP stock cannot be checked, you can still order.",
+      },
+      {
+        type: "feature",
+        description:
+          "Supply Planning review: the approved quantity cannot be higher than Whse qty. When a request is higher, the approved quantity is lowered to what the warehouse has. Pick a warehouse with more stock and it goes back up.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Supply Planning review: Whse qty is now also red when it is less than the requested quantity.",
+      },
+      {
+        type: "improvement",
+        description:
+          "Service center orders: warehouse stock is checked again on approval. If there is no longer enough, reject the order or approve it once stock is in.",
+      },
+      {
+        type: "fix",
+        description:
+          "Number fields everywhere: scrolling the mouse wheel over a selected field now scrolls the page and keeps the value you typed.",
+      },
+    ],
+  },
+  {
     version: "0.125.0",
     date: "2026-12-29",
     releasedAt: "2026-12-29T16:45:00+08:00",
