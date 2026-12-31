@@ -792,7 +792,7 @@ export const orderService = {
     if (checksWarehouseStock(orderType)) {
       await assertRequestInStock(tenantId, {
         branchId: data.branchId,
-        modelIds: data.details.map((line) => line.modelId),
+        lines: data.details,
       });
     }
     await branchQuotaService.assertWithinQuota(tenantId, data.branchId, data.details);
@@ -975,9 +975,8 @@ export const orderService = {
       await assertRequestInStock(tenantId, {
         branchId: order.branchId,
         orderId,
-        modelIds: opts.details
-          .filter((line) => line.quantity > (askedQty.get(line.modelId) ?? 0))
-          .map((line) => line.modelId),
+        lines: opts.details,
+        askedQty,
       });
     }
 
@@ -1080,7 +1079,7 @@ export const orderService = {
       await assertRequestInStock(tenantId, {
         branchId: order.branchId,
         orderId,
-        modelIds: order.details.map((detail) => detail.modelId),
+        lines: order.details,
       });
     }
 
@@ -1506,12 +1505,24 @@ export const orderService = {
         isSupplyPlanningApprovalStep(order.status, order.orderType)
       ) {
         // Re-read SAP: stock may have moved since the review opened.
-        await assertApprovalInStock(tenantId, routing.sourceWhsCode, [
-          ...order.details
-            .filter((d) => (approvalLines.byDetailId.get(d.id)?.approvedQty ?? d.quantity) > 0)
-            .map((d) => d.model.skuCode),
-          ...addedModels.map((model) => model.skuCode),
-        ]);
+        const addedQty = new Map(
+          approvalLines.added.map((line) => [line.modelId, line.approvedQty]),
+        );
+        await assertApprovalInStock(tenantId, {
+          warehouseCode: routing.sourceWhsCode,
+          orderNumber: order.orderNumber,
+          lines: [
+            ...order.details.map((d) => ({
+              skuCode: d.model.skuCode,
+              quantity: approvalLines.byDetailId.get(d.id)?.approvedQty ?? d.quantity,
+            })),
+            ...addedModels.map((model) => ({
+              skuCode: model.skuCode,
+              quantity: addedQty.get(model.id) ?? 0,
+            })),
+          ],
+          hint: "Lower the approved quantity or pick another source warehouse.",
+        });
       }
 
       await orderRepository.finalizeApproved(tenantId, orderId, {

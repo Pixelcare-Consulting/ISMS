@@ -107,7 +107,7 @@ const WORKSHEET_COLUMN_HELP = {
   cbm: "Cubic meters for this line. When a quantity is entered, this is that quantity times the model's CBM. Otherwise it is the model's own CBM. 0.0000 means the model has no CBM.",
   requested: "Quantity the branch asked for. Zero means the row is not part of the order.",
   approved:
-    "Quantity Supply Planning is allowing. It can be 0, lower, or higher than the request, and any model on the sheet can be approved.",
+    "Quantity Supply Planning is allowing. It can be 0, lower, or higher than the request, up to the Whse qty when it is shown, and any model on the sheet can be approved.",
   approvedAmount: "Approved quantity times the price saved for this order.",
   note: "Remark from the person who created the order.",
   spNote:
@@ -125,7 +125,7 @@ const WORKSHEET_COLUMN_HELP = {
   milQty: "Max Qty for this model.",
   order: "Quantity the branch asked for.",
   warehouseQty:
-    "Units SAP has available in the picked source warehouse: in stock less committed. At 0 the approved quantity is locked.",
+    "Units SAP has available in the picked source warehouse: in stock less committed. The approved quantity cannot be higher. Red means none, or less than the request.",
   spCbm: "Cubic meters for the quantity asked for. This is the model's CBM times that quantity.",
 } as const;
 
@@ -1911,7 +1911,7 @@ function WarehouseQtyColumnCell({ row }: WorksheetBodyCellProps) {
   if (warehouseQtyLoading) return <Skeleton className="ml-auto h-4 w-8" />;
   if (warehouseQty == null) return <span className="text-muted-foreground">—</span>;
   return (
-    <span className={warehouseQty === 0 ? "font-medium text-destructive" : undefined}>
+    <span className={warehouseQty === 0 || warehouseQty < row.original.requestedQty ? "font-medium text-destructive" : undefined}>
       {formatQty(warehouseQty)}
     </span>
   );
@@ -2457,6 +2457,7 @@ function ApprovedCell({
       type="number"
       size={4}
       min={0}
+      max={row.warehouseQty}
       step={1}
       disabled={row.outOfStock}
       title={row.outOfStock ? "No stock in the source warehouse" : undefined}

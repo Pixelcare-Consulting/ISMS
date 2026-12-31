@@ -638,7 +638,7 @@ describe("orderService.cancelApproved", () => {
 describe("approval against warehouse stock", () => {
   const assertStock = assertApprovalInStock as jest.Mock;
 
-  it("checks the picked warehouse, for approved and added models only", async () => {
+  it("checks the picked warehouse against approved and added quantities", async () => {
     findById.mockResolvedValue(reviewOrder());
     (orderRepository.listSourceWarehouses as jest.Mock).mockResolvedValue([
       { id: "w-2", code: "FWH2", name: "Second", isMain: false },
@@ -656,7 +656,11 @@ describe("approval against warehouse stock", () => {
       ],
     });
 
-    expect(assertStock).toHaveBeenCalledWith("tenant-1", "FWH2", ["SKU-2"]);
+    const [, check] = assertStock.mock.calls.at(-1)!;
+    expect(check).toMatchObject({ warehouseCode: "FWH2" });
+    expect(check.lines.filter((line: { quantity: number }) => line.quantity > 0)).toEqual([
+      { skuCode: "SKU-2", quantity: 3 },
+    ]);
   });
 
   it("writes nothing when the warehouse has none", async () => {

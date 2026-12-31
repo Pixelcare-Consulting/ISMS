@@ -90,6 +90,36 @@ async function findOrderDocuments(
     .sort((a, b) => a.docEntry - b.docEntry);
 }
 
+/**
+ * Units per item this order's own open ITRs and SOs already hold in `warehouseCode`. An
+ * approval that timed out can leave one open, and SAP counts it as committed, so a stock
+ * check on the retry must not count those units against the order.
+ */
+export async function findOwnCommittedUnits(
+  creds: SapServiceLayerCredentials,
+  ismsRef: string,
+  warehouseCode: string,
+): Promise<Map<string, number>> {
+  const units = new Map<string, number>();
+  await Promise.all(
+    (["ITR", "SO"] as const).map(async (kind) => {
+      const rows = await sapList(creds, SAP_DOC_ENTITY[kind], ismsRefFilter(ismsRef));
+      for (const row of rows) {
+        if (isSapCancelled(row) || row.DocumentStatus === "bost_Close") continue;
+        const lines = (row[LINES_FIELD[kind]] as Record<string, unknown>[] | undefined) ?? [];
+        for (const line of lines) {
+          // An ITR line's WarehouseCode is where the units go, not where they are held.
+          const heldIn = sapText(kind === "ITR" ? line.FromWarehouseCode : line.WarehouseCode);
+          if (heldIn !== warehouseCode) continue;
+          const itemCode = sapText(line.ItemCode);
+          units.set(itemCode, (units.get(itemCode) ?? 0) + (Number(line.Quantity) || 0));
+        }
+      }
+    }),
+  );
+  return units;
+}
+
 async function wasCopied(creds: SapServiceLayerCredentials, kind: OrderDocKind, ismsRef: string) {
   const rows = await sapList(creds, SAP_DOC_ENTITY[COPY_TARGET[kind]], `${ismsRefFilter(ismsRef)}&$select=DocEntry`);
   return rows.length > 0;

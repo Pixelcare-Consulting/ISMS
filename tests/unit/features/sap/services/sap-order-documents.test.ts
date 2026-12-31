@@ -3,6 +3,7 @@ jest.mock("@/features/sap/services/sap-service-layer-client", () => ({
 }));
 
 import {
+  findOwnCommittedUnits,
   postSapOrderDocuments,
   SAP_ORDER_DOC_MAX_UNITS,
   splitOrderLines,
@@ -180,5 +181,32 @@ describe("postSapOrderDocuments", () => {
 
     expect(sap.closed).toEqual([7]);
     expect(posted[0].ref.docEntry).toBe(101);
+  });
+});
+
+describe("findOwnCommittedUnits", () => {
+  it("adds up open documents that take from the warehouse", async () => {
+    const line = (ItemCode: string, Quantity: number, over: object) => ({ ItemCode, Quantity, ...over });
+    request.mockImplementation(async ({ path }) => ({
+      statusCode: 200,
+      rawBody: "",
+      data: {
+        value: path.startsWith("/Orders?")
+          ? [
+              { DocumentStatus: "bost_Open", DocumentLines: [line("A", 3, { WarehouseCode: "WP" }), line("A", 9, { WarehouseCode: "WX" })] },
+              { DocumentStatus: "bost_Close", DocumentLines: [line("A", 5, { WarehouseCode: "WP" })] },
+            ]
+          : [
+              {
+                DocumentStatus: "bost_Open",
+                StockTransferLines: [
+                  line("A", 2, { FromWarehouseCode: "WP", WarehouseCode: "BR" }),
+                  line("B", 4, { FromWarehouseCode: "WX", WarehouseCode: "WP" }),
+                ],
+              },
+            ],
+      },
+    }));
+    expect([...(await findOwnCommittedUnits(creds, "ORD-1", "WP"))]).toEqual([["A", 5]]);
   });
 });
