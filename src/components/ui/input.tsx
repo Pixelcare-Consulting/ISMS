@@ -1,9 +1,18 @@
+"use client";
+
 import * as React from "react";
 
 import { cn } from "@/utils/cn";
 
 const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
-  ({ className, type, ...props }, ref) => {
+  ({ className, type, onWheel, ...props }, ref) => {
+    // Browsers step a focused number field on scroll. Losing focus first keeps the value and
+    // lets the page scroll. React's wheel listener is passive, so preventDefault cannot do it.
+    function handleWheel(event: React.WheelEvent<HTMLInputElement>) {
+      onWheel?.(event);
+      if (type === "number") event.currentTarget.blur();
+    }
+
     return (
       <input
         type={type}
@@ -19,6 +28,7 @@ const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
         )}
         ref={ref}
         {...props}
+        onWheel={handleWheel}
       />
     );
   },

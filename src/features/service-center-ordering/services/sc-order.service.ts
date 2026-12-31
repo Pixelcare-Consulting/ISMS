@@ -2,6 +2,7 @@ import type { BranchOrderStatus } from "@prisma/client";
 
 import { auditService } from "@/features/audit/services/audit.service";
 import { orderSapDocEntries } from "@/features/orders/constants/order-sap-doc-type";
+import { assertApprovalInStock } from "@/features/orders/services/order-warehouse-stock.service";
 import { closeOrderSapDocument } from "@/features/orders/services/order-sap-close";
 import { SAP_REFERENCE_TYPES } from "@/features/sap/constants/sap-job-types";
 import { readSapPostResult } from "@/features/sap/services/sap-post-result";
@@ -128,6 +129,28 @@ export const scOrderService = {
    * undone so the order stays pending with SAP's reason, the same as branch orders.
    */
   async approve(tenantId: string, userId: string, order: { id: string; orderNumber: string; status: BranchOrderStatus }) {
+    // Re-read SAP: stock may have moved since the order was created.
+    const posting = await prisma.serviceCenterOrder.findFirst({
+      where: { id: order.id, tenantId },
+      select: {
+        sapWarehouseCode: true,
+        details: {
+          select: { quantity: true, approvedQty: true, model: { select: { skuCode: true } } },
+        },
+      },
+    });
+    if (posting?.sapWarehouseCode) {
+      await assertApprovalInStock(tenantId, {
+        warehouseCode: posting.sapWarehouseCode,
+        orderNumber: order.orderNumber,
+        lines: posting.details.map((detail) => ({
+          skuCode: detail.model.skuCode,
+          quantity: detail.approvedQty ?? detail.quantity,
+        })),
+        hint: "Reject the order, or approve it once stock is in.",
+      });
+    }
+
     const now = new Date();
     const approved = await prisma.$transaction(async (tx) => {
       // Guarded on status so a double click can't approve (and post) twice.

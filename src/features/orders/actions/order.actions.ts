@@ -785,7 +785,7 @@ export async function getOrderWarehouseStockAction(
   }
   const warehouse = await orderService.resolvePickedSourceWarehouse(tenantId, warehouseId);
   if (!warehouse) return { status: "UNREADABLE" };
-  return readOrderWarehouseStock(tenantId, warehouse.code);
+  return readOrderWarehouseStock(tenantId, warehouse.code, existing.orderNumber);
 }
 
 export async function approveOrderAction(

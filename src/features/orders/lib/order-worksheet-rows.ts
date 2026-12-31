@@ -130,10 +130,14 @@ export function projectWorksheetLines(
       ...line,
       requestedQty,
       remarks: draft.remarks,
-      // A locked row approves nothing. The draft is kept, so it comes back with a stocked warehouse.
+      // Never more than the warehouse has; a locked row approves nothing. The draft is kept, so
+      // the typed quantity comes back with a better stocked warehouse.
       approvedQty: outOfStock
         ? lockedApprovedQty(requestedQty)
-        : approvedQtyForRow(requestedQty, draft.approvedQty),
+        : capApprovedQty(
+            approvedQtyForRow(requestedQty, draft.approvedQty),
+            line.warehouseQty,
+          ),
       spRemarks: draft.spRemarks,
       poNumber: draft.poNumber ?? "",
       specialInstructions: draft.specialInstructions ?? "",
@@ -156,6 +160,12 @@ export function approvedQtyForRow(
   const fallback = requestedQty >= 1 ? requestedQty : null;
   if (approvedQty == null || !Number.isInteger(approvedQty) || approvedQty < 0) return fallback;
   return approvedQty;
+}
+
+/** Limits an approval to the picked warehouse's stock. Unset when stock is not known. */
+function capApprovedQty(approvedQty: number | null, warehouseQty?: number): number | null {
+  if (approvedQty == null || warehouseQty == null) return approvedQty;
+  return Math.min(approvedQty, warehouseQty);
 }
 
 /** The source warehouse has none: a requested row approves 0, any other row has no approval. */

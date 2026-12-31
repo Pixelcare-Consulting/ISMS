@@ -50,13 +50,14 @@ describe("Supply Planning stock", () => {
   const approve = (stock: Record<string, number> | null) =>
     projectWorksheetLines(withWarehouseQty([LINE], stock), typed, "manual", "readonly")[0];
 
-  it("approves 0 with no stock, and restores the quantity for a stocked warehouse", () => {
+  it("caps the approval at the warehouse stock, and restores it for a stocked warehouse", () => {
     expect(approve({})).toMatchObject({ warehouseQty: 0, outOfStock: true, approvedQty: 0 });
     expect(approve({ "SKU-1": 2 })).toMatchObject({
       warehouseQty: 2,
       outOfStock: false,
-      approvedQty: 4,
+      approvedQty: 2,
     });
+    expect(approve({ "SKU-1": 9 })?.approvedQty).toBe(4);
   });
 
   it("locks nothing when stock is unknown", () => {
